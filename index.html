@@ -10,6 +10,8 @@
 <body>
   <!-- Portal Shell (Home / Mistake Notebook / Analytics / Import / Blueprint / Results) -->
   <div id="portal-shell">
+    <!-- Ambient live background (strictly portal pages only; never during exams) -->
+    <div id="portal-ambient" class="portal-ambient" aria-hidden="true"></div>
     <header class="portal-header">
       <div class="header-inner">
         <div class="brand-wrap" id="brand-home" role="button" tabindex="0" aria-label="Go to Mock Hub">
@@ -70,6 +72,18 @@
       <span id="ui-footer-left">MPHC District Court AG-3 / Stenographer Prelims CBT • Bilingual Practice Portal</span>
       <span id="ui-footer-right">Institute Test Series • Bilingual Candidate Portal</span>
     </footer>
+
+    <!-- Floating Study Buddy (strictly portal pages only; hidden during exams) -->
+    <div id="study-buddy" class="study-buddy" aria-live="polite">
+      <div class="buddy-bubble hidden" id="buddy-bubble">
+        <button type="button" class="buddy-close" id="buddy-close-btn" aria-label="Dismiss message">×</button>
+        <div class="buddy-text" id="buddy-text">All the best, Somya! ✨</div>
+      </div>
+      <button type="button" class="buddy-avatar-btn" id="buddy-avatar-btn" title="Tap for a study tip">
+        <img src="assets/study-buddy.jpg" alt="Study buddy mascot" />
+        <span class="buddy-dot"></span>
+      </button>
+    </div>
   </div>
 
   <!-- Full-Screen Exam CBT Shell -->
@@ -198,6 +212,14 @@
       </div>
 
       <div id="settings-theme-swatches" class="theme-swatch-grid" aria-label="Visual theme gallery"></div>
+
+      <div class="toggle-row">
+        <div>
+          <strong data-i18n="motionToggle">Live Animations &amp; Study Buddy</strong>
+          <small data-i18n="motionSub">Gentle petals, hero motion, and tips on the front page (always off during exams).</small>
+        </div>
+        <input id="set-motion" type="checkbox" style="width:18px;height:18px;" />
+      </div>
 
       <div class="toggle-row">
         <div>

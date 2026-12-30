@@ -28,6 +28,7 @@
     lang: "en",
     marking: "mphc", // "mphc" (+1/0) | "ssc" (+1/-0.25)
     traps: true,
+    motion: true,
     fontScale: "md", // "sm" | "md" | "lg"
     examDate: "2027-01-15",
     webhookEnabled: true,
@@ -92,6 +93,9 @@
       targetExamDate: "Target Exam Date",
       trapDefault: "Highlight Exam Trap Words",
       trapDefaultSub: "Auto-highlights NOT, EXCEPT, INCORRECT, नहीं, असत्य, etc.",
+      motionToggle: "Live Animations & Study Buddy",
+      motionSub: "Gentle petals, hero motion, and tips on the front page (always off during exams).",
+      secs: "SEC",
       webhookToggle: "Sync Results to Google Sheets",
       webhookSub: "Sends summary scorecard on submit (optional webhook).",
       webhookUrl: "Google Sheets Webhook URL",
@@ -169,6 +173,9 @@
       targetExamDate: "परीक्षा तिथि",
       trapDefault: "ट्रैप शब्द हाइलाइट करें",
       trapDefaultSub: "NOT, EXCEPT, नहीं, असत्य जैसे शब्दों को स्वतः हाइलाइट करता है।",
+      motionToggle: "लाइव एनीमेशन व स्टडी बडी",
+      motionSub: "होम पेज पर कोमल पंखुड़ियाँ व टिप्स (परीक्षा के दौरान स्वतः बंद)।",
+      secs: "सेकंड",
       webhookToggle: "Google Sheets सिंक",
       webhookSub: "सबमिट करने पर स्कोरकार्ड भेजता है (वैकल्पिक)।",
       webhookUrl: "Google Sheets Webhook URL",
@@ -263,6 +270,8 @@
   let lastAutosaveTs = 0;
   let countdownHandle = null;
   let confirmCallback = null;
+  let buddyTipIdx = 0;
+  let ambientBuilt = false;
 
   // ─── Storage Helpers ───
   function loadJson(key, fallback) {
@@ -563,6 +572,106 @@
   }
 
   // ─── Theme & Language Sync ───
+  function applyMotion(enabled) {
+    const on = enabled !== false;
+    document.documentElement.setAttribute("data-motion", on ? "on" : "off");
+    if (on && !ambientBuilt) initAmbientPetals();
+  }
+  function initAmbientPetals() {
+    const layer = document.getElementById("portal-ambient");
+    if (!layer || ambientBuilt) return;
+    ambientBuilt = true;
+    const o1 = document.createElement("div");
+    o1.className = "aurora-orb orb-1";
+    const o2 = document.createElement("div");
+    o2.className = "aurora-orb orb-2";
+    layer.appendChild(o1);
+    layer.appendChild(o2);
+    // 14 delicate drifting petals & golden sparkles across front page
+    for (let i = 0; i < 14; i++) {
+      const p = document.createElement("span");
+      const isSparkle = i % 3 === 0;
+      p.className = "ambient-petal" + (isSparkle ? " sparkle" : "");
+      const leftPct = (i * 7.3 + 3) % 97;
+      const dur = 12 + (i % 5) * 3.5;
+      const delay = -(i * 1.9);
+      const drift = (i % 2 === 0 ? 1 : -1) * (45 + (i % 4) * 24);
+      const spin = (i % 2 === 0 ? 1 : -1) * (240 + (i % 3) * 110);
+      p.style.left = leftPct + "%";
+      p.style.animationDuration = dur + "s";
+      p.style.animationDelay = delay + "s";
+      p.style.setProperty("--drift-x", drift + "px");
+      p.style.setProperty("--spin", spin + "deg");
+      if (!isSparkle) {
+        const sc = 0.72 + (i % 3) * 0.22;
+        p.style.width = Math.round(11 * sc) + "px";
+        p.style.height = Math.round(15 * sc) + "px";
+      }
+      layer.appendChild(p);
+    }
+  }
+  function getTimeGreeting() {
+    const h = new Date().getHours();
+    const name = settings.candidateName || "Candidate";
+    if (settings.lang === "hi") {
+      if (h < 12) return `शुभ प्रभात, ${name}! 15 जनवरी के लिए तैयार हैं?`;
+      if (h < 17) return `शुभ दोपहर, ${name}! 15 जनवरी के लिए तैयार हैं?`;
+      return `शुभ संध्या, ${name}! 15 जनवरी के लिए तैयार हैं?`;
+    }
+    if (h < 12) return `Good morning, ${name}! Ready for 15 January?`;
+    if (h < 17) return `Good afternoon, ${name}! Ready for 15 January?`;
+    return `Good evening, ${name}! Ready for 15 January?`;
+  }
+  function getBuddyTips() {
+    const name = settings.candidateName || "Candidate";
+    const total = getAllMocks().length;
+    if (settings.lang === "hi") {
+      return [
+        `शुभकामनाएँ, ${name}! सेट 47 से शुरुआत करो और लय बनाओ ✨`,
+        `अभी ${total} मॉक उपलब्ध हैं — पूरा होते ही बता देना, अगले तुरंत जोड़ दूँगा!`,
+        `'नहीं', 'असत्य' और 'छोड़कर' वाले शब्द दो बार पढ़ो — मुफ़्त के +1 अंक! 🛡️`,
+        `दो मॉक के बीच थोड़ा पानी पीकर आँखों को आराम दो 💧`,
+        `हर छोटा सुधार बड़ी रैंक बनाता है — बस निरंतर अभ्यास जारी रखो 🌸`,
+      ];
+    }
+    return [
+      `All the best, ${name}! Warm up with Level 1 Set 47 ✨`,
+      `${total} mocks are ready — finish them & let me know for the next batch!`,
+      `Read 'NOT', 'EXCEPT' & 'INCORRECT' twice — easy +1 saved every time! 🛡️`,
+      `Take a quick water & eye break between 2-hour mocks 💧`,
+      `Steady daily practice beats cramming — you've totally got this 🌸`,
+    ];
+  }
+  function updateBuddyMessage(advance) {
+    const textEl = document.getElementById("buddy-text");
+    const bubble = document.getElementById("buddy-bubble");
+    if (!textEl || !bubble) return;
+    const tips = getBuddyTips();
+    if (advance) {
+      buddyTipIdx = (buddyTipIdx + 1) % tips.length;
+      bubble.classList.remove("hidden");
+    }
+    textEl.textContent = tips[buddyTipIdx % tips.length];
+  }
+  function launchConfetti() {
+    if (settings.motion === false || typeof document.body === "undefined") return;
+    const wrap = document.createElement("div");
+    wrap.className = "confetti-layer";
+    const colors = ["#256b4d", "#f59e0b", "#3b82f6", "#ec4899", "#8b5cf6", "#10b981"];
+    for (let i = 0; i < 42; i++) {
+      const el = document.createElement("span");
+      el.className = "confetti-piece";
+      el.style.left = (Math.random() * 100) + "%";
+      el.style.background = colors[i % colors.length];
+      el.style.animationDelay = (Math.random() * 0.5) + "s";
+      el.style.animationDuration = (1.8 + Math.random() * 1.1) + "s";
+      el.style.setProperty("--cx", ((Math.random() - 0.5) * 200).toFixed(0) + "px");
+      el.style.setProperty("--cr", (320 + Math.random() * 440).toFixed(0) + "deg");
+      wrap.appendChild(el);
+    }
+    document.body.appendChild(wrap);
+    setTimeout(() => { try { wrap.remove(); } catch (_) {} }, 3400);
+  }
   function applyTheme(theme) {
     const valid = THEMES.some((th) => th.id === theme) ? theme : "sage";
     document.documentElement.setAttribute("data-theme", valid);
@@ -591,6 +700,7 @@
       el.textContent = t(el.dataset.i18n);
     });
     updateNavCounts();
+    updateBuddyMessage(false);
     if (activeExam) {
       renderExamHeader();
       renderExamSections();
@@ -630,31 +740,34 @@
     else if (currentView === "blueprint") renderBlueprint();
   }
 
-  // ─── Countdown ───
+  // ─── Countdown (Live 1-second tick) ───
   function computeCountdown() {
     const target = new Date((settings.examDate || "2027-01-15") + "T09:00:00+05:30").getTime();
     const diff = target - Date.now();
-    if (diff <= 0) return { past: true, days: 0, hours: 0, mins: 0 };
+    if (diff <= 0) return { past: true, days: 0, hours: 0, mins: 0, secs: 0 };
     const days = Math.floor(diff / 86400000);
     const hours = Math.floor((diff % 86400000) / 3600000);
     const mins = Math.floor((diff % 3600000) / 60000);
-    return { past: false, days, hours, mins };
+    const secs = Math.floor((diff % 60000) / 1000);
+    return { past: false, days, hours, mins, secs };
+  }
+  function renderCountdownHtml(cd) {
+    if (cd.past) {
+      return `<div style="grid-column:1/-1;font-weight:800;color:var(--primary);padding:10px 0;">${escapeHtml(t("examToday"))}</div>`;
+    }
+    return `<div class="cd-box"><div class="cd-num">${cd.days}</div><div class="cd-unit">${t("days")}</div></div>
+       <div class="cd-box"><div class="cd-num">${String(cd.hours).padStart(2, "0")}</div><div class="cd-unit">${t("hours")}</div></div>
+       <div class="cd-box"><div class="cd-num">${String(cd.mins).padStart(2, "0")}</div><div class="cd-unit">${t("mins")}</div></div>
+       <div class="cd-box"><div class="cd-num cd-sec-live">${String(cd.secs).padStart(2, "0")}</div><div class="cd-unit">${t("secs")}</div></div>`;
   }
   function startCountdownTick() {
     if (countdownHandle) clearInterval(countdownHandle);
     countdownHandle = setInterval(() => {
+      if (activeExam) return;
       const cdEl = document.getElementById("hero-cd-grid");
       if (!cdEl) return;
-      const cd = computeCountdown();
-      if (cd.past) {
-        cdEl.innerHTML = `<div style="grid-column:1/-1;font-weight:800;color:var(--primary);padding:10px 0;">${escapeHtml(t("examToday"))}</div>`;
-      } else {
-        cdEl.innerHTML =
-          `<div class="cd-box"><div class="cd-num">${cd.days}</div><div class="cd-unit">${t("days")}</div></div>` +
-          `<div class="cd-box"><div class="cd-num">${String(cd.hours).padStart(2, "0")}</div><div class="cd-unit">${t("hours")}</div></div>` +
-          `<div class="cd-box"><div class="cd-num">${String(cd.mins).padStart(2, "0")}</div><div class="cd-unit">${t("mins")}</div></div>`;
-      }
-    }, 30000);
+      cdEl.innerHTML = renderCountdownHtml(computeCountdown());
+    }, 1000);
   }
 
   // ─── History Helpers ───
@@ -779,11 +892,7 @@
       return Number(a.level) - Number(b.level) || a.id.localeCompare(b.id);
     });
 
-    const cdHtml = cd.past
-      ? `<div style="grid-column:1/-1;font-weight:800;color:var(--primary);padding:10px 0;">${escapeHtml(t("examToday"))}</div>`
-      : `<div class="cd-box"><div class="cd-num">${cd.days}</div><div class="cd-unit">${t("days")}</div></div>
-         <div class="cd-box"><div class="cd-num">${String(cd.hours).padStart(2, "0")}</div><div class="cd-unit">${t("hours")}</div></div>
-         <div class="cd-box"><div class="cd-num">${String(cd.mins).padStart(2, "0")}</div><div class="cd-unit">${t("mins")}</div></div>`;
+    const cdHtml = renderCountdownHtml(cd);
 
     const resumeHtml = latestSess && latestMock
       ? `<div class="resume-banner">
@@ -837,26 +946,50 @@
 
     const savedBookmarkCount = Object.keys(bookmarks || {}).length;
 
+    const mentorMsg = settings.lang === "hi"
+      ? `अभी कुल ${stats.totalMocks} मॉक टेस्ट उपलब्ध हैं (सेट 47–50)। इन्हें पूरा करते ही मुझे बता देना — मैं आपके लिए और नए मॉक तुरंत तैयार कर दूँगा!`
+      : `There are currently ${stats.totalMocks} full mocks available (Sets 47–50). Once you finish them, just let me know and I'll create more for you right away!`;
+
+    const tipText = getBuddyTips()[buddyTipIdx % getBuddyTips().length];
+
     container.innerHTML = `
       <div class="hero-card">
-        <div>
+        <div class="hero-left">
           <div class="hero-meta-pills">
             <span class="hero-pill">⚖️ ${escapeHtml(t("heroEyebrow"))}</span>
             <span class="hero-pill">🎓 ${settings.lang === "hi" ? "अभ्यर्थी" : "Candidate"}: ${escapeHtml(settings.candidateName)}</span>
             <span class="hero-pill">📘 ${settings.lang === "hi" ? "लेवल 1 • 2 • 3" : "Levels 1 • 2 • 3"}</span>
           </div>
-          <h1 class="hero-title">${escapeHtml(t("heroTitle"))}</h1>
+          <h1 class="hero-title">${escapeHtml(getTimeGreeting())}</h1>
           <p class="hero-desc">${escapeHtml(t("heroDesc"))}</p>
+
+          <div class="mentor-note-box">
+            <div class="mentor-note-ic"><img src="assets/study-buddy.jpg" alt="" /></div>
+            <div class="mentor-note-content">
+              <strong>${settings.lang === "hi" ? `📌 टेस्ट सीरीज़ सूचना • कुल ${stats.totalMocks} मॉक उपलब्ध` : `📌 Test Series Note • ${stats.totalMocks} Mocks Available`}</strong>
+              <span>${escapeHtml(mentorMsg)}</span>
+            </div>
+          </div>
+
           <div class="hero-actions">
-            ${flagship ? `<button class="btn btn-primary btn-lg" data-start-mock="${escapeHtml(flagship.id)}">${escapeHtml(t("startNewBtn"))}</button>` : ""}
+            ${flagship ? `<button class="btn btn-primary btn-lg btn-shine" data-start-mock="${escapeHtml(flagship.id)}">${escapeHtml(t("startNewBtn"))}</button>` : ""}
             <button class="btn btn-lg" data-goto-view="blueprint">📊 ${settings.lang === "hi" ? "परीक्षा पैटर्न" : "Exam Blueprint"}</button>
             <button class="btn btn-lg" data-goto-view="import">${escapeHtml(t("importBtn"))}</button>
           </div>
+          <div class="greeting-tip">💡 ${escapeHtml(tipText)}</div>
         </div>
-        <div class="countdown-panel">
-          <div class="cd-label">${escapeHtml(t("countdownLabel"))}</div>
-          <div class="cd-grid" id="hero-cd-grid">${cdHtml}</div>
-          <div class="cd-date">📅 ${escapeHtml(settings.examDate)} • 100 Qs / 120 min</div>
+
+        <div class="hero-visual">
+          <div class="hero-art-frame">
+            <img src="assets/study-hero.jpg" alt="Calm anime study desk illustration with books and scales of justice" />
+            <div class="hero-art-glow"></div>
+            <span class="hero-art-badge"><span class="live-dot"></span> ${settings.lang === "hi" ? "फोकस मोड तैयार" : "Study Desk Live"}</span>
+          </div>
+          <div class="countdown-panel">
+            <div class="cd-label"><span class="live-dot"></span> ${escapeHtml(t("countdownLabel"))}</div>
+            <div class="cd-grid-4" id="hero-cd-grid">${cdHtml}</div>
+            <div class="cd-date">📅 ${escapeHtml(settings.examDate)} • 100 Qs / 120 min</div>
+          </div>
         </div>
       </div>
 
@@ -1606,6 +1739,7 @@
     reviewFilter = "all";
     reviewSecFilter = "all";
     showView("results");
+    if (!entry.isDrill && pct >= 60) launchConfetti();
   }
 
   function sendWebhook(record) {
@@ -2622,6 +2756,8 @@
     document.getElementById("set-marking").value = settings.marking;
     document.getElementById("set-exam-date").value = settings.examDate;
     document.getElementById("set-traps").checked = !!settings.traps;
+    const mEl = document.getElementById("set-motion");
+    if (mEl) mEl.checked = settings.motion !== false;
     document.getElementById("set-webhook-on").checked = !!settings.webhookEnabled;
     document.getElementById("set-webhook-url").value = settings.webhookUrl || DEFAULT_WEBHOOK;
     renderThemeSwatches();
@@ -2635,10 +2771,13 @@
     settings.marking = document.getElementById("set-marking").value;
     settings.examDate = document.getElementById("set-exam-date").value || "2027-01-15";
     settings.traps = document.getElementById("set-traps").checked;
+    const mEl = document.getElementById("set-motion");
+    if (mEl) settings.motion = mEl.checked;
     settings.webhookEnabled = document.getElementById("set-webhook-on").checked;
     settings.webhookUrl = document.getElementById("set-webhook-url").value.trim();
     saveJson(STORE.settings, settings);
     applyTheme(settings.theme);
+    applyMotion(settings.motion);
     applyLanguage(settings.lang);
     document.getElementById("settings-modal").classList.add("hidden");
     toast(settings.lang === "hi" ? "सेटिंग्स सेव की गईं" : "Settings saved!");
@@ -2663,6 +2802,10 @@
 
     document.getElementById("open-settings-btn").addEventListener("click", openSettingsModal);
     document.getElementById("save-settings-btn").addEventListener("click", saveSettingsFromModal);
+    const buddyBtn = document.getElementById("buddy-avatar-btn");
+    if (buddyBtn) buddyBtn.addEventListener("click", () => updateBuddyMessage(true));
+    const buddyClose = document.getElementById("buddy-close-btn");
+    if (buddyClose) buddyClose.addEventListener("click", () => document.getElementById("buddy-bubble").classList.add("hidden"));
     document.getElementById("backup-export-btn").addEventListener("click", () => {
       const backup = { exportedAt: new Date().toISOString(), settings, history, mistakes, sessions };
       downloadFile("mphc-portal-backup.json", JSON.stringify(backup, null, 2), "application/json");
@@ -2763,6 +2906,7 @@
 
   // ─── Boot ───
   applyTheme(settings.theme);
+  applyMotion(settings.motion);
   initEvents();
   applyLanguage(settings.lang);
   startCountdownTick();
