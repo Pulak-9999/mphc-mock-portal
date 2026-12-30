@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-30T16:07:00+00:00",
-  "totalMocks": 26,
-  "totalQuestions": 2600,
+  "generatedAt": "2026-12-30T16:20:29+00:00",
+  "totalMocks": 4,
+  "totalQuestions": 400,
   "sections": [
     {
       "id": 0,
@@ -42,128 +42,13 @@
   ],
   "mocks": [
     {
-      "id": "l1-set17-today-s-mock",
-      "title": "Level 1 — Set 17 (Foundation)",
-      "titleHi": "लेवल 1 — सेट 17 (फाउंडेशन)",
-      "subtitle": "MP HIGH COURT CBT • TODAY'S MOCK 1 OF 3 (LEVEL 1: FOUNDATION) — SET 17",
-      "level": 1,
-      "setNumber": 17,
-      "edition": "Foundation",
-      "series": "Uploaded Archive",
-      "tags": [
-        "100 Qs",
-        "Bilingual",
-        "Foundation",
-        "Level 1"
-      ],
-      "questionCount": 100,
-      "durationMin": 120,
-      "sectionCounts": [
-        20,
-        20,
-        20,
-        20,
-        20
-      ],
-      "topics": [
-        "Computer Knowledge",
-        "G.K. & G.S.",
-        "General English",
-        "General Hindi",
-        "Maths & Reasoning"
-      ],
-      "isNew": false,
-      "isPyqCalibrated": true,
-      "motiv": "Solid speed and accuracy on fundamentals build unbeatable confidence for tougher papers — keep going!",
-      "addedAt": "2026-12-30",
-      "fingerprint": "19780fa676b6",
-      "path": "mocks/sets/l1-set17-today-s-mock.js"
-    },
-    {
-      "id": "l1-set33-foundation-standard",
-      "title": "Level 1 — Set 33 (Foundation Standard)",
-      "titleHi": "लेवल 1 — सेट 33 (फाउंडेशन स्टैंडर्ड)",
-      "subtitle": "MP High Court AG-3 / Steno Prelims CBT — Level 1: Foundation Standard (Set 33)",
-      "level": 1,
-      "setNumber": 33,
-      "edition": "Foundation Standard",
-      "series": "Uploaded Archive",
-      "tags": [
-        "100 Qs",
-        "Bilingual",
-        "Foundation Standard",
-        "Level 1"
-      ],
-      "questionCount": 100,
-      "durationMin": 120,
-      "sectionCounts": [
-        20,
-        20,
-        20,
-        20,
-        20
-      ],
-      "topics": [
-        "Computer",
-        "English",
-        "GK / MP GK",
-        "Hindi",
-        "Maths / Reas"
-      ],
-      "isNew": false,
-      "isPyqCalibrated": true,
-      "motiv": "Solid speed and accuracy on fundamentals build unbeatable confidence for tougher papers — keep going!",
-      "addedAt": "2026-12-30",
-      "fingerprint": "687b7d966e3a",
-      "path": "mocks/sets/l1-set33-foundation-standard.js"
-    },
-    {
-      "id": "l1-set45-foundation-speed",
-      "title": "Level 1 — Set 45 (Foundation Speed)",
-      "titleHi": "लेवल 1 — सेट 45 (फाउंडेशन स्पीड)",
-      "subtitle": "MPHC AG-3 / Steno — Level 1 Foundation Speed (Set 45)",
-      "level": 1,
-      "setNumber": 45,
-      "edition": "Foundation Speed",
-      "series": "Uploaded Archive",
-      "tags": [
-        "100 Qs",
-        "Bilingual",
-        "Foundation Speed",
-        "Level 1"
-      ],
-      "questionCount": 100,
-      "durationMin": 120,
-      "sectionCounts": [
-        20,
-        20,
-        20,
-        20,
-        20
-      ],
-      "topics": [
-        "Basics",
-        "Antonyms",
-        "Hindi Antonym",
-        "Shortcuts",
-        "General Science",
-        "Indian Polity"
-      ],
-      "isNew": false,
-      "isPyqCalibrated": true,
-      "motiv": "Solid speed and 95%+ accuracy on fundamentals give you huge confidence for the tougher questions — keep going, Somya!",
-      "addedAt": "2026-12-30",
-      "fingerprint": "7a89e98432b3",
-      "path": "mocks/sets/l1-set45-foundation-speed.js"
-    },
-    {
       "id": "l1-set47-pyq-foundation",
-      "title": "Level 1 — Set 47 (PYQ Foundation Drill)",
-      "titleHi": "लेवल 1 — सेट 47 (PYQ फाउंडेशन ड्रिल)",
-      "subtitle": "MPHC District Court AG-3 / Steno Prelims CBT • New PYQ Series",
+      "title": "Level 1 — Set 47 (Foundation Speed Drill)",
+      "titleHi": "लेवल 1 — सेट 47 (फाउंडेशन स्पीड ड्रिल)",
+      "subtitle": "MPHC District Court AG-3 / Steno Prelims CBT • Official Test Series",
       "level": 1,
       "setNumber": 47,
-      "edition": "PYQ Foundation Drill",
+      "edition": "Foundation Speed Drill",
       "series": "PYQ 2027 Series",
       "tags": [
         "Level 1",
@@ -191,560 +76,19 @@
       ],
       "isNew": true,
       "isPyqCalibrated": true,
-      "motiv": "Strong fundamentals win the screening cutoff effortlessly — great speed and clarity today!",
+      "motiv": "Strong fundamentals build unstoppable speed and accuracy for the screening cutoff — stay focused, Somya!",
       "addedAt": "2026-12-30",
       "fingerprint": "9d0798702969",
       "path": "mocks/sets/l1-set47-pyq-foundation.js"
     },
     {
-      "id": "l1p5-set46-pyq-edition",
-      "title": "Level 1.5 — Set 46 (PYQ Edition)",
-      "titleHi": "लेवल 1.5 — सेट 46 (PYQ Edition)",
-      "subtitle": "MPHC AG-3 / Steno — Level 1.5 PYQ Edition (Set 46)",
-      "level": 1.5,
-      "setNumber": 46,
-      "edition": "PYQ Edition",
-      "series": "Uploaded Archive",
-      "tags": [
-        "100 Qs",
-        "Bilingual",
-        "Level 1.5",
-        "PYQ Edition"
-      ],
-      "questionCount": 100,
-      "durationMin": 120,
-      "sectionCounts": [
-        20,
-        20,
-        20,
-        20,
-        20
-      ],
-      "topics": [
-        "Indian Polity (PYQ)",
-        "Prepositions (PYQ)",
-        "Basics (PYQ)",
-        "General Science (PYQ)",
-        "Hindi Antonym (PYQ)",
-        "MS Word (PYQ)"
-      ],
-      "isNew": false,
-      "isPyqCalibrated": true,
-      "motiv": "Clean accuracy on core PYQ fundamentals is the fastest path to a high preliminary score — keep that momentum steady, Somya!",
-      "addedAt": "2026-12-30",
-      "fingerprint": "3b067e4b238a",
-      "path": "mocks/sets/l1p5-set46-pyq-edition.js"
-    },
-    {
-      "id": "l2-set14-pyq-mix-1",
-      "title": "Level 2 — Set 14 (PYQ Mix (+1))",
-      "titleHi": "लेवल 2 — सेट 14 (PYQ Mix (+1))",
-      "subtitle": "MP HIGH COURT RECRUITMENT CELL • PYQ MIX (+1 LEVEL) — SET 14",
+      "id": "l2-set48-pyq-district",
+      "title": "Level 2 — Set 48 (District Court Standard)",
+      "titleHi": "लेवल 2 — सेट 48 (जिला न्यायालय परीक्षा मानक)",
+      "subtitle": "MPHC District Court AG-3 / Steno Prelims CBT • Official Test Series",
       "level": 2,
-      "setNumber": 14,
-      "edition": "PYQ Mix (+1)",
-      "series": "Uploaded Archive",
-      "tags": [
-        "100 Qs",
-        "Bilingual",
-        "Level 2",
-        "PYQ Mix (+1)"
-      ],
-      "questionCount": 100,
-      "durationMin": 120,
-      "sectionCounts": [
-        20,
-        20,
-        20,
-        20,
-        20
-      ],
-      "topics": [
-        "Computer Knowledge",
-        "G.K. & G.S.",
-        "General English",
-        "General Hindi",
-        "Maths & Reasoning"
-      ],
-      "isNew": false,
-      "isPyqCalibrated": true,
-      "motiv": "Every full-length mock brings you one step closer to the High Court hall — stay steady and review every trap!",
-      "addedAt": "2026-12-30",
-      "fingerprint": "a0f7065e3f17",
-      "path": "mocks/sets/l2-set14-pyq-mix-1.js"
-    },
-    {
-      "id": "l2-set15-pyq-mix-1",
-      "title": "Level 2 — Set 15 (PYQ Mix (+1))",
-      "titleHi": "लेवल 2 — सेट 15 (PYQ Mix (+1))",
-      "subtitle": "MP HIGH COURT RECRUITMENT CELL • PYQ MIX (+1 LEVEL) — SET 15",
-      "level": 2,
-      "setNumber": 15,
-      "edition": "PYQ Mix (+1)",
-      "series": "Uploaded Archive",
-      "tags": [
-        "100 Qs",
-        "Bilingual",
-        "Level 2",
-        "PYQ Mix (+1)"
-      ],
-      "questionCount": 100,
-      "durationMin": 120,
-      "sectionCounts": [
-        20,
-        20,
-        20,
-        20,
-        20
-      ],
-      "topics": [
-        "Computer Knowledge",
-        "G.K. & G.S.",
-        "General English",
-        "General Hindi",
-        "Maths & Reasoning"
-      ],
-      "isNew": false,
-      "isPyqCalibrated": true,
-      "motiv": "Every full-length mock brings you one step closer to the High Court hall — stay steady and review every trap!",
-      "addedAt": "2026-12-30",
-      "fingerprint": "5c85b1f45b48",
-      "path": "mocks/sets/l2-set15-pyq-mix-1.js"
-    },
-    {
-      "id": "l2-set16-pyq-mix-1",
-      "title": "Level 2 — Set 16 (PYQ Mix (+1))",
-      "titleHi": "लेवल 2 — सेट 16 (PYQ Mix (+1))",
-      "subtitle": "MP HIGH COURT RECRUITMENT CELL • PYQ MIX (+1 LEVEL) — SET 16",
-      "level": 2,
-      "setNumber": 16,
-      "edition": "PYQ Mix (+1)",
-      "series": "Uploaded Archive",
-      "tags": [
-        "100 Qs",
-        "Bilingual",
-        "Level 2",
-        "PYQ Mix (+1)"
-      ],
-      "questionCount": 100,
-      "durationMin": 120,
-      "sectionCounts": [
-        20,
-        20,
-        20,
-        20,
-        20
-      ],
-      "topics": [
-        "Computer Knowledge",
-        "G.K. & G.S.",
-        "General English",
-        "General Hindi",
-        "Maths & Reasoning"
-      ],
-      "isNew": false,
-      "isPyqCalibrated": true,
-      "motiv": "Every full-length mock brings you one step closer to the High Court hall — stay steady and review every trap!",
-      "addedAt": "2026-12-30",
-      "fingerprint": "8b64d76ca1f3",
-      "path": "mocks/sets/l2-set16-pyq-mix-1.js"
-    },
-    {
-      "id": "l2-set18-exam-hall-moderate",
-      "title": "Level 2 — Set 18 (Exam-Hall Moderate)",
-      "titleHi": "लेवल 2 — सेट 18 (Exam-Hall Moderate)",
-      "subtitle": "MP HIGH COURT CBT • TODAY'S MOCK 2 OF 3 (LEVEL 2: EXAM-HALL MODERATE) — SET 18",
-      "level": 2,
-      "setNumber": 18,
-      "edition": "Exam-Hall Moderate",
-      "series": "Uploaded Archive",
-      "tags": [
-        "100 Qs",
-        "Bilingual",
-        "Exam-Hall Moderate",
-        "Level 2"
-      ],
-      "questionCount": 100,
-      "durationMin": 120,
-      "sectionCounts": [
-        20,
-        20,
-        20,
-        20,
-        20
-      ],
-      "topics": [
-        "Computer Knowledge",
-        "G.K. & G.S.",
-        "General English",
-        "General Hindi",
-        "Maths & Reasoning"
-      ],
-      "isNew": false,
-      "isPyqCalibrated": true,
-      "motiv": "Every full-length mock brings you one step closer to the High Court hall — stay steady and review every trap!",
-      "addedAt": "2026-12-30",
-      "fingerprint": "afa4f93ce293",
-      "path": "mocks/sets/l2-set18-exam-hall-moderate.js"
-    },
-    {
-      "id": "l2-set33-fixed-edition",
-      "title": "Level 2 — Set 33 (Fixed Edition)",
-      "titleHi": "लेवल 2 — सेट 33 (Fixed Edition)",
-      "subtitle": "MPHC AG-3 / Steno — Level 2 (Set 33 • Fixed)",
-      "level": 2,
-      "setNumber": 33,
-      "edition": "Fixed Edition",
-      "series": "Uploaded Archive",
-      "tags": [
-        "100 Qs",
-        "Bilingual",
-        "Fixed Edition",
-        "Level 2"
-      ],
-      "questionCount": 100,
-      "durationMin": 120,
-      "sectionCounts": [
-        20,
-        20,
-        20,
-        20,
-        20
-      ],
-      "topics": [
-        "Indian Polity",
-        "Fixed Prepositions",
-        "General Science",
-        "Spelling Trap",
-        "Antonyms",
-        "Articles"
-      ],
-      "isNew": false,
-      "isPyqCalibrated": true,
-      "motiv": "Every full-length mock brings you one step closer to the High Court hall — stay steady and review every trap!",
-      "addedAt": "2026-12-30",
-      "fingerprint": "cca79e37aa31",
-      "path": "mocks/sets/l2-set33-fixed-edition.js"
-    },
-    {
-      "id": "l2-set34-fixed-edition",
-      "title": "Level 2 — Set 34 (Fixed Edition)",
-      "titleHi": "लेवल 2 — सेट 34 (Fixed Edition)",
-      "subtitle": "MPHC AG-3 / Steno — Level 2 (Set 34 • Fixed)",
-      "level": 2,
-      "setNumber": 34,
-      "edition": "Fixed Edition",
-      "series": "Uploaded Archive",
-      "tags": [
-        "100 Qs",
-        "Bilingual",
-        "Fixed Edition",
-        "Level 2"
-      ],
-      "questionCount": 100,
-      "durationMin": 120,
-      "sectionCounts": [
-        20,
-        20,
-        20,
-        20,
-        20
-      ],
-      "topics": [
-        "Indian Polity",
-        "Fixed Prepositions",
-        "General Science",
-        "MS Word Shortcuts",
-        "Antonyms",
-        "Indian Geography"
-      ],
-      "isNew": false,
-      "isPyqCalibrated": true,
-      "motiv": "Every full-length mock brings you one step closer to the High Court hall — stay steady and review every trap!",
-      "addedAt": "2026-12-30",
-      "fingerprint": "0f2d639c1752",
-      "path": "mocks/sets/l2-set34-fixed-edition.js"
-    },
-    {
-      "id": "l2-set35-fixed-edition",
-      "title": "Level 2 — Set 35 (Fixed Edition)",
-      "titleHi": "लेवल 2 — सेट 35 (Fixed Edition)",
-      "subtitle": "MPHC AG-3 / Steno — Level 2 (Set 35 • Fixed)",
-      "level": 2,
-      "setNumber": 35,
-      "edition": "Fixed Edition",
-      "series": "Uploaded Archive",
-      "tags": [
-        "100 Qs",
-        "Bilingual",
-        "Fixed Edition",
-        "Level 2"
-      ],
-      "questionCount": 100,
-      "durationMin": 120,
-      "sectionCounts": [
-        20,
-        20,
-        20,
-        20,
-        20
-      ],
-      "topics": [
-        "MS Word Shortcuts",
-        "Fixed Prepositions",
-        "General Science",
-        "Indian Polity",
-        "Spelling Trap",
-        "Antonyms"
-      ],
-      "isNew": false,
-      "isPyqCalibrated": true,
-      "motiv": "Every full-length mock brings you one step closer to the High Court hall — stay steady and review every trap!",
-      "addedAt": "2026-12-30",
-      "fingerprint": "d40c10e583a5",
-      "path": "mocks/sets/l2-set35-fixed-edition.js"
-    },
-    {
-      "id": "l2-set36-today-s-mock",
-      "title": "Level 2 — Set 36 (Today's Mock)",
-      "titleHi": "लेवल 2 — सेट 36 (Today's Mock)",
-      "subtitle": "MPHC AG-3 / Steno — Level 2 (Set 36 • Today's Mock)",
-      "level": 2,
-      "setNumber": 36,
-      "edition": "Today's Mock",
-      "series": "Uploaded Archive",
-      "tags": [
-        "100 Qs",
-        "Bilingual",
-        "Level 2",
-        "Today's Mock"
-      ],
-      "questionCount": 100,
-      "durationMin": 120,
-      "sectionCounts": [
-        20,
-        20,
-        20,
-        20,
-        20
-      ],
-      "topics": [
-        "General Science",
-        "Indian Polity",
-        "Antonyms",
-        "Articles",
-        "Fixed Prepositions",
-        "Hardware"
-      ],
-      "isNew": false,
-      "isPyqCalibrated": true,
-      "motiv": "Every full-length mock brings you one step closer to the High Court hall — stay steady and review every trap!",
-      "addedAt": "2026-12-30",
-      "fingerprint": "33c473b5ec1c",
-      "path": "mocks/sets/l2-set36-today-s-mock.js"
-    },
-    {
-      "id": "l2-set37",
-      "title": "Level 2 — Set 37",
-      "titleHi": "लेवल 2 — सेट 37",
-      "subtitle": "MPHC AG-3 / Steno — Level 2 (Set 37)",
-      "level": 2,
-      "setNumber": 37,
-      "edition": "",
-      "series": "Uploaded Archive",
-      "tags": [
-        "100 Qs",
-        "Bilingual",
-        "Level 2"
-      ],
-      "questionCount": 100,
-      "durationMin": 120,
-      "sectionCounts": [
-        20,
-        20,
-        20,
-        20,
-        20
-      ],
-      "topics": [
-        "General Science",
-        "Hindi Sandhi",
-        "Hindi Samas",
-        "Indian Polity",
-        "Antonyms",
-        "Articles"
-      ],
-      "isNew": false,
-      "isPyqCalibrated": true,
-      "motiv": "Every full-length mock brings you one step closer to the High Court hall — stay steady and review every trap!",
-      "addedAt": "2026-12-30",
-      "fingerprint": "901d191f2ad1",
-      "path": "mocks/sets/l2-set37.js"
-    },
-    {
-      "id": "l2-set38-today-s-mock",
-      "title": "Level 2 — Set 38 (Today's Mock)",
-      "titleHi": "लेवल 2 — सेट 38 (Today's Mock)",
-      "subtitle": "MPHC AG-3 / Steno — Level 2 (Set 38 • Today's Mock)",
-      "level": 2,
-      "setNumber": 38,
-      "edition": "Today's Mock",
-      "series": "Uploaded Archive",
-      "tags": [
-        "100 Qs",
-        "Bilingual",
-        "Level 2",
-        "Today's Mock"
-      ],
-      "questionCount": 100,
-      "durationMin": 120,
-      "sectionCounts": [
-        20,
-        20,
-        20,
-        20,
-        20
-      ],
-      "topics": [
-        "General Science",
-        "Indian Polity",
-        "Antonyms",
-        "Articles",
-        "Basics",
-        "Concord"
-      ],
-      "isNew": false,
-      "isPyqCalibrated": true,
-      "motiv": "Every full-length mock brings you one step closer to the High Court hall — stay steady and review every trap!",
-      "addedAt": "2026-12-30",
-      "fingerprint": "0dc45d67ed81",
-      "path": "mocks/sets/l2-set38-today-s-mock.js"
-    },
-    {
-      "id": "l2-set39-exam-near",
-      "title": "Level 2 — Set 39 (Exam-Near)",
-      "titleHi": "लेवल 2 — सेट 39 (Exam-Near)",
-      "subtitle": "MPHC AG-3 / Steno — Level 2 (Set 39 • Exam-Near)",
-      "level": 2,
-      "setNumber": 39,
-      "edition": "Exam-Near",
-      "series": "Uploaded Archive",
-      "tags": [
-        "100 Qs",
-        "Bilingual",
-        "Exam-Near",
-        "Level 2"
-      ],
-      "questionCount": 100,
-      "durationMin": 120,
-      "sectionCounts": [
-        20,
-        20,
-        20,
-        20,
-        20
-      ],
-      "topics": [
-        "Shortcuts",
-        "Antonyms",
-        "Basics",
-        "General Science",
-        "Indian Polity",
-        "Prepositions"
-      ],
-      "isNew": false,
-      "isPyqCalibrated": true,
-      "motiv": "The exam is near — stay calm, trust every mock you have solved, and walk into the hall ready to claim your seat, Somya.",
-      "addedAt": "2026-12-30",
-      "fingerprint": "009de05be17d",
-      "path": "mocks/sets/l2-set39-exam-near.js"
-    },
-    {
-      "id": "l2-set40",
-      "title": "Level 2 — Set 40 (Standard Edition)",
-      "titleHi": "लेवल 2 — सेट 40 (स्टैंडर्ड एडिशन)",
-      "subtitle": "MPHC AG-3 / Steno — Level 2 (Set 40)",
-      "level": 2,
-      "setNumber": 40,
-      "edition": "Standard Edition",
-      "series": "Uploaded Archive",
-      "tags": [
-        "100 Qs",
-        "Bilingual",
-        "Level 2",
-        "Standard Edition"
-      ],
-      "questionCount": 100,
-      "durationMin": 120,
-      "sectionCounts": [
-        20,
-        20,
-        20,
-        20,
-        20
-      ],
-      "topics": [
-        "Basics",
-        "Shortcuts",
-        "Antonyms",
-        "General Science",
-        "Prepositions",
-        "Articles"
-      ],
-      "isNew": false,
-      "isPyqCalibrated": true,
-      "motiv": "Every question you practice today is one less surprise in the exam hall — keep going, Somya, you are built for this!",
-      "addedAt": "2026-12-30",
-      "fingerprint": "15b28923265e",
-      "path": "mocks/sets/l2-set40.js"
-    },
-    {
-      "id": "l2-set40-fresh-edition",
-      "title": "Level 2 — Set 40 (Fresh Edition)",
-      "titleHi": "लेवल 2 — सेट 40 (Fresh Edition)",
-      "subtitle": "MPHC AG-3 / Steno — Level 2 (Set 40 • Fresh Edition)",
-      "level": 2,
-      "setNumber": 40,
-      "edition": "Fresh Edition",
-      "series": "Uploaded Archive",
-      "tags": [
-        "100 Qs",
-        "Bilingual",
-        "Fresh Edition",
-        "Level 2"
-      ],
-      "questionCount": 100,
-      "durationMin": 120,
-      "sectionCounts": [
-        20,
-        20,
-        20,
-        20,
-        20
-      ],
-      "topics": [
-        "Basics",
-        "Antonyms",
-        "General Science",
-        "Indian Polity",
-        "Prepositions",
-        "Shortcuts"
-      ],
-      "isNew": false,
-      "isPyqCalibrated": true,
-      "motiv": "Every single mock you complete brings you one step closer to the High Court hall — trust your prep, stay steady, and make it count, Somya!",
-      "addedAt": "2026-12-30",
-      "fingerprint": "64c447da354f",
-      "path": "mocks/sets/l2-set40-fresh-edition.js"
-    },
-    {
-      "id": "l2-set47-pyq-district",
-      "title": "Level 2 — Set 47 (District Court PYQ Standard)",
-      "titleHi": "लेवल 2 — सेट 47 (डिस्ट्रिक्ट कोर्ट PYQ स्टैंडर्ड)",
-      "subtitle": "MPHC District Court AG-3 / Steno Prelims CBT • Calibrated PYQ Series",
-      "level": 2,
-      "setNumber": 47,
-      "edition": "District PYQ Standard",
+      "setNumber": 48,
+      "edition": "District Court Standard",
       "series": "PYQ 2027 Series",
       "tags": [
         "Level 2",
@@ -772,64 +116,26 @@
       ],
       "isNew": true,
       "isPyqCalibrated": true,
-      "motiv": "Exact district-court level complete! Review every trap word and turn mistakes into guaranteed marks on 15 January.",
+      "motiv": "Balanced exam-hall rigor builds real confidence — read every trap word carefully and pace your 120 minutes, Somya!",
       "addedAt": "2026-12-30",
       "fingerprint": "d4909673292e",
-      "path": "mocks/sets/l2-set47-pyq-district.js"
+      "path": "mocks/sets/l2-set48-pyq-district.js"
     },
     {
-      "id": "l2p5-set41-pyq-rigor",
-      "title": "Level 2.5 — Set 41 (PYQ Rigor)",
-      "titleHi": "लेवल 2.5 — सेट 41 (PYQ Rigor)",
-      "subtitle": "MPHC AG-3 / Steno — Level 2.5 PYQ Rigor (Set 41)",
-      "level": 2.5,
-      "setNumber": 41,
-      "edition": "PYQ Rigor",
-      "series": "Uploaded Archive",
+      "id": "l2-set50-pyq-milestone",
+      "title": "Level 2 — Set 50 (Milestone Full Simulation)",
+      "titleHi": "लेवल 2 — सेट 50 (माइलस्टोन पूर्ण परीक्षा मॉक)",
+      "subtitle": "MPHC District Court AG-3 / Steno Prelims CBT • Official Test Series",
+      "level": 2,
+      "setNumber": 50,
+      "edition": "Milestone Simulation",
+      "series": "PYQ 2027 Series",
       "tags": [
-        "100 Qs",
+        "Level 2",
         "Bilingual",
-        "Level 2.5",
-        "PYQ Rigor"
-      ],
-      "questionCount": 100,
-      "durationMin": 120,
-      "sectionCounts": [
-        20,
-        20,
-        20,
-        20,
-        20
-      ],
-      "topics": [
-        "General Science",
-        "Hindi Antonym (PYQ)",
-        "Hindi Sandhi (PYQ)",
-        "Indian Polity (PYQ)",
-        "MS Word",
-        "MS Word Shortcuts (PYQ)"
-      ],
-      "isNew": false,
-      "isPyqCalibrated": true,
-      "motiv": "You practiced on real exam-hall rigor — now trust your calm focus, manage your 120 minutes wisely, and walk out of the hall proud, Somya!",
-      "addedAt": "2026-12-30",
-      "fingerprint": "a6291d4d3995",
-      "path": "mocks/sets/l2p5-set41-pyq-rigor.js"
-    },
-    {
-      "id": "l2p5-set42-pyq-rigor",
-      "title": "Level 2.5 — Set 42 (PYQ Rigor)",
-      "titleHi": "लेवल 2.5 — सेट 42 (PYQ Rigor)",
-      "subtitle": "MPHC AG-3 / Steno — Level 2.5 PYQ Rigor (Set 42)",
-      "level": 2.5,
-      "setNumber": 42,
-      "edition": "PYQ Rigor",
-      "series": "Uploaded Archive",
-      "tags": [
         "100 Qs",
-        "Bilingual",
-        "Level 2.5",
-        "PYQ Rigor"
+        "Milestone",
+        "New"
       ],
       "questionCount": 100,
       "durationMin": 120,
@@ -844,147 +150,30 @@
         "General Science",
         "Indian Polity",
         "Antonyms",
-        "Basics",
-        "Concord",
-        "Hindi Antonym"
+        "Data Units",
+        "Fixed Prepositions",
+        "Idioms & Phrases"
       ],
-      "isNew": false,
+      "isNew": true,
       "isPyqCalibrated": true,
-      "motiv": "Consistent practice on exam-hall rigor builds real confidence — stay composed, read every option twice, and make Set 42 count, Somya!",
+      "motiv": "Milestone Set 50 checks your full exam readiness across all five sections — aim for steady accuracy and zero silly mistakes, Somya!",
       "addedAt": "2026-12-30",
-      "fingerprint": "47a8280e3494",
-      "path": "mocks/sets/l2p5-set42-pyq-rigor.js"
+      "fingerprint": "2264204bb1c7",
+      "path": "mocks/sets/l2-set50-pyq-milestone.js"
     },
     {
-      "id": "l2p5-set43-hard-english",
-      "title": "Level 2.5 — Set 43 (Hard English)",
-      "titleHi": "लेवल 2.5 — सेट 43 (Hard English)",
-      "subtitle": "MPHC AG-3 / Steno — Level 2.5 Hard English (Set 43)",
-      "level": 2.5,
-      "setNumber": 43,
-      "edition": "Hard English",
-      "series": "Uploaded Archive",
-      "tags": [
-        "100 Qs",
-        "Bilingual",
-        "Hard English",
-        "Level 2.5"
-      ],
-      "questionCount": 100,
-      "durationMin": 120,
-      "sectionCounts": [
-        20,
-        20,
-        20,
-        20,
-        20
-      ],
-      "topics": [
-        "General Science",
-        "Indian Polity",
-        "MS Excel",
-        "Basics",
-        "Hard Error Spotting",
-        "Hard Idiom"
-      ],
-      "isNew": false,
-      "isPyqCalibrated": true,
-      "motiv": "Sharpening your toughest English traps now pays off directly in the exam hall — stay steady, trust your instinct after reading twice, Somya!",
-      "addedAt": "2026-12-30",
-      "fingerprint": "a2978ae5fc33",
-      "path": "mocks/sets/l2p5-set43-hard-english.js"
-    },
-    {
-      "id": "l3-set19-high-rigor-challenger",
-      "title": "Level 3 — Set 19 (High-Rigor Challenger)",
-      "titleHi": "लेवल 3 — सेट 19 (High-Rigor Challenger)",
-      "subtitle": "MP HIGH COURT CBT • TODAY'S MOCK 3 OF 3 (LEVEL 3: HIGH-RIGOR CHALLENGER) — SET 19",
+      "id": "l3-set49-pyq-challenger",
+      "title": "Level 3 — Set 49 (Challenger Mastery)",
+      "titleHi": "लेवल 3 — सेट 49 (चैलेंजर मास्टरी)",
+      "subtitle": "MPHC District Court AG-3 / Steno Prelims CBT • Official Test Series",
       "level": 3,
-      "setNumber": 19,
-      "edition": "High-Rigor Challenger",
-      "series": "Uploaded Archive",
-      "tags": [
-        "100 Qs",
-        "Bilingual",
-        "High-Rigor Challenger",
-        "Level 3"
-      ],
-      "questionCount": 100,
-      "durationMin": 120,
-      "sectionCounts": [
-        20,
-        20,
-        20,
-        20,
-        20
-      ],
-      "topics": [
-        "Computer Knowledge",
-        "G.K. & G.S.",
-        "General English",
-        "General Hindi",
-        "Maths & Reasoning"
-      ],
-      "isNew": false,
-      "isPyqCalibrated": true,
-      "motiv": "Mastering Level 3 prepares you for the toughest surprises on exam day — calm focus wins the seat!",
-      "addedAt": "2026-12-30",
-      "fingerprint": "55ca60337d3f",
-      "path": "mocks/sets/l3-set19-high-rigor-challenger.js"
-    },
-    {
-      "id": "l3-set44-challenger",
-      "title": "Level 3 — Set 44 (Challenger)",
-      "titleHi": "लेवल 3 — सेट 44 (चैलेंजर)",
-      "subtitle": "MPHC AG-3 / Steno — Level 3 Challenger (Set 44)",
-      "level": 3,
-      "setNumber": 44,
-      "edition": "Challenger",
-      "series": "Uploaded Archive",
-      "tags": [
-        "100 Qs",
-        "Bilingual",
-        "Challenger",
-        "Level 3"
-      ],
-      "questionCount": 100,
-      "durationMin": 120,
-      "sectionCounts": [
-        20,
-        20,
-        20,
-        20,
-        20
-      ],
-      "topics": [
-        "General Science (L3)",
-        "Indian Polity (L3)",
-        "Hard Error Spotting (L3)",
-        "Hard Idiom (L3)",
-        "Hard Preposition (L3)",
-        "Hard Spelling (L3)"
-      ],
-      "isNew": false,
-      "isPyqCalibrated": true,
-      "motiv": "Taking on Level 3 builds real exam-hall calm — every tough question you review today is one less surprise on exam day, Somya!",
-      "addedAt": "2026-12-30",
-      "fingerprint": "9c6fef6b06d9",
-      "path": "mocks/sets/l3-set44-challenger.js"
-    },
-    {
-      "id": "l3-set47-pyq-challenger",
-      "title": "Level 3 — Set 47 (Challenger PYQ Mastery)",
-      "titleHi": "लेवल 3 — सेट 47 (चैलेंजर PYQ मास्टरी)",
-      "subtitle": "MPHC District Court AG-3 / Steno Prelims CBT • Hard Statement & Legal Series",
-      "level": 3,
-      "setNumber": 47,
-      "edition": "PYQ Challenger",
+      "setNumber": 49,
+      "edition": "Challenger Mastery",
       "series": "PYQ 2027 Series",
       "tags": [
         "Level 3",
         "Bilingual",
         "100 Qs",
-        "PYQ Series",
         "Challenger",
         "New"
       ],
@@ -1007,48 +196,10 @@
       ],
       "isNew": true,
       "isPyqCalibrated": true,
-      "motiv": "Clearing Level 3 with calm accuracy turns the real MPHC Prelims hall into a breeze — review every legal maxim and trap!",
+      "motiv": "Practicing tough legal maxims and tricky statements now makes the actual exam hall feel calm and familiar, Somya!",
       "addedAt": "2026-12-30",
       "fingerprint": "99736d3c0e12",
-      "path": "mocks/sets/l3-set47-pyq-challenger.js"
-    },
-    {
-      "id": "l4-set30-grandmaster",
-      "title": "Level 4 — Set 30 (Grandmaster)",
-      "titleHi": "लेवल 4 — सेट 30 (Grandmaster)",
-      "subtitle": "MP High Court AG-3 / Steno Prelims CBT — Level 4: Grandmaster / Supreme-Rigor Edition (Set 30)",
-      "level": 4,
-      "setNumber": 30,
-      "edition": "Grandmaster",
-      "series": "Uploaded Archive",
-      "tags": [
-        "100 Qs",
-        "Bilingual",
-        "Grandmaster",
-        "Level 4"
-      ],
-      "questionCount": 100,
-      "durationMin": 120,
-      "sectionCounts": [
-        20,
-        20,
-        20,
-        20,
-        20
-      ],
-      "topics": [
-        "Computer",
-        "English",
-        "GK / MP GK",
-        "Hindi",
-        "Maths / Reas"
-      ],
-      "isNew": false,
-      "isPyqCalibrated": true,
-      "motiv": "Grandmaster rigor builds unshakeable composure — after this, the real exam hall feels familiar and calm!",
-      "addedAt": "2026-12-30",
-      "fingerprint": "5bdf348cc4a8",
-      "path": "mocks/sets/l4-set30-grandmaster.js"
+      "path": "mocks/sets/l3-set49-pyq-challenger.js"
     }
   ]
 }

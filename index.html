@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Bilingual (English | Hindi) multi-mock CBT portal for Madhya Pradesh High Court (MPHC) District Court AG-3 & Stenographer Prelims Exam — Levels 1 to 4, PYQ-calibrated series, Mistake Notebook, and performance analytics." />
+  <meta name="description" content="Bilingual (English | Hindi) Institute CBT Test Series Portal for Madhya Pradesh High Court (MPHC) District Court AG-3 & Stenographer Prelims Exam — Levels 1 to 3 (Sets 47–50+), Sectional Drills, 6 Themes, Mistake Notebook, and Performance Analytics." />
   <title>MPHC AG-3 / Steno Prelims — Bilingual Mock Portal</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -35,8 +35,11 @@
           </div>
           <select class="theme-select" id="theme-select" aria-label="Theme selector">
             <option value="sage">🌿 Sage</option>
-            <option value="slate">🌙 Slate</option>
+            <option value="royal">🏛️ Royal</option>
+            <option value="ocean">🌊 Ocean</option>
+            <option value="warm">☕ Warm</option>
             <option value="lavender">💜 Lavender</option>
+            <option value="slate">🌙 Slate</option>
           </select>
           <button class="btn btn-sm btn-icon" id="open-settings-btn" title="Settings" aria-label="Settings">⚙</button>
         </div>
@@ -88,10 +91,15 @@
         </div>
         <button class="btn btn-sm" id="exam-marking-btn" title="Toggle marking scheme">MPHC +1/0</button>
         <button class="btn btn-sm" id="exam-traps-btn" title="Toggle trap word highlights (T)">🛡️ Traps</button>
+        <button class="btn btn-sm" id="exam-font-btn" title="Cycle question text size">A±</button>
+        <button class="btn btn-sm" id="exam-fs-btn" title="Toggle fullscreen focus mode">⛶</button>
         <select class="theme-select" id="exam-theme-select" aria-label="Theme">
           <option value="sage">🌿</option>
-          <option value="slate">🌙</option>
+          <option value="royal">🏛️</option>
+          <option value="ocean">🌊</option>
+          <option value="warm">☕</option>
           <option value="lavender">💜</option>
+          <option value="slate">🌙</option>
         </select>
         <button class="btn btn-sm mobile-pal-btn" id="mobile-pal-open">☰ Palette</button>
       </div>
@@ -162,8 +170,11 @@
           <label for="set-theme" data-i18n="theme">Theme</label>
           <select id="set-theme">
             <option value="sage">🌿 Sage Daylight</option>
-            <option value="slate">🌙 Deep Slate Night</option>
+            <option value="royal">🏛️ High Court Royal</option>
+            <option value="ocean">🌊 Ocean Blue</option>
+            <option value="warm">☕ Warm Paper</option>
             <option value="lavender">💜 Lavender Mist</option>
+            <option value="slate">🌙 Deep Slate Night</option>
           </select>
         </div>
         <div class="field">
@@ -185,6 +196,8 @@
           <input id="set-exam-date" type="date" />
         </div>
       </div>
+
+      <div id="settings-theme-swatches" class="theme-swatch-grid" aria-label="Visual theme gallery"></div>
 
       <div class="toggle-row">
         <div>

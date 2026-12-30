@@ -15,6 +15,7 @@
     mistakes: "mphc_portal_mistakes_v1",
     customMeta: "mphc_portal_custom_meta_v1",
     customDataPrefix: "mphc_portal_custom_data_",
+    bookmarks: "mphc_portal_bookmarks_v1",
   };
 
   const IDB_NAME = "mphc_portal_db_v1";
@@ -27,6 +28,7 @@
     lang: "en",
     marking: "mphc", // "mphc" (+1/0) | "ssc" (+1/-0.25)
     traps: true,
+    fontScale: "md", // "sm" | "md" | "lg"
     examDate: "2027-01-15",
     webhookEnabled: true,
     webhookUrl: DEFAULT_WEBHOOK,
@@ -40,13 +42,19 @@
     { id: 4, en: "Computer Knowledge", hi: "कंप्यूटर ज्ञान", shortEn: "Computer", shortHi: "कंप्यूटर" },
   ];
 
+  const THEMES = [
+    { id: "sage", icon: "🌿", en: "Sage Daylight", hi: "सेज डेलाइट", dots: ["#f1f6f3", "#256b4d", "#2c7a74"] },
+    { id: "royal", icon: "🏛️", en: "High Court Royal", hi: "हाई कोर्ट रॉयल", dots: ["#f3f5f9", "#183153", "#b8860b"] },
+    { id: "ocean", icon: "🌊", en: "Ocean Blue", hi: "ओशन ब्लू", dots: ["#eff6fc", "#0b5ed7", "#0891b2"] },
+    { id: "warm", icon: "☕", en: "Warm Paper", hi: "वॉर्म पेपर", dots: ["#f6f0e4", "#9a4e1c", "#b47c24"] },
+    { id: "lavender", icon: "💜", en: "Lavender Mist", hi: "लैवेंडर मिस्ट", dots: ["#f4f2fa", "#5e43a8", "#7456c4"] },
+    { id: "slate", icon: "🌙", en: "Deep Slate Night", hi: "डीप स्लेट नाइट", dots: ["#0f1722", "#3b82f6", "#38bdf8"] },
+  ];
+
   const LEVEL_META = {
     "1": { en: "Level 1", hi: "लेवल 1", descEn: "Foundation", descHi: "फाउंडेशन", cls: "badge-lvl-1" },
-    "1.5": { en: "Level 1.5", hi: "लेवल 1.5", descEn: "PYQ Bridge", descHi: "PYQ ब्रिज", cls: "badge-lvl-15" },
     "2": { en: "Level 2", hi: "लेवल 2", descEn: "Exam Standard", descHi: "परीक्षा मानक", cls: "badge-lvl-2" },
-    "2.5": { en: "Level 2.5", hi: "लेवल 2.5", descEn: "PYQ Rigor", descHi: "PYQ कठिन", cls: "badge-lvl-25" },
     "3": { en: "Level 3", hi: "लेवल 3", descEn: "Challenger", descHi: "चैलेंजर", cls: "badge-lvl-3" },
-    "4": { en: "Level 4", hi: "लेवल 4", descEn: "Grandmaster", descHi: "ग्रैंडमास्टर", cls: "badge-lvl-4" },
   };
 
   const TRAP_REGEX =
@@ -94,8 +102,8 @@
       heroEyebrow: "MPHC District Court • Candidate Prelims CBT Portal",
       heroTitle: "Ready for 15 January, {name}?",
       heroDesc:
-        "Your complete Level 1 to Level 4 bilingual test series in one place — with balanced option shuffling, exam trap highlighter, Mistake Notebook, and detailed performance analytics.",
-      startNewBtn: "⚡ Start New PYQ Set 47",
+        "Your complete Level 1 to Level 3 bilingual test series (Sets 47–50+) — with balanced option shuffling, sectional mini-drills, bookmarks, trap highlighter, Mistake Notebook, and 6 eye-comfort themes.",
+      startNewBtn: "⚡ Start Mock Set 47",
       importBtn: "+ Import Practice Paper",
       countdownLabel: "Exam Countdown",
       days: "DAYS",
@@ -171,8 +179,8 @@
       heroEyebrow: "म.प्र. उच्च न्यायालय जिला कोर्ट • अभ्यर्थी प्रारंभिक CBT पोर्टल",
       heroTitle: "15 जनवरी के लिए तैयार हैं, {name}?",
       heroDesc:
-        "लेवल 1 से लेवल 4 तक की आपकी संपूर्ण द्विभाषी टेस्ट सीरीज़ एक ही स्थान पर — संतुलित विकल्प शफ़ल, ट्रैप हाइलाइटर, मिस्टेक नोटबुक और विस्तृत प्रदर्शन विश्लेषण सहित।",
-      startNewBtn: "⚡ नया PYQ सेट 47 शुरू करें",
+        "लेवल 1 से लेवल 3 तक की आपकी संपूर्ण द्विभाषी टेस्ट सीरीज़ (सेट 47–50+) — संतुलित विकल्प शफ़ल, अनुभाग-वार मिनी ड्रिल, बुकमार्क, ट्रैप हाइलाइटर, मिस्टेक नोटबुक और 6 थीम सहित।",
+      startNewBtn: "⚡ मॉक सेट 47 शुरू करें",
       importBtn: "+ अभ्यास पेपर जोड़ें",
       countdownLabel: "परीक्षा उलटी गिनती",
       days: "दिन",
@@ -220,6 +228,7 @@
   let sessions = loadJson(STORE.sessions, {});
   let history = loadJson(STORE.history, []);
   let mistakes = loadJson(STORE.mistakes, []);
+  let bookmarks = loadJson(STORE.bookmarks, {});
   let customMetaList = loadJson(STORE.customMeta, []);
 
   // In-memory cache of loaded mock payloads: id -> { meta, questions }
@@ -236,7 +245,7 @@
 
   // UI view state
   let currentView = "home";
-  let homeTab = "all"; // all | new | lvl-1 | lvl-1.5 | lvl-2 | lvl-2.5 | lvl-3 | lvl-4 | custom
+  let homeTab = "all"; // all | new | lvl-1 | lvl-2 | lvl-3 | custom
   let homeSearch = "";
   let homeStatus = "all";
   let homeSort = "smart";
@@ -373,10 +382,32 @@
   }
   function levelKey(lvl) {
     const n = Number(lvl);
-    return Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10);
+    if (!Number.isFinite(n) || n < 1.5) return "1";
+    if (n < 2.5) return "2";
+    return "3";
   }
   function levelInfo(lvl) {
     return LEVEL_META[levelKey(lvl)] || LEVEL_META["2"];
+  }
+  function bookmarkKey(q) {
+    return (q.en_q || q.hi_q || "").trim().toLowerCase().slice(0, 120) + "::" + (q.topic || "");
+  }
+  function isBookmarked(q) {
+    return !!bookmarks[bookmarkKey(q)];
+  }
+  function toggleBookmark(q) {
+    const k = bookmarkKey(q);
+    if (bookmarks[k]) delete bookmarks[k];
+    else bookmarks[k] = { savedAt: Date.now(), sec: q.sec, topic: q.topic || "", en_q: q.en_q || "", hi_q: q.hi_q || "" };
+    saveJson(STORE.bookmarks, bookmarks);
+    return !!bookmarks[k];
+  }
+  function applyFontScale(scale) {
+    const valid = ["sm", "md", "lg"].includes(scale) ? scale : "md";
+    const shell = document.getElementById("exam-shell");
+    if (shell) shell.setAttribute("data-font", valid);
+    const fb = document.getElementById("exam-font-btn");
+    if (fb) fb.textContent = valid === "sm" ? "A−" : valid === "lg" ? "A+" : "A";
   }
   function secName(secId, short) {
     const s = SECTIONS[secId] || SECTIONS[0];
@@ -533,12 +564,15 @@
 
   // ─── Theme & Language Sync ───
   function applyTheme(theme) {
-    const valid = ["sage", "slate", "lavender"].includes(theme) ? theme : "sage";
+    const valid = THEMES.some((th) => th.id === theme) ? theme : "sage";
     document.documentElement.setAttribute("data-theme", valid);
-    const s1 = document.getElementById("theme-select");
-    const s2 = document.getElementById("exam-theme-select");
-    if (s1) s1.value = valid;
-    if (s2) s2.value = valid;
+    ["theme-select", "exam-theme-select", "set-theme"].forEach((id) => {
+      const sel = document.getElementById(id);
+      if (sel) sel.value = valid;
+    });
+    document.querySelectorAll(".theme-swatch").forEach((sw) => {
+      sw.classList.toggle("active", sw.dataset.themePick === valid);
+    });
   }
   function applyLanguage(lang) {
     settings.lang = lang === "hi" ? "hi" : "en";
@@ -687,14 +721,11 @@
     const tabs = [
       { key: "all", label: t("tabAll") },
       { key: "new", label: t("tabNewPyq") },
-      { key: "lvl-1", label: settings.lang === "hi" ? "लेवल 1" : "Level 1" },
-      { key: "lvl-1.5", label: settings.lang === "hi" ? "लेवल 1.5" : "Level 1.5" },
-      { key: "lvl-2", label: settings.lang === "hi" ? "लेवल 2" : "Level 2" },
-      { key: "lvl-2.5", label: settings.lang === "hi" ? "लेवल 2.5" : "Level 2.5" },
-      { key: "lvl-3", label: settings.lang === "hi" ? "लेवल 3" : "Level 3" },
-      { key: "lvl-4", label: settings.lang === "hi" ? "लेवल 4" : "Level 4" },
+      { key: "lvl-1", label: settings.lang === "hi" ? "लेवल 1 (फाउंडेशन)" : "Level 1 (Foundation)" },
+      { key: "lvl-2", label: settings.lang === "hi" ? "लेवल 2 (मानक)" : "Level 2 (Standard)" },
+      { key: "lvl-3", label: settings.lang === "hi" ? "लेवल 3 (चैलेंजर)" : "Level 3 (Challenger)" },
       { key: "custom", label: t("tabCustom") },
-    ].filter((tb) => tb.key === "all" || tb.key === "custom" || tb.key === "new" || countFn(tb.key) > 0);
+    ];
 
     // Filter mocks
     const q = homeSearch.trim().toLowerCase();
@@ -739,13 +770,13 @@
         const sb = getBestScore(b.id);
         return (sb ? sb.pct : -1) - (sa ? sa.pct : -1);
       }
-      // smart: in-progress first, then isNew, then level, then setNumber desc
+      // smart: in-progress first, then isNew, then setNumber ascending (47→48→49→50), then level
       const pa = sessions[a.id] ? 1 : 0;
       const pb = sessions[b.id] ? 1 : 0;
       if (pa !== pb) return pb - pa;
       if (!!a.isNew !== !!b.isNew) return a.isNew ? -1 : 1;
-      if (Number(a.level) !== Number(b.level)) return Number(a.level) - Number(b.level);
-      return (b.setNumber || 0) - (a.setNumber || 0) || a.id.localeCompare(b.id);
+      if ((a.setNumber || 0) !== (b.setNumber || 0)) return (a.setNumber || 0) - (b.setNumber || 0);
+      return Number(a.level) - Number(b.level) || a.id.localeCompare(b.id);
     });
 
     const cdHtml = cd.past
@@ -775,14 +806,50 @@
            <button class="btn btn-soft" id="clear-home-filters">${escapeHtml(t("clearFilters"))}</button>
          </div>`;
 
+    const levelTrackHtml = ["1", "2", "3"].map((lv) => {
+      const info = LEVEL_META[lv];
+      const lm = mocks.filter((m) => levelKey(m.level) === lv);
+      const done = lm.filter((m) => getMockHistory(m.id).length > 0).length;
+      const pct = lm.length ? Math.round((done / lm.length) * 100) : 0;
+      const setsText = lm.length
+        ? lm.map((m) => (m.setNumber != null ? `Set ${m.setNumber}` : m.title)).join(" • ")
+        : (settings.lang === "hi" ? "शीघ्र उपलब्ध" : "Coming soon");
+      return `
+        <button class="level-track-card lvl-${lv}" data-home-tab="lvl-${lv}">
+          <div class="lt-top">
+            <span class="lt-title">${escapeHtml(settings.lang === "hi" ? `${info.hi} — ${info.descHi}` : `${info.en} — ${info.descEn}`)}</span>
+            <span class="badge ${info.cls}">${lm.length} ${settings.lang === "hi" ? "मॉक" : (lm.length === 1 ? "Mock" : "Mocks")}</span>
+          </div>
+          <div class="lt-sub">${escapeHtml(setsText)}</div>
+          <div class="lt-bar"><div class="lt-fill" style="width:${pct}%"></div></div>
+          <div class="lt-foot"><span>${done}/${lm.length} ${settings.lang === "hi" ? "पूर्ण" : "completed"}</span><span>${pct}%</span></div>
+        </button>`;
+    }).join("");
+
+    const secIcons = ["🏛️", "🧮", "अ", "Aa", "💻"];
+    const secDrillsHtml = SECTIONS.map((s) => `
+      <button class="sec-drill-card" data-sec-drill="${s.id}">
+        <span class="sd-ic">${secIcons[s.id] || "📘"}</span>
+        <span class="sd-name">${escapeHtml(settings.lang === "hi" ? s.shortHi : s.shortEn)}</span>
+        <span class="sd-meta">20 Qs • 24 min</span>
+      </button>
+    `).join("");
+
+    const savedBookmarkCount = Object.keys(bookmarks || {}).length;
+
     container.innerHTML = `
       <div class="hero-card">
         <div>
-          <div class="hero-eyebrow">⚖️ ${escapeHtml(t("heroEyebrow"))}</div>
+          <div class="hero-meta-pills">
+            <span class="hero-pill">⚖️ ${escapeHtml(t("heroEyebrow"))}</span>
+            <span class="hero-pill">🎓 ${settings.lang === "hi" ? "अभ्यर्थी" : "Candidate"}: ${escapeHtml(settings.candidateName)}</span>
+            <span class="hero-pill">📘 ${settings.lang === "hi" ? "लेवल 1 • 2 • 3" : "Levels 1 • 2 • 3"}</span>
+          </div>
           <h1 class="hero-title">${escapeHtml(t("heroTitle"))}</h1>
           <p class="hero-desc">${escapeHtml(t("heroDesc"))}</p>
           <div class="hero-actions">
             ${flagship ? `<button class="btn btn-primary btn-lg" data-start-mock="${escapeHtml(flagship.id)}">${escapeHtml(t("startNewBtn"))}</button>` : ""}
+            <button class="btn btn-lg" data-goto-view="blueprint">📊 ${settings.lang === "hi" ? "परीक्षा पैटर्न" : "Exam Blueprint"}</button>
             <button class="btn btn-lg" data-goto-view="import">${escapeHtml(t("importBtn"))}</button>
           </div>
         </div>
@@ -796,13 +863,25 @@
       ${resumeHtml}
 
       <div class="kpi-strip">
-        <div class="kpi-card"><div class="kpi-label">${t("kpiMocks")}</div><div class="kpi-val primary">${stats.totalMocks}</div><div class="kpi-sub">${settings.lang === "hi" ? "लेवल 1 से 4" : "Levels 1 to 4"}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${t("kpiMocks")}</div><div class="kpi-val primary">${stats.totalMocks}</div><div class="kpi-sub">${settings.lang === "hi" ? "लेवल 1 से 3" : "Levels 1 to 3"}</div></div>
         <div class="kpi-card"><div class="kpi-label">${t("kpiQuestions")}</div><div class="kpi-val">${stats.totalQs.toLocaleString()}</div><div class="kpi-sub">${settings.lang === "hi" ? "द्विभाषी EN+HI" : "Bilingual EN+HI"}</div></div>
         <div class="kpi-card"><div class="kpi-label">${t("kpiCompleted")}</div><div class="kpi-val success">${stats.completedCount}</div><div class="kpi-sub">${stats.attemptCount} ${settings.lang === "hi" ? "प्रयास" : "attempts"}</div></div>
         <div class="kpi-card"><div class="kpi-label">${t("kpiAvg")}</div><div class="kpi-val">${stats.avgPct !== null ? stats.avgPct.toFixed(1) + "%" : "—"}</div><div class="kpi-sub">${settings.lang === "hi" ? "पूर्ण मॉक" : "full mocks"}</div></div>
-        <div class="kpi-card"><div class="kpi-label">${t("kpiBest")}</div><div class="kpi-val review">${stats.bestPct !== null ? stats.bestPct.toFixed(1) + "%" : "—"}</div><div class="kpi-sub">${settings.lang === "hi" ? "व्यक्तिगत रिकॉर्ड" : "personal best"}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${t("kpiBest")}</div><div class="kpi-val review">${stats.bestPct !== null ? stats.bestPct.toFixed(1) + "%" : "—"}</div><div class="kpi-sub">${savedBookmarkCount} ${settings.lang === "hi" ? "बुकमार्क ⭐" : "starred ⭐"}</div></div>
         <div class="kpi-card"><div class="kpi-label">${t("kpiAcc")}</div><div class="kpi-val">${stats.acc !== null ? stats.acc.toFixed(1) + "%" : "—"}</div><div class="kpi-sub">${settings.lang === "hi" ? "सही / प्रयासित" : "correct / attempted"}</div></div>
       </div>
+
+      <div class="section-heading-row">
+        <h2>📈 ${settings.lang === "hi" ? "लेवल-वार प्रगति पथ" : "Level Mastery Track"}</h2>
+        <span>${settings.lang === "hi" ? "फ़िल्टर करने के लिए किसी लेवल पर क्लिक करें" : "Click any level to filter mocks"}</span>
+      </div>
+      <div class="level-track-grid">${levelTrackHtml}</div>
+
+      <div class="section-heading-row">
+        <h2>⚡ ${settings.lang === "hi" ? "त्वरित अनुभाग-वार अभ्यास" : "Quick Sectional Practice"}</h2>
+        <span>${settings.lang === "hi" ? "सेट 47–50 से ताज़ा 20 प्रश्नों की ड्रिल" : "20 mixed bilingual questions per subject"}</span>
+      </div>
+      <div class="sectional-strip">${secDrillsHtml}</div>
 
       <div class="section-tabs" role="tablist">
         ${tabs.map((tb) => `
@@ -833,7 +912,7 @@
         </div>
       </div>
 
-      <div class="mock-grid">${cardsHtml}</div>
+      <div class="mock-grid ${filtered.length === 4 || filtered.length === 2 ? "cols-2" : ""}">${cardsHtml}</div>
     `;
 
     // Bind home events
@@ -842,6 +921,9 @@
         homeTab = btn.dataset.homeTab;
         renderHome();
       });
+    });
+    container.querySelectorAll("[data-sec-drill]").forEach((btn) => {
+      btn.addEventListener("click", () => launchSectionalDrill(Number(btn.dataset.secDrill)));
     });
     const searchEl = document.getElementById("home-search-input");
     searchEl.addEventListener("input", () => {
@@ -1047,10 +1129,48 @@
     enterExamShell();
   }
 
+  async function launchSectionalDrill(secId) {
+    const mocks = getAllMocks();
+    if (!mocks.length) return toast(settings.lang === "hi" ? "कोई मॉक उपलब्ध नहीं" : "No mocks loaded yet");
+    setLoading(true, settings.lang === "hi" ? "अनुभाग ड्रिल तैयार हो रही है…" : `Preparing ${secName(secId, true)} Drill…`);
+    try {
+      const pool = [];
+      const seen = new Set();
+      for (const m of mocks) {
+        const payload = await loadMockPayload(m);
+        for (const q of (payload.questions || [])) {
+          if (q.sec !== secId) continue;
+          const key = (q.en_q || "").trim().toLowerCase();
+          if (seen.has(key)) continue;
+          seen.add(key);
+          pool.push(q);
+        }
+      }
+      // Deterministic-free shuffle and pick 20
+      const rng = mulberry32(Math.floor(Math.random() * 2147483647) || 777);
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        const tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
+      }
+      const picked = pool.slice(0, Math.min(20, pool.length));
+      setLoading(false);
+      launchDrill(
+        `${secName(secId, true)} — Quick Sectional Drill (${picked.length} Qs)`,
+        `${secName(secId, true)} — त्वरित अनुभाग ड्रिल (${picked.length} प्रश्न)`,
+        picked,
+        null
+      );
+    } catch (err) {
+      setLoading(false);
+      toast("Error: " + err.message, 4000);
+    }
+  }
+
   function enterExamShell() {
     document.getElementById("portal-shell").classList.add("hidden");
     document.getElementById("exam-shell").classList.remove("hidden");
     document.getElementById("pause-overlay").classList.add("hidden");
+    applyFontScale(settings.fontScale);
     closeMobilePalette();
     renderExamHeader();
     renderExamSections();
@@ -1167,6 +1287,7 @@
     const letters = ["A", "B", "C", "D"];
 
     const stage = document.getElementById("exam-question-stage");
+    const starred = isBookmarked(q);
     stage.innerHTML = `
       <div class="question-card">
         <div class="q-meta-row">
@@ -1175,7 +1296,10 @@
             <span class="q-topic-pill">${escapeHtml(q.topic || secName(q.sec, true))}</span>
             <span class="q-marking-pill">${sess.marking === "ssc" ? "+1.0 / −0.25" : "+1.0 / 0.0"}</span>
           </div>
-          <span class="q-stopwatch ${qt > 90 ? "slow" : ""}" id="q-stopwatch">⌛ ${formatClock(qt)}${qt > 90 ? (settings.lang === "hi" ? " (धीमा)" : " (Slow)") : ""}</span>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button class="q-star-btn ${starred ? "active" : ""}" id="q-bookmark-btn" title="Bookmark question for revision">${starred ? "★" : "☆"} ${settings.lang === "hi" ? (starred ? "सहेजा" : "बुकमार्क") : (starred ? "Starred" : "Star")}</button>
+            <span class="q-stopwatch ${qt > 90 ? "slow" : ""}" id="q-stopwatch">⌛ ${formatClock(qt)}${qt > 90 ? (settings.lang === "hi" ? " (धीमा)" : " (Slow)") : ""}</span>
+          </div>
         </div>
 
         <div class="q-stem">${highlightTraps(stem, sess.traps)}</div>
@@ -1205,6 +1329,14 @@
     stage.querySelectorAll("[data-select-slot]").forEach((btn) => {
       btn.addEventListener("click", () => selectOption(Number(btn.dataset.selectSlot)));
     });
+    const bmBtn = document.getElementById("q-bookmark-btn");
+    if (bmBtn) {
+      bmBtn.addEventListener("click", () => {
+        const now = toggleBookmark(q);
+        toast(now ? (settings.lang === "hi" ? "प्रश्न बुकमार्क में जोड़ा गया ⭐" : "Question bookmarked for revision ⭐") : (settings.lang === "hi" ? "बुकमार्क हटाया गया" : "Bookmark removed"));
+        renderExamQuestion();
+      });
+    }
     document.getElementById("dock-prev").disabled = idx === 0;
   }
 
@@ -1588,6 +1720,7 @@
       wrong: r.items.filter((it) => it.status === "wrong").length,
       skipped: r.items.filter((it) => it.status === "skipped").length,
       marked: r.items.filter((it) => it.marked).length,
+      starred: r.items.filter((it) => isBookmarked(it.q)).length,
       slow: r.items.filter((it) => it.time > 90).length,
       correct: r.items.filter((it) => it.status === "correct").length,
     };
@@ -1595,6 +1728,7 @@
       if (reviewSecFilter !== "all" && String(it.q.sec) !== reviewSecFilter) return false;
       if (reviewFilter === "all") return true;
       if (reviewFilter === "marked") return it.marked;
+      if (reviewFilter === "starred") return isBookmarked(it.q);
       if (reviewFilter === "slow") return it.time > 90;
       return it.status === reviewFilter;
     });
@@ -1622,7 +1756,10 @@
                     <span class="q-topic-pill">${escapeHtml(it.q.topic || secName(it.q.sec, true))}</span>
                     ${it.marked ? `<span class="badge" style="background:var(--review-soft);color:var(--review);">🟣 Marked</span>` : ""}
                   </div>
-                  <span class="q-stopwatch ${it.time > 90 ? "slow" : ""}">⌛ ${formatShortTime(it.time)}</span>
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <button class="q-star-btn ${isBookmarked(it.q) ? "active" : ""}" data-rev-star="${it.idx}">${isBookmarked(it.q) ? "★" : "☆"}</button>
+                    <span class="q-stopwatch ${it.time > 90 ? "slow" : ""}">⌛ ${formatShortTime(it.time)}</span>
+                  </div>
                 </div>
                 <div class="rev-q">${escapeHtml(qText(it.q, "en_q", "hi_q"))}</div>
                 <div class="rev-opts">
@@ -1659,6 +1796,7 @@
           <div class="motiv-banner">${escapeHtml(r.motiv || "Every full mock sharpens your exam-hall calm!")}</div>
           <div class="score-actions">
             ${(r.wrong + r.skipped > 0 && r.items.length) ? `<button class="btn btn-primary" id="res-retake-missed">🎯 ${settings.lang === "hi" ? "गलत व छोड़े पुनः हल करें" : "Drill Wrong & Skipped"} (${r.wrong + r.skipped})</button>` : ""}
+            <button class="btn" id="res-print">🖨️ ${settings.lang === "hi" ? "प्रिंट / PDF" : "Print / PDF"}</button>
             <button class="btn" id="res-whatsapp">📲 ${settings.lang === "hi" ? "WhatsApp शेयर" : "Share WhatsApp"}</button>
             <button class="btn" id="res-reattempt">↻ ${t("reattempt")}</button>
             <button class="btn" id="res-mistakes">📓 ${t("navMistakes")}</button>
@@ -1723,6 +1861,7 @@
             ["wrong", settings.lang === "hi" ? "गलत" : "Wrong", filterCounts.wrong],
             ["skipped", settings.lang === "hi" ? "छोड़े" : "Skipped", filterCounts.skipped],
             ["marked", settings.lang === "hi" ? "चिह्नित" : "Marked", filterCounts.marked],
+            ["starred", settings.lang === "hi" ? "बुकमार्क ⭐" : "Starred ⭐", filterCounts.starred],
             ["slow", ">90s Slow", filterCounts.slow],
             ["correct", settings.lang === "hi" ? "सही" : "Correct", filterCounts.correct],
           ].map(([k, lbl, c]) => `
@@ -1736,9 +1875,16 @@
     el.querySelectorAll("[data-rev-filter]").forEach((b) => {
       b.addEventListener("click", () => { reviewFilter = b.dataset.revFilter; renderResults(); });
     });
+    el.querySelectorAll("[data-rev-star]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const it = r.items.find((x) => String(x.idx) === b.dataset.revStar);
+        if (it) { toggleBookmark(it.q); renderResults(); }
+      });
+    });
     document.getElementById("rev-sec-select").addEventListener("change", (e) => {
       reviewSecFilter = e.target.value; renderResults();
     });
+    document.getElementById("res-print").addEventListener("click", () => window.print());
     document.getElementById("res-hub").addEventListener("click", () => showView("home"));
     document.getElementById("res-mistakes").addEventListener("click", () => showView("mistakes"));
     document.getElementById("res-reattempt").addEventListener("click", () => {
@@ -2254,7 +2400,7 @@
             <div class="field">
               <label>Level</label>
               <select data-imp-idx="${idx}" data-imp-field="level">
-                ${["1", "1.5", "2", "2.5", "3", "4"].map((lv) => `<option value="${lv}" ${levelKey(m.level) === lv ? "selected" : ""}>Level ${lv}</option>`).join("")}
+                ${["1", "2", "3"].map((lv) => `<option value="${lv}" ${levelKey(m.level) === lv ? "selected" : ""}>Level ${lv}</option>`).join("")}
               </select>
             </div>
             <div class="field"><label>Set #</label><input type="number" data-imp-idx="${idx}" data-imp-field="setNumber" value="${m.setNumber != null ? m.setNumber : ""}" /></div>
@@ -2295,8 +2441,8 @@
         <div class="panel-head"><h3>🏛️ ${settings.lang === "hi" ? "आधिकारिक टेस्ट सीरीज़ अपडेट" : "Official Test Series Updates"}</h3></div>
         <p style="font-size:0.86rem;color:var(--text-muted);margin:0;">
           ${settings.lang === "hi"
-            ? "लेवल 1 से लेवल 4 तक के नए मॉक पेपर आपके प्रशिक्षकों द्वारा सीधे इस पोर्टल पर जोड़े जाते हैं। ऊपर से जोड़ा गया कोई भी अतिरिक्त पेपर केवल इस डिवाइस पर 'जोड़े गए / लोकल' टैब में निजी रूप से सहेजा जाता है।"
-            : "New Level 1 to Level 4 mock papers are published directly to this portal by your instructors. Any extra paper uploaded above is saved privately on this device under the Added / Local tab."}
+            ? "लेवल 1 से लेवल 3 तक के नए मॉक पेपर आपके प्रशिक्षकों द्वारा सीधे इस पोर्टल पर जोड़े जाते हैं। ऊपर से जोड़ा गया कोई भी अतिरिक्त पेपर केवल इस डिवाइस पर 'जोड़े गए / लोकल' टैब में निजी रूप से सहेजा जाता है।"
+            : "New Level 1 to Level 3 mock papers are published directly to this portal by your instructors. Any extra paper uploaded above is saved privately on this device under the Added / Local tab."}
         </p>
       </div>
     `;
@@ -2451,6 +2597,23 @@
   }
 
   // ─── Settings Modal ───
+  function renderThemeSwatches() {
+    const box = document.getElementById("settings-theme-swatches");
+    if (!box) return;
+    box.innerHTML = THEMES.map((th) => `
+      <button type="button" class="theme-swatch ${settings.theme === th.id ? "active" : ""}" data-theme-pick="${th.id}">
+        <span class="swatch-dots">${th.dots.map((c) => `<i style="background:${c}"></i>`).join("")}</span>
+        <span>${th.icon} ${escapeHtml(settings.lang === "hi" ? th.hi : th.en)}</span>
+      </button>
+    `).join("");
+    box.querySelectorAll("[data-theme-pick]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        settings.theme = btn.dataset.themePick;
+        saveJson(STORE.settings, settings);
+        applyTheme(settings.theme);
+      });
+    });
+  }
   function openSettingsModal() {
     document.getElementById("set-name").value = settings.candidateName;
     document.getElementById("set-roll").value = settings.candidateId;
@@ -2461,6 +2624,7 @@
     document.getElementById("set-traps").checked = !!settings.traps;
     document.getElementById("set-webhook-on").checked = !!settings.webhookEnabled;
     document.getElementById("set-webhook-url").value = settings.webhookUrl || DEFAULT_WEBHOOK;
+    renderThemeSwatches();
     document.getElementById("settings-modal").classList.remove("hidden");
   }
   function saveSettingsFromModal() {
@@ -2545,6 +2709,19 @@
       if (!activeExam) return;
       activeExam.sess.traps = !activeExam.sess.traps;
       renderExamHeader(); renderExamQuestion(); persistActiveSession();
+    });
+    document.getElementById("exam-font-btn").addEventListener("click", () => {
+      const order = ["sm", "md", "lg"];
+      const next = order[(order.indexOf(settings.fontScale || "md") + 1) % order.length];
+      settings.fontScale = next;
+      saveJson(STORE.settings, settings);
+      applyFontScale(next);
+    });
+    document.getElementById("exam-fs-btn").addEventListener("click", () => {
+      try {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+        else document.exitFullscreen();
+      } catch (_) {}
     });
     document.getElementById("mobile-pal-open").addEventListener("click", openMobilePalette);
     document.getElementById("mobile-pal-close").addEventListener("click", closeMobilePalette);

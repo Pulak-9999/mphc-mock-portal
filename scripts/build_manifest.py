@@ -62,20 +62,14 @@ _SECTION_KEYWORDS = {
 
 LEVEL_LABELS = {
     1: ("Level 1: Foundation", "लेवल 1: फाउंडेशन"),
-    1.5: ("Level 1.5: PYQ Bridge", "लेवल 1.5: PYQ ब्रिज"),
     2: ("Level 2: Exam Standard", "लेवल 2: परीक्षा मानक"),
-    2.5: ("Level 2.5: PYQ Rigor", "लेवल 2.5: PYQ कठिन"),
     3: ("Level 3: Challenger", "लेवल 3: चैलेंजर"),
-    4: ("Level 4: Grandmaster", "लेवल 4: ग्रैंडमास्टर"),
 }
 
 DEFAULT_MOTIV = {
     1: "Solid speed and accuracy on fundamentals build unbeatable confidence for tougher papers — keep going!",
-    1.5: "Bridging fundamentals to exact district-court PYQs sharpens exam instincts — review every trick!",
     2: "Every full-length mock brings you one step closer to the High Court hall — stay steady and review every trap!",
-    2.5: "PYQ-rigor sets expose the exact traps examiners love — calm precision turns hard questions into sure marks!",
     3: "Mastering Level 3 prepares you for the toughest surprises on exam day — calm focus wins the seat!",
-    4: "Grandmaster rigor builds unshakeable composure — after this, the real exam hall feels familiar and calm!",
 }
 
 
@@ -89,9 +83,13 @@ def format_level(lvl: float | int) -> str:
     return str(int(v)) if v.is_integer() else f"{v:g}"
 
 
-def normalize_level_num(lvl: float | int) -> int | float:
+def normalize_level_num(lvl: float | int) -> int:
     v = float(lvl)
-    return int(v) if v.is_integer() else round(v, 1)
+    if v < 1.5:
+        return 1
+    if v < 2.5:
+        return 2
+    return 3
 
 
 def question_fingerprint(questions: list[dict[str, Any]]) -> str:
@@ -99,18 +97,16 @@ def question_fingerprint(questions: list[dict[str, Any]]) -> str:
     return hashlib.sha1(joined.encode("utf-8")).hexdigest()[:12]
 
 
-def infer_level(text: str) -> int | float:
+def infer_level(text: str) -> int:
     m = re.search(r"level[\s_-]*([1-4])(?:[\._]([5]))?", text, re.I)
     if m:
         if m.group(2):
-            return float(f"{m.group(1)}.{m.group(2)}")
-        return int(m.group(1))
+            return normalize_level_num(float(f"{m.group(1)}.{m.group(2)}"))
+        return normalize_level_num(int(m.group(1)))
     m2 = re.search(r"level([12])5(?:[\s_-]|$)", text, re.I)
     if m2:
-        return float(f"{m2.group(1)}.5")
-    if re.search(r"grandmaster|supreme[\s_-]*rigor", text, re.I):
-        return 4
-    if re.search(r"challenger|high[\s_-]*rigor|hard|advanced|mains", text, re.I):
+        return normalize_level_num(float(f"{m2.group(1)}.5"))
+    if re.search(r"grandmaster|supreme[\s_-]*rigor|challenger|high[\s_-]*rigor|hard|advanced|mains", text, re.I):
         return 3
     if re.search(r"pyq\s*mix\s*\(\+1|moderate", text, re.I):
         return 2
