@@ -1,5 +1,5 @@
-/* MPHC District Court AG-3 / Stenographer Prelims CBT — Multi-Mock Portal
- * Zero-dependency vanilla JS (works on file://, localhost, and GitHub Pages).
+/* MPHC District Court AG-3 / Stenographer Prelims CBT — Candidate Portal
+ * Zero-dependency vanilla JS CBT portal.
  */
 (function () {
   "use strict";
@@ -58,7 +58,7 @@
       navMocks: "Mocks",
       navMistakes: "Mistakes",
       navAnalytics: "Analytics",
-      navImport: "Add / Import",
+      navImport: "Import Paper",
       navBlueprint: "Blueprint",
       hub: "Hub",
       pause: "Pause",
@@ -91,12 +91,12 @@
       importBackup: "Import Backup JSON",
       cancel: "Cancel",
       save: "Save Settings",
-      heroEyebrow: "MPHC District Court • Prelims CBT Portal",
+      heroEyebrow: "MPHC District Court • Candidate Prelims CBT Portal",
       heroTitle: "Ready for 15 January, {name}?",
       heroDesc:
-        "All your Level 1 to Level 4 bilingual mocks in one unified hub — with balanced option shuffling, trap highlighter, Mistake Notebook, analytics, and GitHub auto-sync.",
+        "Your complete Level 1 to Level 4 bilingual test series in one place — with balanced option shuffling, exam trap highlighter, Mistake Notebook, and detailed performance analytics.",
       startNewBtn: "⚡ Start New PYQ Set 47",
-      importBtn: "+ Add New Mock",
+      importBtn: "+ Import Practice Paper",
       countdownLabel: "Exam Countdown",
       days: "DAYS",
       hours: "HRS",
@@ -110,7 +110,7 @@
       kpiAcc: "Overall Accuracy",
       tabAll: "All Mocks",
       tabNewPyq: "★ New & PYQ 2027",
-      tabCustom: "Custom / Local",
+      tabCustom: "Added / Local",
       searchPlaceholder: "Search by set #, topic, edition, title…",
       statusAll: "All Status",
       statusTodo: "Not Started",
@@ -128,14 +128,14 @@
       noMocksSub: "Try clearing the search query or switching to All Mocks.",
       clearFilters: "Clear Filters",
       footerLeft: "MPHC District Court AG-3 / Stenographer Prelims CBT • Bilingual Practice Portal",
-      footerRight: "Static GitHub Pages build • Auto-sync via mocks/incoming/",
+      footerRight: "Institute Test Series • Bilingual Candidate Portal",
     },
     hi: {
       brandName: "MPHC स्टेनो एवं AG-3 हब",
       navMocks: "मॉक टेस्ट",
       navMistakes: "गलतियाँ",
       navAnalytics: "विश्लेषण",
-      navImport: "जोड़ें / इम्पोर्ट",
+      navImport: "पेपर जोड़ें",
       navBlueprint: "ब्लूप्रिंट",
       hub: "होम",
       pause: "रोकें",
@@ -168,12 +168,12 @@
       importBackup: "बैकअप JSON अपलोड करें",
       cancel: "रद्द करें",
       save: "सेटिंग्स सेव करें",
-      heroEyebrow: "म.प्र. उच्च न्यायालय जिला कोर्ट • प्रारंभिक CBT पोर्टल",
+      heroEyebrow: "म.प्र. उच्च न्यायालय जिला कोर्ट • अभ्यर्थी प्रारंभिक CBT पोर्टल",
       heroTitle: "15 जनवरी के लिए तैयार हैं, {name}?",
       heroDesc:
-        "लेवल 1 से लेवल 4 तक के सभी द्विभाषी मॉक टेस्ट एक ही जगह — संतुलित विकल्प शफ़ल, ट्रैप हाइलाइटर, मिस्टेक नोटबुक, विश्लेषण और GitHub ऑटो-सिंक सहित।",
+        "लेवल 1 से लेवल 4 तक की आपकी संपूर्ण द्विभाषी टेस्ट सीरीज़ एक ही स्थान पर — संतुलित विकल्प शफ़ल, ट्रैप हाइलाइटर, मिस्टेक नोटबुक और विस्तृत प्रदर्शन विश्लेषण सहित।",
       startNewBtn: "⚡ नया PYQ सेट 47 शुरू करें",
-      importBtn: "+ नया मॉक जोड़ें",
+      importBtn: "+ अभ्यास पेपर जोड़ें",
       countdownLabel: "परीक्षा उलटी गिनती",
       days: "दिन",
       hours: "घंटे",
@@ -187,7 +187,7 @@
       kpiAcc: "कुल सटीकता",
       tabAll: "सभी मॉक",
       tabNewPyq: "★ नए एवं PYQ 2027",
-      tabCustom: "कस्टम / लोकल",
+      tabCustom: "जोड़े गए / लोकल",
       searchPlaceholder: "सेट #, विषय, संस्करण खोजें…",
       statusAll: "सभी स्थिति",
       statusTodo: "शुरू नहीं",
@@ -205,7 +205,7 @@
       noMocksSub: "खोज शब्द हटाएँ या 'सभी मॉक' टैब चुनें।",
       clearFilters: "फ़िल्टर साफ़ करें",
       footerLeft: "म.प्र. जिला न्यायालय AG-3 / स्टेनोग्राफर प्रारंभिक CBT • द्विभाषी अभ्यास पोर्टल",
-      footerRight: "GitHub Pages तैयार • mocks/incoming/ से ऑटो-सिंक",
+      footerRight: "संस्थान टेस्ट सीरीज़ • द्विभाषी अभ्यर्थी पोर्टल",
     },
   };
 
@@ -548,7 +548,9 @@
       b.classList.toggle("active", b.dataset.lang === settings.lang);
     });
     document.getElementById("ui-brand-name").textContent = t("brandName");
-    document.getElementById("ui-brand-sub").textContent = `${settings.candidateName} (${settings.candidateId}) • Prelims CBT`;
+    document.getElementById("ui-brand-sub").textContent = settings.lang === "hi"
+      ? `अभ्यर्थी: ${settings.candidateName} (${settings.candidateId}) • प्रारंभिक CBT`
+      : `Candidate: ${settings.candidateName} (${settings.candidateId}) • Prelims CBT`;
     document.getElementById("ui-footer-left").textContent = t("footerLeft");
     document.getElementById("ui-footer-right").textContent = t("footerRight");
     document.querySelectorAll("[data-i18n]").forEach((el) => {
@@ -1118,7 +1120,9 @@
     if (!activeExam) return;
     const { entry, sess } = activeExam;
     document.getElementById("exam-mock-title").textContent = settings.lang === "hi" ? (entry.titleHi || entry.title) : entry.title;
-    document.getElementById("exam-candidate-sub").textContent = `${settings.candidateName} (${settings.candidateId}) • ${activeExam.questions.length} Qs`;
+    document.getElementById("exam-candidate-sub").textContent = settings.lang === "hi"
+      ? `अभ्यर्थी: ${settings.candidateName} (${settings.candidateId}) • ${activeExam.questions.length} प्रश्न`
+      : `Candidate: ${settings.candidateName} (${settings.candidateId}) • ${activeExam.questions.length} Qs`;
     document.getElementById("exam-marking-btn").textContent = sess.marking === "ssc" ? "SSC +1/−0.25" : "MPHC +1/0";
     const trapBtn = document.getElementById("exam-traps-btn");
     trapBtn.textContent = sess.traps ? "🛡️ Traps ON" : "🛡️ Traps OFF";
@@ -2259,7 +2263,7 @@
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <button class="btn btn-primary btn-sm" data-imp-save="${idx}">💾 ${settings.lang === "hi" ? "ब्राउज़र लाइब्रेरी में सेव करें" : "Save to Browser Library"}</button>
-            <button class="btn btn-sm" data-imp-dl="${idx}">⬇ ${settings.lang === "hi" ? "GitHub हेतु .json डाउनलोड करें" : "Download .json for GitHub"}</button>
+            <button class="btn btn-sm" data-imp-dl="${idx}">⬇ ${settings.lang === "hi" ? ".json कॉपी डाउनलोड करें" : "Download .json Copy"}</button>
             <span style="font-size:0.76rem;color:var(--text-soft);">Sections: [${m.sectionCounts.join(", ")}]</span>
           </div>
         </div>
@@ -2269,15 +2273,15 @@
     el.innerHTML = `
       <div class="page-head">
         <div>
-          <h1>📥 ${settings.lang === "hi" ? "नए मॉक जोड़ें / इम्पोर्ट स्टूडियो" : "Add / Import Mock Studio"}</h1>
-          <p>${settings.lang === "hi" ? "अपने पुराने किसी भी HTML मॉक (RAW_QS / RAW_QUESTIONS / BANK) या JSON फ़ाइल को यहाँ ड्रॉप करें — एक साथ सैकड़ों फ़ाइलें भी!" : "Drop one or dozens of your standalone .html mocks (RAW_QS, RAW_QUESTIONS, or BANK format) or .json files. Save locally (IndexedDB) or export normalized .json for GitHub."}</p>
+          <h1>📥 ${settings.lang === "hi" ? "अभ्यास पेपर जोड़ें" : "Import Practice Paper"}</h1>
+          <p>${settings.lang === "hi" ? "संस्थान द्वारा साझा किए गए किसी भी अभ्यास पेपर (.html या .json) को यहाँ जोड़कर सीधे इस डिवाइस पर हल करें।" : "Upload any extra practice paper (.html or .json) shared by your institute to attempt it right here on this device."}</p>
         </div>
       </div>
 
       <div class="dropzone" id="imp-dropzone">
         <div class="dropzone-ic">📂</div>
-        <h3>${settings.lang === "hi" ? "यहाँ HTML या JSON मॉक फ़ाइलें ड्रॉप करें" : "Drop .html or .json Mock Files Here"}</h3>
-        <p>${settings.lang === "hi" ? "RAW_QS, RAW_QUESTIONS, और BANK (comments सहित) तीनों फ़ॉर्मेट स्वतः पढ़े जाते हैं।" : "Auto-detects RAW_QS, RAW_QUESTIONS, and BANK (JS object literals + comments) schemas."}</p>
+        <h3>${settings.lang === "hi" ? "यहाँ .html या .json अभ्यास पेपर ड्रॉप करें" : "Drop .html or .json Practice Paper Files Here"}</h3>
+        <p>${settings.lang === "hi" ? "सभी संस्थान-प्रदत्त द्विभाषी HTML एवं JSON पेपर स्वतः पढ़े जाते हैं।" : "Supports all institute-issued bilingual HTML and JSON mock paper formats."}</p>
         <label class="btn btn-primary" style="cursor:pointer;">
           ${settings.lang === "hi" ? "फ़ाइलें चुनें" : "Choose Files"}
           <input id="imp-file-input" type="file" accept=".html,.htm,.json" multiple class="hidden" />
@@ -2288,18 +2292,12 @@
       ${stagedHtml}
 
       <div class="panel">
-        <div class="panel-head"><h3>🚀 ${settings.lang === "hi" ? "GitHub Pages पर नया मॉक स्वतः कैसे जोड़ें?" : "How to Auto-Sync New Mocks on GitHub Pages"}</h3></div>
-        <p style="font-size:0.86rem;color:var(--text-muted);margin:0 0 10px;">
+        <div class="panel-head"><h3>🏛️ ${settings.lang === "hi" ? "आधिकारिक टेस्ट सीरीज़ अपडेट" : "Official Test Series Updates"}</h3></div>
+        <p style="font-size:0.86rem;color:var(--text-muted);margin:0;">
           ${settings.lang === "hi"
-            ? "किसी भी कोड को छुए बिना सैकड़ों नए मॉक अपनी GitHub साइट पर लाइव करें:"
-            : "Add hundreds of mocks to your live GitHub Pages site without touching index.html or app.js:"}
+            ? "लेवल 1 से लेवल 4 तक के नए मॉक पेपर आपके प्रशिक्षकों द्वारा सीधे इस पोर्टल पर जोड़े जाते हैं। ऊपर से जोड़ा गया कोई भी अतिरिक्त पेपर केवल इस डिवाइस पर 'जोड़े गए / लोकल' टैब में निजी रूप से सहेजा जाता है।"
+            : "New Level 1 to Level 4 mock papers are published directly to this portal by your instructors. Any extra paper uploaded above is saved privately on this device under the Added / Local tab."}
         </p>
-        <div class="code-block">1. Drop raw .html or downloaded .json mocks into:  mocks/incoming/
-2. Commit &amp; push to branch  main
-3. GitHub Action (.github/workflows/sync-mocks.yml) runs automatically:
-   → python3 scripts/build_manifest.py
-   → deduplicates &amp; validates every bilingual question
-   → builds mocks/sets/&lt;id&gt;.js + mocks/manifest.js and pushes back!</div>
       </div>
     `;
 
@@ -2383,7 +2381,7 @@
     saveJson(STORE.customMeta, customMetaList);
     stagedImports.splice(idx, 1);
     updateNavCounts();
-    if (!quiet) toast(`Saved "${item.meta.title}" to Custom / Local!`);
+    if (!quiet) toast(`Saved "${item.meta.title}" to Added / Local!`);
     return true;
   }
 
