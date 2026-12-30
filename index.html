@@ -12,6 +12,7 @@
   <div id="portal-shell">
     <!-- Ambient live background (strictly portal pages only; never during exams) -->
     <div id="portal-ambient" class="portal-ambient" aria-hidden="true"></div>
+    <div id="scroll-progress" class="scroll-progress" aria-hidden="true"></div>
     <header class="portal-header">
       <div class="header-inner">
         <div class="brand-wrap" id="brand-home" role="button" tabindex="0" aria-label="Go to Mock Hub">
@@ -43,6 +44,8 @@
             <option value="lavender">💜 Lavender</option>
             <option value="slate">🌙 Slate</option>
           </select>
+          <button class="btn btn-sm btn-icon" id="cmdk-open-btn" title="Quick Jump (Ctrl/Cmd + K)" aria-label="Quick Jump">⌘</button>
+          <button class="btn btn-sm btn-icon" id="sound-toggle-btn" title="Toggle UI sound effects" aria-label="Toggle sound">🔊</button>
           <button class="btn btn-sm btn-icon" id="open-settings-btn" title="Settings" aria-label="Settings">⚙</button>
         </div>
       </div>
@@ -215,6 +218,14 @@
 
       <div class="toggle-row">
         <div>
+          <strong data-i18n="soundToggle">Gentle Sound Effects</strong>
+          <small data-i18n="soundSub">Soft tactile clicks, bookmark chimes, and completion chord (silent option anytime).</small>
+        </div>
+        <input id="set-sound" type="checkbox" style="width:18px;height:18px;" />
+      </div>
+
+      <div class="toggle-row">
+        <div>
           <strong data-i18n="motionToggle">Live Animations &amp; Study Buddy</strong>
           <small data-i18n="motionSub">Gentle petals, hero motion, and tips on the front page (always off during exams).</small>
         </div>
@@ -251,6 +262,18 @@
         <button class="btn" data-close-modal="settings-modal" data-i18n="cancel">Cancel</button>
         <button class="btn btn-primary" id="save-settings-btn" data-i18n="save">Save Settings</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Quick Jump Command Palette (Ctrl/Cmd + K) -->
+  <div class="modal-overlay hidden" id="cmdk-modal" role="dialog" aria-modal="true" aria-label="Quick Jump">
+    <div class="cmdk-box">
+      <div class="cmdk-input-row">
+        <span>🔍</span>
+        <input id="cmdk-input" type="text" placeholder="Jump to a mock, subject drill, theme, or view…" autocomplete="off" />
+        <button class="btn btn-sm btn-ghost" data-close-modal="cmdk-modal">Esc</button>
+      </div>
+      <div id="cmdk-list" class="cmdk-list"></div>
     </div>
   </div>
 

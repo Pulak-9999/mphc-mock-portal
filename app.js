@@ -29,6 +29,7 @@
     marking: "mphc", // "mphc" (+1/0) | "ssc" (+1/-0.25)
     traps: true,
     motion: true,
+    sound: true,
     fontScale: "md", // "sm" | "md" | "lg"
     examDate: "2027-01-15",
     webhookEnabled: true,
@@ -95,6 +96,8 @@
       trapDefaultSub: "Auto-highlights NOT, EXCEPT, INCORRECT, नहीं, असत्य, etc.",
       motionToggle: "Live Animations & Study Buddy",
       motionSub: "Gentle petals, hero motion, and tips on the front page (always off during exams).",
+      soundToggle: "Gentle Sound Effects",
+      soundSub: "Soft tactile clicks, bookmark chimes, and completion chord (silent option anytime).",
       secs: "SEC",
       webhookToggle: "Sync Results to Google Sheets",
       webhookSub: "Sends summary scorecard on submit (optional webhook).",
@@ -175,6 +178,8 @@
       trapDefaultSub: "NOT, EXCEPT, नहीं, असत्य जैसे शब्दों को स्वतः हाइलाइट करता है।",
       motionToggle: "लाइव एनीमेशन व स्टडी बडी",
       motionSub: "होम पेज पर कोमल पंखुड़ियाँ व टिप्स (परीक्षा के दौरान स्वतः बंद)।",
+      soundToggle: "कोमल साउंड इफ़ेक्ट्स",
+      soundSub: "क्लिक, बुकमार्क चाइम और पूर्ण होने पर हल्की धुन (कभी भी म्यूट करें)।",
       secs: "सेकंड",
       webhookToggle: "Google Sheets सिंक",
       webhookSub: "सबमिट करने पर स्कोरकार्ड भेजता है (वैकल्पिक)।",
@@ -272,6 +277,11 @@
   let confirmCallback = null;
   let buddyTipIdx = 0;
   let ambientBuilt = false;
+  let audioCtx = null;
+  let pomoMode = "focus"; // "focus" (25m) | "break" (5m)
+  let pomoSecs = 25 * 60;
+  let pomoHandle = null;
+  let didCountUpOnce = false;
 
   // ─── Storage Helpers ───
   function loadJson(key, fallback) {
@@ -572,6 +582,215 @@
   }
 
   // ─── Theme & Language Sync ───
+  // ─── Synthesized Web Audio SFX (zero external files) ───
+  function playSfx(kind) {
+    if (settings.sound === false) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const now = audioCtx.currentTime;
+      const tone = (freq, start, dur, vol, type, endFreq) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type || "sine";
+        osc.frequency.setValueAtTime(freq, now + start);
+        if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + start + dur);
+        gain.gain.setValueAtTime(0.0001, now + start);
+        gain.gain.linearRampToValueAtTime(vol, now + start + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + start);
+        osc.stop(now + start + dur + 0.02);
+      };
+      if (kind === "tap") tone(540, 0, 0.055, 0.032, "sine", 660);
+      else if (kind === "chime") {
+        tone(880, 0, 0.14, 0.042, "triangle");
+        tone(1318.5, 0.075, 0.22, 0.035, "sine");
+      } else if (kind === "success") {
+        [523.25, 659.25, 783.99, 987.77, 1174.66].forEach((f, idx) => tone(f, idx * 0.085, 0.36, 0.038, "triangle"));
+      }
+    } catch (_) { /* ignore audio errors silently */ }
+  }
+  function updateSoundBtn() {
+    const b = document.getElementById("sound-toggle-btn");
+    if (!b) return;
+    const on = settings.sound !== false;
+    b.textContent = on ? "🔊" : "🔇";
+    b.title = on ? "Sound ON (click to mute)" : "Sound muted (click to enable)";
+  }
+  function computeDailyStreak() {
+    const days = new Set(
+      history.filter((h) => h && h.submittedAt).map((h) => String(h.submittedAt).slice(0, 10))
+    );
+    if (!days.size) return 0;
+    let streak = 0;
+    const d = new Date();
+    const fmt = (dt) => dt.toISOString().slice(0, 10);
+    if (!days.has(fmt(d))) d.setDate(d.getDate() - 1);
+    while (days.has(fmt(d))) {
+      streak++;
+      d.setDate(d.getDate() - 1);
+    }
+    return streak;
+  }
+  function formatPomo(sec) {
+    const m = Math.floor(Math.max(0, sec) / 60);
+    const s = Math.max(0, sec) % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+  function syncPomoDom() {
+    const tEl = document.getElementById("pomo-time-display");
+    const sEl = document.getElementById("pomo-sub-display");
+    const bEl = document.getElementById("pomo-toggle-btn");
+    if (tEl) tEl.textContent = formatPomo(pomoSecs);
+    if (sEl) {
+      sEl.textContent = pomoMode === "focus"
+        ? (settings.lang === "hi" ? "25 मिनट गहन अध्ययन सत्र" : "25-min deep focus session")
+        : (settings.lang === "hi" ? "5 मिनट आँखों व पानी का ब्रेक" : "5-min water & eye break");
+    }
+    if (bEl) bEl.textContent = pomoHandle ? (settings.lang === "hi" ? "⏸ रोकें" : "⏸ Pause") : (settings.lang === "hi" ? "▶ शुरू" : "▶ Start");
+  }
+  function togglePomoTimer() {
+    if (pomoHandle) {
+      clearInterval(pomoHandle);
+      pomoHandle = null;
+      playSfx("tap");
+      syncPomoDom();
+      return;
+    }
+    playSfx("tap");
+    pomoHandle = setInterval(() => {
+      pomoSecs--;
+      if (pomoSecs <= 0) {
+        clearInterval(pomoHandle);
+        pomoHandle = null;
+        playSfx("success");
+        launchConfetti();
+        toast(pomoMode === "focus"
+          ? (settings.lang === "hi" ? "शाबाश! 25 मिनट का फ़ोकस पूरा — 5 मिनट ब्रेक लो 💧" : "Nice work! 25m focus complete — take a 5m break 💧")
+          : (settings.lang === "hi" ? "ब्रेक पूरा — फिर से शुरू करने को तैयार! ✨" : "Break over — ready for the next round! ✨"), 4500);
+        pomoMode = pomoMode === "focus" ? "break" : "focus";
+        pomoSecs = pomoMode === "focus" ? 25 * 60 : 5 * 60;
+      }
+      syncPomoDom();
+    }, 1000);
+    syncPomoDom();
+  }
+  function resetPomoTimer(mode) {
+    if (pomoHandle) { clearInterval(pomoHandle); pomoHandle = null; }
+    if (mode) pomoMode = mode;
+    pomoSecs = pomoMode === "focus" ? 25 * 60 : 5 * 60;
+    playSfx("tap");
+    syncPomoDom();
+  }
+  function renderCmdkList(query) {
+    const list = document.getElementById("cmdk-list");
+    if (!list) return;
+    const q = (query || "").trim().toLowerCase();
+    const hi = settings.lang === "hi";
+    const items = [];
+    getAllMocks().forEach((m) => {
+      items.push({
+        group: hi ? "मॉक टेस्ट" : "Mock Tests",
+        label: hi ? (m.titleHi || m.title) : m.title,
+        hint: `Level ${m.level} • ${m.questionCount} Qs`,
+        run: () => launchMock(m.id, !!sessions[m.id]),
+      });
+    });
+    SECTIONS.forEach((s) => {
+      items.push({
+        group: hi ? "त्वरित अनुभाग ड्रिल" : "Sectional Drills",
+        label: `${hi ? s.shortHi : s.shortEn} — 20 Qs`,
+        hint: "24 min",
+        run: () => launchSectionalDrill(s.id),
+      });
+    });
+    THEMES.forEach((th) => {
+      items.push({
+        group: hi ? "थीम बदलें" : "Switch Theme",
+        label: `${th.icon} ${hi ? th.hi : th.en}`,
+        hint: settings.theme === th.id ? "Active" : "Apply",
+        run: () => {
+          settings.theme = th.id;
+          saveJson(STORE.settings, settings);
+          applyTheme(th.id);
+          playSfx("chime");
+        },
+      });
+    });
+    [
+      { label: hi ? "🌐 भाषा बदलें (EN ↔ हिंदी)" : "🌐 Toggle Language (EN ↔ हिंदी)", hint: "L", run: () => applyLanguage(hi ? "en" : "hi") },
+      { label: hi ? "📓 मिस्टेक नोटबुक" : "📓 Mistake Notebook", hint: "View", run: () => showView("mistakes") },
+      { label: hi ? "📊 प्रदर्शन विश्लेषण" : "📊 Analytics & Ledger", hint: "View", run: () => showView("analytics") },
+      { label: hi ? "⚖️ परीक्षा ब्लूप्रिंट" : "⚖️ Exam Blueprint", hint: "View", run: () => showView("blueprint") },
+      { label: hi ? "📥 अभ्यास पेपर जोड़ें" : "📥 Import Practice Paper", hint: "View", run: () => showView("import") },
+      { label: hi ? "⚙ सेटिंग्स" : "⚙ Settings & Profile", hint: "Modal", run: () => openSettingsModal() },
+    ].forEach((x) => items.push({ group: hi ? "त्वरित क्रियाएँ" : "Quick Actions", label: x.label, hint: x.hint, run: x.run }));
+
+    const matched = q ? items.filter((it) => (it.label + " " + it.group + " " + it.hint).toLowerCase().includes(q)) : items;
+    if (!matched.length) {
+      list.innerHTML = `<div style="padding:18px;text-align:center;color:var(--text-soft);font-size:0.86rem;">${hi ? "कुछ नहीं मिला" : "No matching command"}</div>`;
+      return;
+    }
+    let lastGroup = "";
+    list.innerHTML = matched.slice(0, 22).map((it, idx) => {
+      const gh = it.group !== lastGroup ? `<div class="cmdk-group">${escapeHtml(it.group)}</div>` : "";
+      lastGroup = it.group;
+      return `${gh}<button type="button" class="cmdk-item" data-cmdk-idx="${idx}"><span>${escapeHtml(it.label)}</span><span class="cmdk-hint">${escapeHtml(it.hint)}</span></button>`;
+    }).join("");
+    list.querySelectorAll("[data-cmdk-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.getElementById("cmdk-modal").classList.add("hidden");
+        const picked = matched[Number(btn.dataset.cmdkIdx)];
+        if (picked) { playSfx("tap"); picked.run(); }
+      });
+    });
+  }
+  function openCmdk() {
+    const modal = document.getElementById("cmdk-modal");
+    const inp = document.getElementById("cmdk-input");
+    if (!modal || !inp) return;
+    playSfx("tap");
+    inp.value = "";
+    renderCmdkList("");
+    modal.classList.remove("hidden");
+    setTimeout(() => { try { inp.focus(); } catch (_) {} }, 30);
+  }
+  function getTimeGreetingHtml() {
+    const h = new Date().getHours();
+    const nameHtml = `<span class="name-glow">${escapeHtml(settings.candidateName || "Candidate")}</span>`;
+    if (settings.lang === "hi") {
+      if (h < 12) return `शुभ प्रभात, ${nameHtml}! 15 जनवरी के लिए तैयार हैं?`;
+      if (h < 17) return `शुभ दोपहर, ${nameHtml}! 15 जनवरी के लिए तैयार हैं?`;
+      return `शुभ संध्या, ${nameHtml}! 15 जनवरी के लिए तैयार हैं?`;
+    }
+    if (h < 12) return `Good morning, ${nameHtml}! Ready for 15 January?`;
+    if (h < 17) return `Good afternoon, ${nameHtml}! Ready for 15 January?`;
+    return `Good evening, ${nameHtml}! Ready for 15 January?`;
+  }
+  function animateCountUps() {
+    if (didCountUpOnce || settings.motion === false || typeof window.requestAnimationFrame !== "function") return;
+    didCountUpOnce = true;
+    document.querySelectorAll("[data-count-to]").forEach((el) => {
+      const target = Number(el.dataset.countTo);
+      if (!Number.isFinite(target) || target <= 0) return;
+      const startTs = Date.now();
+      const dur = 680;
+      const step = () => {
+        const t = Math.min(1, (Date.now() - startTs) / dur);
+        const eased = 1 - Math.pow(1 - t, 3);
+        const val = Math.round(target * eased);
+        el.textContent = target >= 100 ? val.toLocaleString() : String(val);
+        if (t < 1) window.requestAnimationFrame(step);
+      };
+      el.textContent = "0";
+      window.requestAnimationFrame(step);
+    });
+  }
+
   function applyMotion(enabled) {
     const on = enabled !== false;
     document.documentElement.setAttribute("data-motion", on ? "on" : "off");
@@ -681,6 +900,9 @@
     });
     document.querySelectorAll(".theme-swatch").forEach((sw) => {
       sw.classList.toggle("active", sw.dataset.themePick === valid);
+    });
+    document.querySelectorAll(".lts-pill").forEach((p) => {
+      p.classList.toggle("active", p.dataset.liveTheme === valid);
     });
   }
   function applyLanguage(lang) {
@@ -924,7 +1146,7 @@
         ? lm.map((m) => (m.setNumber != null ? `Set ${m.setNumber}` : m.title)).join(" • ")
         : (settings.lang === "hi" ? "शीघ्र उपलब्ध" : "Coming soon");
       return `
-        <button class="level-track-card lvl-${lv}" data-home-tab="lvl-${lv}">
+      <button class="level-track-card spotlight-card lvl-${lv}" data-home-tab="lvl-${lv}">
           <div class="lt-top">
             <span class="lt-title">${escapeHtml(settings.lang === "hi" ? `${info.hi} — ${info.descHi}` : `${info.en} — ${info.descEn}`)}</span>
             <span class="badge ${info.cls}">${lm.length} ${settings.lang === "hi" ? "मॉक" : (lm.length === 1 ? "Mock" : "Mocks")}</span>
@@ -937,7 +1159,7 @@
 
     const secIcons = ["🏛️", "🧮", "अ", "Aa", "💻"];
     const secDrillsHtml = SECTIONS.map((s) => `
-      <button class="sec-drill-card" data-sec-drill="${s.id}">
+      <button class="sec-drill-card spotlight-card" data-sec-drill="${s.id}">
         <span class="sd-ic">${secIcons[s.id] || "📘"}</span>
         <span class="sd-name">${escapeHtml(settings.lang === "hi" ? s.shortHi : s.shortEn)}</span>
         <span class="sd-meta">20 Qs • 24 min</span>
@@ -960,7 +1182,7 @@
             <span class="hero-pill">🎓 ${settings.lang === "hi" ? "अभ्यर्थी" : "Candidate"}: ${escapeHtml(settings.candidateName)}</span>
             <span class="hero-pill">📘 ${settings.lang === "hi" ? "लेवल 1 • 2 • 3" : "Levels 1 • 2 • 3"}</span>
           </div>
-          <h1 class="hero-title">${escapeHtml(getTimeGreeting())}</h1>
+          <h1 class="hero-title">${getTimeGreetingHtml()}</h1>
           <p class="hero-desc">${escapeHtml(t("heroDesc"))}</p>
 
           <div class="mentor-note-box">
@@ -996,13 +1218,73 @@
       ${resumeHtml}
 
       <div class="kpi-strip">
-        <div class="kpi-card"><div class="kpi-label">${t("kpiMocks")}</div><div class="kpi-val primary">${stats.totalMocks}</div><div class="kpi-sub">${settings.lang === "hi" ? "लेवल 1 से 3" : "Levels 1 to 3"}</div></div>
-        <div class="kpi-card"><div class="kpi-label">${t("kpiQuestions")}</div><div class="kpi-val">${stats.totalQs.toLocaleString()}</div><div class="kpi-sub">${settings.lang === "hi" ? "द्विभाषी EN+HI" : "Bilingual EN+HI"}</div></div>
-        <div class="kpi-card"><div class="kpi-label">${t("kpiCompleted")}</div><div class="kpi-val success">${stats.completedCount}</div><div class="kpi-sub">${stats.attemptCount} ${settings.lang === "hi" ? "प्रयास" : "attempts"}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${t("kpiMocks")}</div><div class="kpi-val primary" data-count-to="${stats.totalMocks}">${stats.totalMocks}</div><div class="kpi-sub">${settings.lang === "hi" ? "लेवल 1 से 3" : "Levels 1 to 3"}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${t("kpiQuestions")}</div><div class="kpi-val" data-count-to="${stats.totalQs}">${stats.totalQs.toLocaleString()}</div><div class="kpi-sub">${settings.lang === "hi" ? "द्विभाषी EN+HI" : "Bilingual EN+HI"}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${t("kpiCompleted")}</div><div class="kpi-val success" data-count-to="${stats.completedCount}">${stats.completedCount}</div><div class="kpi-sub">${stats.attemptCount} ${settings.lang === "hi" ? "प्रयास" : "attempts"}</div></div>
         <div class="kpi-card"><div class="kpi-label">${t("kpiAvg")}</div><div class="kpi-val">${stats.avgPct !== null ? stats.avgPct.toFixed(1) + "%" : "—"}</div><div class="kpi-sub">${settings.lang === "hi" ? "पूर्ण मॉक" : "full mocks"}</div></div>
         <div class="kpi-card"><div class="kpi-label">${t("kpiBest")}</div><div class="kpi-val review">${stats.bestPct !== null ? stats.bestPct.toFixed(1) + "%" : "—"}</div><div class="kpi-sub">${savedBookmarkCount} ${settings.lang === "hi" ? "बुकमार्क ⭐" : "starred ⭐"}</div></div>
         <div class="kpi-card"><div class="kpi-label">${t("kpiAcc")}</div><div class="kpi-val">${stats.acc !== null ? stats.acc.toFixed(1) + "%" : "—"}</div><div class="kpi-sub">${settings.lang === "hi" ? "सही / प्रयासित" : "correct / attempted"}</div></div>
       </div>
+
+      ${(() => {
+        const readyPct = stats.totalMocks ? Math.round((stats.completedCount / stats.totalMocks) * 100) : 0;
+        const rCirc = 2 * Math.PI * 36;
+        const rOff = rCirc * (1 - readyPct / 100);
+        const streak = computeDailyStreak();
+        const hi = settings.lang === "hi";
+        return `
+          <div class="studio-grid">
+            <div class="studio-card spotlight-card">
+              <div class="ready-ring-wrap">
+                <svg width="86" height="86" viewBox="0 0 86 86">
+                  <circle cx="43" cy="43" r="36" fill="none" stroke="var(--surface-alt)" stroke-width="7"/>
+                  <circle cx="43" cy="43" r="36" fill="none" stroke="var(--primary)" stroke-width="7"
+                    stroke-linecap="round" stroke-dasharray="${rCirc.toFixed(1)}" stroke-dashoffset="${rOff.toFixed(1)}"
+                    transform="rotate(-90 43 43)"/>
+                </svg>
+                <div class="ready-ring-text"><strong>${readyPct}%</strong><span>${hi ? "पूर्ण" : "Done"}</span></div>
+              </div>
+              <div class="studio-info">
+                <h3>${hi ? "तैयारी एवं दैनिक स्ट्रीक" : "Exam Readiness & Streak"}</h3>
+                <p>${readyPct === 0
+                  ? (hi ? "पहला मॉक सेट 47 शुरू करें — हर प्रयास आपकी रफ़्तार व सटीकता निखारता है।" : "Start with Level 1 Set 47 to light up your readiness ring and unlock analytics.")
+                  : readyPct >= 100
+                    ? (hi ? "वाह! सभी 4 मॉक पूरे — अब अगले बैच के लिए मुझे बता दें।" : "All 4 current mocks done! Let your mentor know for Sets 51+ right away.")
+                    : (hi ? `${stats.completedCount}/${stats.totalMocks} मॉक पूर्ण — शानदार गति बनाए रखें!` : `${stats.completedCount}/${stats.totalMocks} mocks completed — keep that steady momentum going!`)}</p>
+                <div class="streak-pills">
+                  <span class="chip">🔥 ${streak} ${hi ? "दिन स्ट्रीक" : (streak === 1 ? "day streak" : "day streak")}</span>
+                  <span class="chip">⭐ ${savedBookmarkCount} ${hi ? "बुकमार्क" : "starred"}</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="studio-card pomo-card spotlight-card">
+              <div class="pomo-clock-wrap">
+                <div>
+                  <div class="pomo-time" id="pomo-time-display">${formatPomo(pomoSecs)}</div>
+                  <div class="pomo-sub" id="pomo-sub-display">${pomoMode === "focus" ? (hi ? "25 मिनट गहन अध्ययन सत्र" : "25-min deep focus session") : (hi ? "5 मिनट आँखों व पानी का ब्रेक" : "5-min water & eye break")}</div>
+                </div>
+              </div>
+              <div class="pomo-controls">
+                <div class="pomo-modes">
+                  <button type="button" class="btn btn-sm ${pomoMode === "focus" ? "btn-soft" : ""}" data-pomo-mode="focus">${hi ? "फ़ोकस 25m" : "Focus 25m"}</button>
+                  <button type="button" class="btn btn-sm ${pomoMode === "break" ? "btn-soft" : ""}" data-pomo-mode="break">${hi ? "ब्रेक 5m" : "Break 5m"}</button>
+                </div>
+                <div class="pomo-btns">
+                  <button type="button" class="btn btn-primary btn-sm" id="pomo-toggle-btn">${pomoHandle ? (hi ? "⏸ रोकें" : "⏸ Pause") : (hi ? "▶ शुरू" : "▶ Start")}</button>
+                  <button type="button" class="btn btn-sm" id="pomo-reset-btn" title="Reset timer">↻</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="live-theme-strip">
+            <span class="lts-label">🎨 ${hi ? "तुरंत थीम बदलें:" : "Instant Theme Preview:"}</span>
+            <div class="lts-pills">
+              ${THEMES.map((th) => `<button type="button" class="lts-pill ${settings.theme === th.id ? "active" : ""}" data-live-theme="${th.id}"><span class="lts-dot" style="background:${th.dots[1]}"></span>${th.icon} ${escapeHtml(hi ? th.hi : th.en)}</button>`).join("")}
+            </div>
+          </div>`;
+      })()}
 
       <div class="section-heading-row">
         <h2>📈 ${settings.lang === "hi" ? "लेवल-वार प्रगति पथ" : "Level Mastery Track"}</h2>
@@ -1049,8 +1331,28 @@
     `;
 
     // Bind home events
+    animateCountUps();
+    container.querySelectorAll("[data-live-theme]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        settings.theme = btn.dataset.liveTheme;
+        saveJson(STORE.settings, settings);
+        applyTheme(settings.theme);
+        playSfx("chime");
+      });
+    });
+    const pt = document.getElementById("pomo-toggle-btn");
+    if (pt) pt.addEventListener("click", togglePomoTimer);
+    const pr = document.getElementById("pomo-reset-btn");
+    if (pr) pr.addEventListener("click", () => resetPomoTimer());
+    container.querySelectorAll("[data-pomo-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        resetPomoTimer(btn.dataset.pomoMode);
+        renderHome();
+      });
+    });
     container.querySelectorAll("[data-home-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        playSfx("tap");
         homeTab = btn.dataset.homeTab;
         renderHome();
       });
@@ -1151,7 +1453,7 @@
         : `<button class="btn btn-primary btn-sm" data-start-mock="${escapeHtml(m.id)}">${t("startMock")} →</button>`;
 
     return `
-      <article class="mock-card ${m.isNew ? "is-new" : ""} ${sess ? "in-progress" : ""}">
+      <article class="mock-card spotlight-card ${m.isNew ? "is-new" : ""} ${sess ? "in-progress" : ""}">
         <div class="card-badges">
           <span class="badge ${lv.cls}">${escapeHtml(settings.lang === "hi" ? lv.hi : lv.en)}</span>
           ${m.setNumber != null ? `<span class="badge" style="background:var(--surface-alt);color:var(--text-muted);">Set ${escapeHtml(m.setNumber)}</span>` : ""}
@@ -1466,6 +1768,7 @@
     if (bmBtn) {
       bmBtn.addEventListener("click", () => {
         const now = toggleBookmark(q);
+        playSfx(now ? "chime" : "tap");
         toast(now ? (settings.lang === "hi" ? "प्रश्न बुकमार्क में जोड़ा गया ⭐" : "Question bookmarked for revision ⭐") : (settings.lang === "hi" ? "बुकमार्क हटाया गया" : "Bookmark removed"));
         renderExamQuestion();
       });
@@ -1739,7 +2042,10 @@
     reviewFilter = "all";
     reviewSecFilter = "all";
     showView("results");
-    if (!entry.isDrill && pct >= 60) launchConfetti();
+    if (!entry.isDrill && pct >= 60) {
+      playSfx("success");
+      launchConfetti();
+    }
   }
 
   function sendWebhook(record) {
@@ -2758,6 +3064,8 @@
     document.getElementById("set-traps").checked = !!settings.traps;
     const mEl = document.getElementById("set-motion");
     if (mEl) mEl.checked = settings.motion !== false;
+    const sEl = document.getElementById("set-sound");
+    if (sEl) sEl.checked = settings.sound !== false;
     document.getElementById("set-webhook-on").checked = !!settings.webhookEnabled;
     document.getElementById("set-webhook-url").value = settings.webhookUrl || DEFAULT_WEBHOOK;
     renderThemeSwatches();
@@ -2773,11 +3081,14 @@
     settings.traps = document.getElementById("set-traps").checked;
     const mEl = document.getElementById("set-motion");
     if (mEl) settings.motion = mEl.checked;
+    const sEl = document.getElementById("set-sound");
+    if (sEl) settings.sound = sEl.checked;
     settings.webhookEnabled = document.getElementById("set-webhook-on").checked;
     settings.webhookUrl = document.getElementById("set-webhook-url").value.trim();
     saveJson(STORE.settings, settings);
     applyTheme(settings.theme);
     applyMotion(settings.motion);
+    updateSoundBtn();
     applyLanguage(settings.lang);
     document.getElementById("settings-modal").classList.add("hidden");
     toast(settings.lang === "hi" ? "सेटिंग्स सेव की गईं" : "Settings saved!");
@@ -2802,10 +3113,41 @@
 
     document.getElementById("open-settings-btn").addEventListener("click", openSettingsModal);
     document.getElementById("save-settings-btn").addEventListener("click", saveSettingsFromModal);
+    const cmdkBtn = document.getElementById("cmdk-open-btn");
+    if (cmdkBtn) cmdkBtn.addEventListener("click", openCmdk);
+    const cmdkInp = document.getElementById("cmdk-input");
+    if (cmdkInp) cmdkInp.addEventListener("input", () => renderCmdkList(cmdkInp.value));
+    const soundBtn = document.getElementById("sound-toggle-btn");
+    if (soundBtn) {
+      soundBtn.addEventListener("click", () => {
+        settings.sound = settings.sound === false;
+        saveJson(STORE.settings, settings);
+        updateSoundBtn();
+        if (settings.sound) playSfx("chime");
+        toast(settings.sound ? (settings.lang === "hi" ? "साउंड चालू 🔊" : "Sound effects ON 🔊") : (settings.lang === "hi" ? "साउंड बंद 🔇" : "Sound muted 🔇"));
+      });
+    }
     const buddyBtn = document.getElementById("buddy-avatar-btn");
-    if (buddyBtn) buddyBtn.addEventListener("click", () => updateBuddyMessage(true));
+    if (buddyBtn) buddyBtn.addEventListener("click", () => { playSfx("chime"); updateBuddyMessage(true); });
     const buddyClose = document.getElementById("buddy-close-btn");
     if (buddyClose) buddyClose.addEventListener("click", () => document.getElementById("buddy-bubble").classList.add("hidden"));
+
+    // Scroll progress ribbon & cursor spotlight sheen (portal pages only)
+    window.addEventListener("scroll", () => {
+      const bar = document.getElementById("scroll-progress");
+      if (!bar || activeExam) return;
+      const docH = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      const pct = Math.min(100, Math.max(0, (window.scrollY / docH) * 100));
+      bar.style.width = pct.toFixed(1) + "%";
+    }, { passive: true });
+    document.addEventListener("pointermove", (e) => {
+      if (activeExam || settings.motion === false) return;
+      const card = e.target && e.target.closest ? e.target.closest(".spotlight-card") : null;
+      if (!card) return;
+      const rect = card.getBoundingClientRect();
+      card.style.setProperty("--mx", (e.clientX - rect.left).toFixed(0) + "px");
+      card.style.setProperty("--my", (e.clientY - rect.top).toFixed(0) + "px");
+    }, { passive: true });
     document.getElementById("backup-export-btn").addEventListener("click", () => {
       const backup = { exportedAt: new Date().toISOString(), settings, history, mistakes, sessions };
       downloadFile("mphc-portal-backup.json", JSON.stringify(backup, null, 2), "application/json");
@@ -2882,9 +3224,16 @@
 
     // Keyboard shortcuts
     document.addEventListener("keydown", (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !activeExam) {
+        e.preventDefault();
+        openCmdk();
+        return;
+      }
       if (e.key === "Escape") {
         document.getElementById("settings-modal").classList.add("hidden");
         document.getElementById("confirm-modal").classList.add("hidden");
+        const cm = document.getElementById("cmdk-modal");
+        if (cm) cm.classList.add("hidden");
         closeMobilePalette();
         return;
       }
@@ -2907,6 +3256,7 @@
   // ─── Boot ───
   applyTheme(settings.theme);
   applyMotion(settings.motion);
+  updateSoundBtn();
   initEvents();
   applyLanguage(settings.lang);
   startCountdownTick();
