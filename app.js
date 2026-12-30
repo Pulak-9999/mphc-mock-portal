@@ -1,0 +1,2595 @@
+/* MPHC District Court AG-3 / Stenographer Prelims CBT — Multi-Mock Portal
+ * Zero-dependency vanilla JS (works on file://, localhost, and GitHub Pages).
+ */
+(function () {
+  "use strict";
+
+  // ─── Constants & Defaults ───
+  const DEFAULT_WEBHOOK =
+    "https://script.google.com/macros/s/AKfycybxF6yQFOgJU7DvsIHasWoGJ37F6lNI7SojCpXWlHhZnarFNN-k8upSjsSZcjvOawTf6g/exec";
+
+  const STORE = {
+    settings: "mphc_portal_settings_v1",
+    sessions: "mphc_portal_sessions_v1",
+    history: "mphc_portal_history_v1",
+    mistakes: "mphc_portal_mistakes_v1",
+    customMeta: "mphc_portal_custom_meta_v1",
+    customDataPrefix: "mphc_portal_custom_data_",
+  };
+
+  const IDB_NAME = "mphc_portal_db_v1";
+  const IDB_STORE = "custom_mocks";
+
+  const DEFAULT_SETTINGS = {
+    candidateName: "Somya",
+    candidateId: "MPHC-2026-8941",
+    theme: "sage",
+    lang: "en",
+    marking: "mphc", // "mphc" (+1/0) | "ssc" (+1/-0.25)
+    traps: true,
+    examDate: "2027-01-15",
+    webhookEnabled: true,
+    webhookUrl: DEFAULT_WEBHOOK,
+  };
+
+  const DEFAULT_SECTIONS = [
+    { id: 0, en: "G.K. & G.S. (inc. M.P. G.K.)", hi: "सामान्य ज्ञान एवं म.प्र. जीके", shortEn: "GK / MP GK", shortHi: "जीके / म.प्र." },
+    { id: 1, en: "Maths & Logical Reasoning", hi: "गणित एवं तार्किक तर्कशक्ति", shortEn: "Maths / Reas", shortHi: "गणित / तर्क" },
+    { id: 2, en: "General Hindi", hi: "सामान्य हिंदी", shortEn: "Hindi", shortHi: "हिंदी" },
+    { id: 3, en: "General English", hi: "सामान्य अंग्रेजी", shortEn: "English", shortHi: "अंग्रेजी" },
+    { id: 4, en: "Computer Knowledge", hi: "कंप्यूटर ज्ञान", shortEn: "Computer", shortHi: "कंप्यूटर" },
+  ];
+
+  const LEVEL_META = {
+    "1": { en: "Level 1", hi: "लेवल 1", descEn: "Foundation", descHi: "फाउंडेशन", cls: "badge-lvl-1" },
+    "1.5": { en: "Level 1.5", hi: "लेवल 1.5", descEn: "PYQ Bridge", descHi: "PYQ ब्रिज", cls: "badge-lvl-15" },
+    "2": { en: "Level 2", hi: "लेवल 2", descEn: "Exam Standard", descHi: "परीक्षा मानक", cls: "badge-lvl-2" },
+    "2.5": { en: "Level 2.5", hi: "लेवल 2.5", descEn: "PYQ Rigor", descHi: "PYQ कठिन", cls: "badge-lvl-25" },
+    "3": { en: "Level 3", hi: "लेवल 3", descEn: "Challenger", descHi: "चैलेंजर", cls: "badge-lvl-3" },
+    "4": { en: "Level 4", hi: "लेवल 4", descEn: "Grandmaster", descHi: "ग्रैंडमास्टर", cls: "badge-lvl-4" },
+  };
+
+  const TRAP_REGEX =
+    /\b(NOT|EXCEPT|INCORRECT|INCORRECTLY|FALSE|WRONG|LEAST|NEVER|EXCLUDING|WITHOUT|UNTRUE|MISMATCHED|ODD ONE OUT|LOWEST|HIGHEST|FIRST|ONLY)\b|(नहीं|असत्य|गलत|छोड़कर|सिवाय|असंगत|निम्नतम|उच्चतम|न्यूनतम|सर्वाधिक|केवल)/gi;
+
+  const I18N = {
+    en: {
+      brandName: "MPHC Steno & AG-3 Hub",
+      navMocks: "Mocks",
+      navMistakes: "Mistakes",
+      navAnalytics: "Analytics",
+      navImport: "Add / Import",
+      navBlueprint: "Blueprint",
+      hub: "Hub",
+      pause: "Pause",
+      paletteTitle: "Question Palette",
+      legAnswered: "Answered",
+      legMarked: "Marked",
+      legAnsMark: "Ans & Marked",
+      legUnvisited: "Unattempted",
+      prev: "Prev",
+      clear: "Clear",
+      markNext: "Mark & Next",
+      saveNext: "Save & Next",
+      submitTest: "Submit Test",
+      pausedTitle: "⏸ Test Paused",
+      pausedDesc: "Your timer and answers are safely saved. Click Resume whenever you're ready.",
+      resumeBtn: "▶ Resume Exam",
+      settingsTitle: "Settings & Profile",
+      candidateName: "Candidate Name",
+      candidateId: "Candidate / Roll ID",
+      theme: "Theme",
+      defaultLang: "Default Language",
+      defaultMarking: "Default Marking",
+      targetExamDate: "Target Exam Date",
+      trapDefault: "Highlight Exam Trap Words",
+      trapDefaultSub: "Auto-highlights NOT, EXCEPT, INCORRECT, नहीं, असत्य, etc.",
+      webhookToggle: "Sync Results to Google Sheets",
+      webhookSub: "Sends summary scorecard on submit (optional webhook).",
+      webhookUrl: "Google Sheets Webhook URL",
+      exportBackup: "Export Backup JSON",
+      importBackup: "Import Backup JSON",
+      cancel: "Cancel",
+      save: "Save Settings",
+      heroEyebrow: "MPHC District Court • Prelims CBT Portal",
+      heroTitle: "Ready for 15 January, {name}?",
+      heroDesc:
+        "All your Level 1 to Level 4 bilingual mocks in one unified hub — with balanced option shuffling, trap highlighter, Mistake Notebook, analytics, and GitHub auto-sync.",
+      startNewBtn: "⚡ Start New PYQ Set 47",
+      importBtn: "+ Add New Mock",
+      countdownLabel: "Exam Countdown",
+      days: "DAYS",
+      hours: "HRS",
+      mins: "MIN",
+      examToday: "Exam Day!",
+      kpiMocks: "Total Mocks",
+      kpiQuestions: "Total Questions",
+      kpiCompleted: "Completed",
+      kpiAvg: "Avg Score",
+      kpiBest: "Best Score",
+      kpiAcc: "Overall Accuracy",
+      tabAll: "All Mocks",
+      tabNewPyq: "★ New & PYQ 2027",
+      tabCustom: "Custom / Local",
+      searchPlaceholder: "Search by set #, topic, edition, title…",
+      statusAll: "All Status",
+      statusTodo: "Not Started",
+      statusProg: "In Progress",
+      statusDone: "Completed",
+      sortSmart: "Sort: New & PYQ First",
+      sortLevel: "Sort: Level ↑",
+      sortSetDesc: "Sort: Set # ↓",
+      sortScore: "Sort: Best Score ↓",
+      startMock: "Start Mock",
+      resumeMock: "Resume",
+      reattempt: "Reattempt",
+      reviewLast: "Review",
+      noMocksFound: "No mocks match your filters",
+      noMocksSub: "Try clearing the search query or switching to All Mocks.",
+      clearFilters: "Clear Filters",
+      footerLeft: "MPHC District Court AG-3 / Stenographer Prelims CBT • Bilingual Practice Portal",
+      footerRight: "Static GitHub Pages build • Auto-sync via mocks/incoming/",
+    },
+    hi: {
+      brandName: "MPHC स्टेनो एवं AG-3 हब",
+      navMocks: "मॉक टेस्ट",
+      navMistakes: "गलतियाँ",
+      navAnalytics: "विश्लेषण",
+      navImport: "जोड़ें / इम्पोर्ट",
+      navBlueprint: "ब्लूप्रिंट",
+      hub: "होम",
+      pause: "रोकें",
+      paletteTitle: "प्रश्न पैलेट",
+      legAnswered: "उत्तर दिया",
+      legMarked: "चिह्नित",
+      legAnsMark: "उत्तर + चिह्नित",
+      legUnvisited: "शेष",
+      prev: "पिछला",
+      clear: "मिटाएँ",
+      markNext: "चिह्नित करें",
+      saveNext: "सेव व अगला",
+      submitTest: "सबमिट करें",
+      pausedTitle: "⏸ परीक्षा रुकी हुई है",
+      pausedDesc: "आपका समय और सभी उत्तर सुरक्षित हैं। तैयार होने पर फिर से शुरू करें।",
+      resumeBtn: "▶ परीक्षा जारी रखें",
+      settingsTitle: "सेटिंग्स एवं प्रोफ़ाइल",
+      candidateName: "अभ्यर्थी का नाम",
+      candidateId: "रोल / अभ्यर्थी आईडी",
+      theme: "थीम",
+      defaultLang: "डिफ़ॉल्ट भाषा",
+      defaultMarking: "अंक योजना",
+      targetExamDate: "परीक्षा तिथि",
+      trapDefault: "ट्रैप शब्द हाइलाइट करें",
+      trapDefaultSub: "NOT, EXCEPT, नहीं, असत्य जैसे शब्दों को स्वतः हाइलाइट करता है।",
+      webhookToggle: "Google Sheets सिंक",
+      webhookSub: "सबमिट करने पर स्कोरकार्ड भेजता है (वैकल्पिक)।",
+      webhookUrl: "Google Sheets Webhook URL",
+      exportBackup: "बैकअप JSON डाउनलोड करें",
+      importBackup: "बैकअप JSON अपलोड करें",
+      cancel: "रद्द करें",
+      save: "सेटिंग्स सेव करें",
+      heroEyebrow: "म.प्र. उच्च न्यायालय जिला कोर्ट • प्रारंभिक CBT पोर्टल",
+      heroTitle: "15 जनवरी के लिए तैयार हैं, {name}?",
+      heroDesc:
+        "लेवल 1 से लेवल 4 तक के सभी द्विभाषी मॉक टेस्ट एक ही जगह — संतुलित विकल्प शफ़ल, ट्रैप हाइलाइटर, मिस्टेक नोटबुक, विश्लेषण और GitHub ऑटो-सिंक सहित।",
+      startNewBtn: "⚡ नया PYQ सेट 47 शुरू करें",
+      importBtn: "+ नया मॉक जोड़ें",
+      countdownLabel: "परीक्षा उलटी गिनती",
+      days: "दिन",
+      hours: "घंटे",
+      mins: "मिनट",
+      examToday: "आज परीक्षा है!",
+      kpiMocks: "कुल मॉक",
+      kpiQuestions: "कुल प्रश्न",
+      kpiCompleted: "पूर्ण किए",
+      kpiAvg: "औसत अंक",
+      kpiBest: "सर्वश्रेष्ठ अंक",
+      kpiAcc: "कुल सटीकता",
+      tabAll: "सभी मॉक",
+      tabNewPyq: "★ नए एवं PYQ 2027",
+      tabCustom: "कस्टम / लोकल",
+      searchPlaceholder: "सेट #, विषय, संस्करण खोजें…",
+      statusAll: "सभी स्थिति",
+      statusTodo: "शुरू नहीं",
+      statusProg: "जारी है",
+      statusDone: "पूर्ण",
+      sortSmart: "क्रम: नए और PYQ पहले",
+      sortLevel: "क्रम: लेवल ↑",
+      sortSetDesc: "क्रम: सेट # ↓",
+      sortScore: "क्रम: सर्वश्रेष्ठ अंक ↓",
+      startMock: "शुरू करें",
+      resumeMock: "जारी रखें",
+      reattempt: "पुनः प्रयास",
+      reviewLast: "समीक्षा",
+      noMocksFound: "इस फ़िल्टर में कोई मॉक नहीं मिला",
+      noMocksSub: "खोज शब्द हटाएँ या 'सभी मॉक' टैब चुनें।",
+      clearFilters: "फ़िल्टर साफ़ करें",
+      footerLeft: "म.प्र. जिला न्यायालय AG-3 / स्टेनोग्राफर प्रारंभिक CBT • द्विभाषी अभ्यास पोर्टल",
+      footerRight: "GitHub Pages तैयार • mocks/incoming/ से ऑटो-सिंक",
+    },
+  };
+
+  // ─── State ───
+  const manifest = window.__MPHC_MANIFEST__ || { sections: DEFAULT_SECTIONS, mocks: [] };
+  const SECTIONS = (manifest.sections && manifest.sections.length === 5) ? manifest.sections : DEFAULT_SECTIONS;
+
+  let settings = loadJson(STORE.settings, {});
+  settings = Object.assign({}, DEFAULT_SETTINGS, settings);
+  if (!settings.webhookUrl) settings.webhookUrl = DEFAULT_WEBHOOK;
+
+  let sessions = loadJson(STORE.sessions, {});
+  let history = loadJson(STORE.history, []);
+  let mistakes = loadJson(STORE.mistakes, []);
+  let customMetaList = loadJson(STORE.customMeta, []);
+
+  // In-memory cache of loaded mock payloads: id -> { meta, questions }
+  const loadedMocks = Object.create(null);
+  let pendingRegisterPayload = null;
+
+  // Global hook used by lazy-loaded mocks/sets/<id>.js
+  window.__MPHC_REGISTER_MOCK__ = function (payload) {
+    pendingRegisterPayload = payload;
+    if (payload && payload.meta && payload.meta.id) {
+      loadedMocks[payload.meta.id] = payload;
+    }
+  };
+
+  // UI view state
+  let currentView = "home";
+  let homeTab = "all"; // all | new | lvl-1 | lvl-1.5 | lvl-2 | lvl-2.5 | lvl-3 | lvl-4 | custom
+  let homeSearch = "";
+  let homeStatus = "all";
+  let homeSort = "smart";
+  let reviewFilter = "all";
+  let reviewSecFilter = "all";
+  let mistakeSecFilter = "all";
+  let mistakeStatusFilter = "open"; // open | mastered | all
+  let historySearch = "";
+  let lastResult = null;
+  let stagedImports = []; // pending parsed files in Import Studio
+
+  // Exam engine state
+  let activeExam = null;
+  let examTickHandle = null;
+  let lastAutosaveTs = 0;
+  let countdownHandle = null;
+  let confirmCallback = null;
+
+  // ─── Storage Helpers ───
+  function loadJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (_) {
+      return fallback;
+    }
+  }
+  function saveJson(key, val) {
+    try {
+      localStorage.setItem(key, JSON.stringify(val));
+      return true;
+    } catch (e) {
+      toast("Storage limit reached — export a backup JSON!", 4000);
+      return false;
+    }
+  }
+
+  // IndexedDB wrapper for custom mocks (handles hundreds of local mocks!)
+  function openIdb() {
+    return new Promise((resolve, reject) => {
+      if (!("indexedDB" in window)) return reject(new Error("No IndexedDB"));
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = (ev) => {
+        const db = ev.target.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) {
+          db.createObjectStore(IDB_STORE, { keyPath: "id" });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  async function idbPutCustomMock(id, payload) {
+    try {
+      const db = await openIdb();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, "readwrite");
+        tx.objectStore(IDB_STORE).put({ id, payload });
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+      return "idb";
+    } catch (_) {
+      const ok = saveJson(STORE.customDataPrefix + id, payload);
+      return ok ? "ls" : "fail";
+    }
+  }
+  async function idbGetCustomMock(id) {
+    if (loadedMocks[id]) return loadedMocks[id];
+    try {
+      const db = await openIdb();
+      const row = await new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, "readonly");
+        const req = tx.objectStore(IDB_STORE).get(id);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      if (row && row.payload) {
+        loadedMocks[id] = row.payload;
+        return row.payload;
+      }
+    } catch (_) { /* fall back to localStorage */ }
+    const ls = loadJson(STORE.customDataPrefix + id, null);
+    if (ls) loadedMocks[id] = ls;
+    return ls;
+  }
+  async function idbDeleteCustomMock(id) {
+    delete loadedMocks[id];
+    try {
+      const db = await openIdb();
+      await new Promise((resolve) => {
+        const tx = db.transaction(IDB_STORE, "readwrite");
+        tx.objectStore(IDB_STORE).delete(id);
+        tx.oncomplete = resolve;
+        tx.onerror = resolve;
+      });
+    } catch (_) { /* ignore */ }
+    try { localStorage.removeItem(STORE.customDataPrefix + id); } catch (_) { /* ignore */ }
+  }
+
+  // ─── Utilities ───
+  function t(key) {
+    const dict = I18N[settings.lang] || I18N.en;
+    const raw = dict[key] !== undefined ? dict[key] : (I18N.en[key] || key);
+    return raw.replace("{name}", settings.candidateName || "Candidate");
+  }
+  function escapeHtml(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+  function highlightTraps(text, enabled) {
+    const safe = escapeHtml(text);
+    if (!enabled) return safe;
+    return safe.replace(TRAP_REGEX, '<mark class="trap-word">$&</mark>');
+  }
+  function formatClock(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const r = s % 60;
+    const pad = (n) => String(n).padStart(2, "0");
+    return h > 0 ? `${pad(h)}:${pad(m)}:${pad(r)}` : `${pad(m)}:${pad(r)}`;
+  }
+  function formatShortTime(sec) {
+    const s = Math.max(0, Math.round(sec));
+    if (s < 60) return `${s}s`;
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return r ? `${m}m ${r}s` : `${m}m`;
+  }
+  function levelKey(lvl) {
+    const n = Number(lvl);
+    return Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10);
+  }
+  function levelInfo(lvl) {
+    return LEVEL_META[levelKey(lvl)] || LEVEL_META["2"];
+  }
+  function secName(secId, short) {
+    const s = SECTIONS[secId] || SECTIONS[0];
+    if (settings.lang === "hi") return short ? s.shortHi : s.hi;
+    return short ? s.shortEn : s.en;
+  }
+  function qText(q, enKey, hiKey) {
+    const primary = settings.lang === "hi" ? q[hiKey] : q[enKey];
+    const fallback = settings.lang === "hi" ? q[enKey] : q[hiKey];
+    return (primary && String(primary).trim()) ? primary : (fallback || "");
+  }
+  function toast(msg, ms) {
+    const wrap = document.getElementById("toast-wrap");
+    if (!wrap) return;
+    const el = document.createElement("div");
+    el.className = "toast";
+    el.textContent = msg;
+    wrap.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = "0";
+      el.style.transition = "opacity 0.25s ease";
+      setTimeout(() => el.remove(), 260);
+    }, ms || 2800);
+  }
+  function openConfirm(title, htmlBody, okLabel, onOk) {
+    document.getElementById("confirm-title").textContent = title;
+    document.getElementById("confirm-body").innerHTML = htmlBody;
+    document.getElementById("confirm-ok-btn").textContent = okLabel || "Confirm";
+    confirmCallback = onOk;
+    document.getElementById("confirm-modal").classList.remove("hidden");
+  }
+  function setLoading(show, label) {
+    const ov = document.getElementById("loading-overlay");
+    document.getElementById("loading-text").textContent = label || (settings.lang === "hi" ? "मॉक लोड हो रहा है…" : "Loading mock…");
+    ov.classList.toggle("hidden", !show);
+  }
+  function slugify(str) {
+    return String(str || "mock")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 64) || "mock-set";
+  }
+
+  // Deterministic PRNG (mulberry32) for balanced reproducible option shuffling
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let z = Math.imul(a ^ (a >>> 15), 1 | a);
+      z = (z + Math.imul(z ^ (z >>> 7), 61 | z)) ^ z;
+      return ((z ^ (z >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function shuffleInPlace(arr, rng) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      const tmp = arr[i];
+      arr[i] = arr[j];
+      arr[j] = tmp;
+    }
+    return arr;
+  }
+
+  // Builds exact balanced option permutations (25/25/25/25 for 100 Qs)
+  function buildBalancedShuffles(questions, seed) {
+    const rng = mulberry32(seed);
+    const n = questions.length;
+    const targets = [];
+    for (let i = 0; i < n; i++) targets.push(i % 4);
+    shuffleInPlace(targets, rng);
+
+    return questions.map((q, i) => {
+      const origAns = Number.isInteger(q.ans) ? q.ans : 0;
+      const optCount = (q.en_opts || []).length || 4;
+      if (optCount !== 4 || origAns < 0 || origAns > 3) {
+        return { order: [0, 1, 2, 3].slice(0, optCount), ans: origAns };
+      }
+      const targetSlot = targets[i];
+      const wrongs = [0, 1, 2, 3].filter((k) => k !== origAns);
+      shuffleInPlace(wrongs, rng);
+      const order = new Array(4);
+      order[targetSlot] = origAns;
+      let wi = 0;
+      for (let s = 0; s < 4; s++) {
+        if (s !== targetSlot) order[s] = wrongs[wi++];
+      }
+      return { order, ans: targetSlot };
+    });
+  }
+
+  // Simple SHA-like stable fingerprint (matches normalized lowercase EN prompts)
+  function computeFingerprint(questions) {
+    const s = questions.map((q) => String(q.en_q || "").trim().toLowerCase().replace(/\s+/g, " ")).join("\n");
+    let h1 = 0xdeadbeef ^ s.length;
+    let h2 = 0x41c6ce57 ^ s.length;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761);
+      h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (h2 >>> 0).toString(16).padStart(8, "0") + (h1 >>> 0).toString(16).padStart(8, "0").slice(0, 4);
+  }
+
+  // ─── All Mocks Index ───
+  function getAllMocks() {
+    const builtIn = (manifest.mocks || []).map((m) => Object.assign({ isCustom: false }, m));
+    const custom = (customMetaList || []).map((m) => Object.assign({ isCustom: true }, m));
+    return builtIn.concat(custom);
+  }
+  function getMockEntry(id) {
+    return getAllMocks().find((m) => m.id === id) || null;
+  }
+
+  // Lazy-loads a mock payload by ID (supports built-in <script> wrapper + custom IDB/LS)
+  async function loadMockPayload(entry) {
+    if (!entry) throw new Error("Mock not found");
+    if (loadedMocks[entry.id]) return loadedMocks[entry.id];
+    if (entry.isCustom) {
+      const payload = await idbGetCustomMock(entry.id);
+      if (!payload) throw new Error("Custom mock data missing from local storage");
+      return payload;
+    }
+    return new Promise((resolve, reject) => {
+      pendingRegisterPayload = null;
+      const script = document.createElement("script");
+      script.src = entry.path;
+      script.async = true;
+      const timer = setTimeout(() => {
+        script.remove();
+        reject(new Error("Timed out loading " + entry.path));
+      }, 15000);
+      script.onload = () => {
+        clearTimeout(timer);
+        script.remove();
+        if (loadedMocks[entry.id]) return resolve(loadedMocks[entry.id]);
+        if (pendingRegisterPayload) {
+          loadedMocks[entry.id] = pendingRegisterPayload;
+          return resolve(pendingRegisterPayload);
+        }
+        reject(new Error("Mock script did not register payload: " + entry.path));
+      };
+      script.onerror = () => {
+        clearTimeout(timer);
+        script.remove();
+        reject(new Error("Failed to load " + entry.path));
+      };
+      document.head.appendChild(script);
+    });
+  }
+
+  // ─── Theme & Language Sync ───
+  function applyTheme(theme) {
+    const valid = ["sage", "slate", "lavender"].includes(theme) ? theme : "sage";
+    document.documentElement.setAttribute("data-theme", valid);
+    const s1 = document.getElementById("theme-select");
+    const s2 = document.getElementById("exam-theme-select");
+    if (s1) s1.value = valid;
+    if (s2) s2.value = valid;
+  }
+  function applyLanguage(lang) {
+    settings.lang = lang === "hi" ? "hi" : "en";
+    saveJson(STORE.settings, settings);
+    document.documentElement.lang = settings.lang;
+    document.querySelectorAll(".segmented button[data-lang]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.lang === settings.lang);
+    });
+    document.getElementById("ui-brand-name").textContent = t("brandName");
+    document.getElementById("ui-brand-sub").textContent = `${settings.candidateName} (${settings.candidateId}) • Prelims CBT`;
+    document.getElementById("ui-footer-left").textContent = t("footerLeft");
+    document.getElementById("ui-footer-right").textContent = t("footerRight");
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      el.textContent = t(el.dataset.i18n);
+    });
+    updateNavCounts();
+    if (activeExam) {
+      renderExamHeader();
+      renderExamSections();
+      renderExamQuestion();
+      renderExamPalette();
+    } else {
+      renderActiveView();
+    }
+  }
+  function updateNavCounts() {
+    document.getElementById("nav-mock-count").textContent = String(getAllMocks().length);
+    const openMistakes = mistakes.filter((m) => !m.mastered).length;
+    document.getElementById("nav-mistake-count").textContent = String(openMistakes);
+  }
+
+  // ─── View Router ───
+  function showView(name) {
+    currentView = name;
+    document.getElementById("exam-shell").classList.add("hidden");
+    document.getElementById("portal-shell").classList.remove("hidden");
+    ["home", "results", "mistakes", "analytics", "import", "blueprint"].forEach((v) => {
+      document.getElementById("view-" + v).classList.toggle("hidden", v !== name);
+    });
+    document.querySelectorAll(".nav-pill[data-view]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.view === name || (name === "results" && b.dataset.view === "home"));
+    });
+    updateNavCounts();
+    renderActiveView();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  function renderActiveView() {
+    if (currentView === "home") renderHome();
+    else if (currentView === "results") renderResults();
+    else if (currentView === "mistakes") renderMistakes();
+    else if (currentView === "analytics") renderAnalytics();
+    else if (currentView === "import") renderImportStudio();
+    else if (currentView === "blueprint") renderBlueprint();
+  }
+
+  // ─── Countdown ───
+  function computeCountdown() {
+    const target = new Date((settings.examDate || "2027-01-15") + "T09:00:00+05:30").getTime();
+    const diff = target - Date.now();
+    if (diff <= 0) return { past: true, days: 0, hours: 0, mins: 0 };
+    const days = Math.floor(diff / 86400000);
+    const hours = Math.floor((diff % 86400000) / 3600000);
+    const mins = Math.floor((diff % 3600000) / 60000);
+    return { past: false, days, hours, mins };
+  }
+  function startCountdownTick() {
+    if (countdownHandle) clearInterval(countdownHandle);
+    countdownHandle = setInterval(() => {
+      const cdEl = document.getElementById("hero-cd-grid");
+      if (!cdEl) return;
+      const cd = computeCountdown();
+      if (cd.past) {
+        cdEl.innerHTML = `<div style="grid-column:1/-1;font-weight:800;color:var(--primary);padding:10px 0;">${escapeHtml(t("examToday"))}</div>`;
+      } else {
+        cdEl.innerHTML =
+          `<div class="cd-box"><div class="cd-num">${cd.days}</div><div class="cd-unit">${t("days")}</div></div>` +
+          `<div class="cd-box"><div class="cd-num">${String(cd.hours).padStart(2, "0")}</div><div class="cd-unit">${t("hours")}</div></div>` +
+          `<div class="cd-box"><div class="cd-num">${String(cd.mins).padStart(2, "0")}</div><div class="cd-unit">${t("mins")}</div></div>`;
+      }
+    }, 30000);
+  }
+
+  // ─── History Helpers ───
+  function getMockHistory(mockId) {
+    return history.filter((h) => h.mockId === mockId && !h.isDrill);
+  }
+  function getBestScore(mockId) {
+    const rows = getMockHistory(mockId);
+    if (!rows.length) return null;
+    return rows.reduce((best, r) => (r.pct > best.pct ? r : best), rows[0]);
+  }
+  function getOverallStats() {
+    const mocks = getAllMocks();
+    const totalQs = mocks.reduce((s, m) => s + (m.questionCount || 0), 0);
+    const fullAttempts = history.filter((h) => !h.isDrill);
+    const completedIds = new Set(fullAttempts.map((h) => h.mockId));
+    const avgPct = fullAttempts.length
+      ? fullAttempts.reduce((s, h) => s + h.pct, 0) / fullAttempts.length
+      : null;
+    const bestPct = fullAttempts.length ? Math.max(...fullAttempts.map((h) => h.pct)) : null;
+    const totCorrect = fullAttempts.reduce((s, h) => s + (h.correct || 0), 0);
+    const totAttempted = fullAttempts.reduce((s, h) => s + (h.correct || 0) + (h.wrong || 0), 0);
+    const acc = totAttempted ? (totCorrect / totAttempted) * 100 : null;
+    return {
+      totalMocks: mocks.length,
+      totalQs,
+      completedCount: completedIds.size,
+      attemptCount: fullAttempts.length,
+      avgPct,
+      bestPct,
+      acc,
+    };
+  }
+
+  // ─── HOME VIEW ───
+  function renderHome() {
+    const container = document.getElementById("view-home");
+    const mocks = getAllMocks();
+    const stats = getOverallStats();
+    const cd = computeCountdown();
+
+    // Find latest in-progress session
+    const activeSessions = Object.values(sessions)
+      .filter((s) => s && !s.isDrill && getMockEntry(s.mockId))
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    const latestSess = activeSessions[0] || null;
+    const latestMock = latestSess ? getMockEntry(latestSess.mockId) : null;
+
+    // Pick a flagship new mock for hero CTA
+    const flagship =
+      mocks.find((m) => m.id === "l2-set47-pyq-district") ||
+      mocks.find((m) => m.isNew) ||
+      mocks[0];
+
+    // Dynamic tab counts
+    const countFn = (key) => {
+      if (key === "all") return mocks.length;
+      if (key === "new") return mocks.filter((m) => m.isNew || (m.series && /2027|pyq/i.test(m.series))).length;
+      if (key === "custom") return mocks.filter((m) => m.isCustom).length;
+      const lvl = key.replace("lvl-", "");
+      return mocks.filter((m) => levelKey(m.level) === lvl).length;
+    };
+
+    const tabs = [
+      { key: "all", label: t("tabAll") },
+      { key: "new", label: t("tabNewPyq") },
+      { key: "lvl-1", label: settings.lang === "hi" ? "लेवल 1" : "Level 1" },
+      { key: "lvl-1.5", label: settings.lang === "hi" ? "लेवल 1.5" : "Level 1.5" },
+      { key: "lvl-2", label: settings.lang === "hi" ? "लेवल 2" : "Level 2" },
+      { key: "lvl-2.5", label: settings.lang === "hi" ? "लेवल 2.5" : "Level 2.5" },
+      { key: "lvl-3", label: settings.lang === "hi" ? "लेवल 3" : "Level 3" },
+      { key: "lvl-4", label: settings.lang === "hi" ? "लेवल 4" : "Level 4" },
+      { key: "custom", label: t("tabCustom") },
+    ].filter((tb) => tb.key === "all" || tb.key === "custom" || tb.key === "new" || countFn(tb.key) > 0);
+
+    // Filter mocks
+    const q = homeSearch.trim().toLowerCase();
+    let filtered = mocks.filter((m) => {
+      if (homeTab === "new" && !(m.isNew || (m.series && /2027|pyq/i.test(m.series)))) return false;
+      if (homeTab === "custom" && !m.isCustom) return false;
+      if (homeTab.startsWith("lvl-") && levelKey(m.level) !== homeTab.replace("lvl-", "")) return false;
+
+      const hasSess = !!sessions[m.id];
+      const hasHist = getMockHistory(m.id).length > 0;
+      if (homeStatus === "todo" && (hasSess || hasHist)) return false;
+      if (homeStatus === "prog" && !hasSess) return false;
+      if (homeStatus === "done" && !hasHist) return false;
+
+      if (q) {
+        const blob = [
+          m.title,
+          m.titleHi,
+          m.subtitle,
+          m.edition,
+          m.series,
+          "set " + (m.setNumber || ""),
+          "level " + m.level,
+          (m.topics || []).join(" "),
+          (m.tags || []).join(" "),
+        ].join(" ").toLowerCase();
+        if (!blob.includes(q)) return false;
+      }
+      return true;
+    });
+
+    // Sort
+    filtered.sort((a, b) => {
+      if (homeSort === "level") {
+        return Number(a.level) - Number(b.level) || (b.setNumber || 0) - (a.setNumber || 0);
+      }
+      if (homeSort === "set-desc") {
+        return (b.setNumber || 0) - (a.setNumber || 0) || Number(a.level) - Number(b.level);
+      }
+      if (homeSort === "score") {
+        const sa = getBestScore(a.id);
+        const sb = getBestScore(b.id);
+        return (sb ? sb.pct : -1) - (sa ? sa.pct : -1);
+      }
+      // smart: in-progress first, then isNew, then level, then setNumber desc
+      const pa = sessions[a.id] ? 1 : 0;
+      const pb = sessions[b.id] ? 1 : 0;
+      if (pa !== pb) return pb - pa;
+      if (!!a.isNew !== !!b.isNew) return a.isNew ? -1 : 1;
+      if (Number(a.level) !== Number(b.level)) return Number(a.level) - Number(b.level);
+      return (b.setNumber || 0) - (a.setNumber || 0) || a.id.localeCompare(b.id);
+    });
+
+    const cdHtml = cd.past
+      ? `<div style="grid-column:1/-1;font-weight:800;color:var(--primary);padding:10px 0;">${escapeHtml(t("examToday"))}</div>`
+      : `<div class="cd-box"><div class="cd-num">${cd.days}</div><div class="cd-unit">${t("days")}</div></div>
+         <div class="cd-box"><div class="cd-num">${String(cd.hours).padStart(2, "0")}</div><div class="cd-unit">${t("hours")}</div></div>
+         <div class="cd-box"><div class="cd-num">${String(cd.mins).padStart(2, "0")}</div><div class="cd-unit">${t("mins")}</div></div>`;
+
+    const resumeHtml = latestSess && latestMock
+      ? `<div class="resume-banner">
+           <div class="resume-info">
+             <strong>${settings.lang === "hi" ? "⏳ जारी मॉक टेस्ट" : "⏳ In-Progress Mock"} — ${escapeHtml(settings.lang === "hi" ? (latestMock.titleHi || latestMock.title) : latestMock.title)}</strong>
+             <span>${Object.keys(latestSess.answers || {}).length}/${latestMock.questionCount} ${settings.lang === "hi" ? "उत्तर दिए" : "answered"} • ${formatClock(latestSess.timeLeft)} ${settings.lang === "hi" ? "शेष" : "left"}</span>
+           </div>
+           <div style="display:flex;gap:8px;">
+             <button class="btn btn-sm btn-ghost" data-discard-sess="${escapeHtml(latestMock.id)}">${settings.lang === "hi" ? "हटाएँ" : "Discard"}</button>
+             <button class="btn btn-sm btn-primary" data-resume-mock="${escapeHtml(latestMock.id)}">${t("resumeMock")} →</button>
+           </div>
+         </div>`
+      : "";
+
+    const cardsHtml = filtered.length
+      ? filtered.map(renderMockCard).join("")
+      : `<div class="empty-state" style="grid-column:1/-1;">
+           <h3>${escapeHtml(t("noMocksFound"))}</h3>
+           <p>${escapeHtml(t("noMocksSub"))}</p>
+           <button class="btn btn-soft" id="clear-home-filters">${escapeHtml(t("clearFilters"))}</button>
+         </div>`;
+
+    container.innerHTML = `
+      <div class="hero-card">
+        <div>
+          <div class="hero-eyebrow">⚖️ ${escapeHtml(t("heroEyebrow"))}</div>
+          <h1 class="hero-title">${escapeHtml(t("heroTitle"))}</h1>
+          <p class="hero-desc">${escapeHtml(t("heroDesc"))}</p>
+          <div class="hero-actions">
+            ${flagship ? `<button class="btn btn-primary btn-lg" data-start-mock="${escapeHtml(flagship.id)}">${escapeHtml(t("startNewBtn"))}</button>` : ""}
+            <button class="btn btn-lg" data-goto-view="import">${escapeHtml(t("importBtn"))}</button>
+          </div>
+        </div>
+        <div class="countdown-panel">
+          <div class="cd-label">${escapeHtml(t("countdownLabel"))}</div>
+          <div class="cd-grid" id="hero-cd-grid">${cdHtml}</div>
+          <div class="cd-date">📅 ${escapeHtml(settings.examDate)} • 100 Qs / 120 min</div>
+        </div>
+      </div>
+
+      ${resumeHtml}
+
+      <div class="kpi-strip">
+        <div class="kpi-card"><div class="kpi-label">${t("kpiMocks")}</div><div class="kpi-val primary">${stats.totalMocks}</div><div class="kpi-sub">${settings.lang === "hi" ? "लेवल 1 से 4" : "Levels 1 to 4"}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${t("kpiQuestions")}</div><div class="kpi-val">${stats.totalQs.toLocaleString()}</div><div class="kpi-sub">${settings.lang === "hi" ? "द्विभाषी EN+HI" : "Bilingual EN+HI"}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${t("kpiCompleted")}</div><div class="kpi-val success">${stats.completedCount}</div><div class="kpi-sub">${stats.attemptCount} ${settings.lang === "hi" ? "प्रयास" : "attempts"}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${t("kpiAvg")}</div><div class="kpi-val">${stats.avgPct !== null ? stats.avgPct.toFixed(1) + "%" : "—"}</div><div class="kpi-sub">${settings.lang === "hi" ? "पूर्ण मॉक" : "full mocks"}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${t("kpiBest")}</div><div class="kpi-val review">${stats.bestPct !== null ? stats.bestPct.toFixed(1) + "%" : "—"}</div><div class="kpi-sub">${settings.lang === "hi" ? "व्यक्तिगत रिकॉर्ड" : "personal best"}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${t("kpiAcc")}</div><div class="kpi-val">${stats.acc !== null ? stats.acc.toFixed(1) + "%" : "—"}</div><div class="kpi-sub">${settings.lang === "hi" ? "सही / प्रयासित" : "correct / attempted"}</div></div>
+      </div>
+
+      <div class="section-tabs" role="tablist">
+        ${tabs.map((tb) => `
+          <button class="sec-filter-tab ${homeTab === tb.key ? "active" : ""}" data-home-tab="${tb.key}" role="tab">
+            ${escapeHtml(tb.label)} <span class="cnt">${countFn(tb.key)}</span>
+          </button>
+        `).join("")}
+      </div>
+
+      <div class="toolbar-row">
+        <div class="search-box">
+          <span class="search-ic">🔍</span>
+          <input id="home-search-input" type="search" value="${escapeHtml(homeSearch)}" placeholder="${escapeHtml(t("searchPlaceholder"))}" />
+        </div>
+        <div class="toolbar-selects">
+          <select id="home-status-select" aria-label="Filter by status">
+            <option value="all" ${homeStatus === "all" ? "selected" : ""}>${t("statusAll")}</option>
+            <option value="todo" ${homeStatus === "todo" ? "selected" : ""}>${t("statusTodo")}</option>
+            <option value="prog" ${homeStatus === "prog" ? "selected" : ""}>${t("statusProg")}</option>
+            <option value="done" ${homeStatus === "done" ? "selected" : ""}>${t("statusDone")}</option>
+          </select>
+          <select id="home-sort-select" aria-label="Sort mocks">
+            <option value="smart" ${homeSort === "smart" ? "selected" : ""}>${t("sortSmart")}</option>
+            <option value="level" ${homeSort === "level" ? "selected" : ""}>${t("sortLevel")}</option>
+            <option value="set-desc" ${homeSort === "set-desc" ? "selected" : ""}>${t("sortSetDesc")}</option>
+            <option value="score" ${homeSort === "score" ? "selected" : ""}>${t("sortScore")}</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="mock-grid">${cardsHtml}</div>
+    `;
+
+    // Bind home events
+    container.querySelectorAll("[data-home-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        homeTab = btn.dataset.homeTab;
+        renderHome();
+      });
+    });
+    const searchEl = document.getElementById("home-search-input");
+    searchEl.addEventListener("input", () => {
+      homeSearch = searchEl.value;
+      const pos = searchEl.selectionStart;
+      renderHome();
+      const ns = document.getElementById("home-search-input");
+      if (ns) { ns.focus(); try { ns.setSelectionRange(pos, pos); } catch (_) {} }
+    });
+    document.getElementById("home-status-select").addEventListener("change", (e) => {
+      homeStatus = e.target.value;
+      renderHome();
+    });
+    document.getElementById("home-sort-select").addEventListener("change", (e) => {
+      homeSort = e.target.value;
+      renderHome();
+    });
+    const cf = document.getElementById("clear-home-filters");
+    if (cf) {
+      cf.addEventListener("click", () => {
+        homeTab = "all"; homeSearch = ""; homeStatus = "all";
+        renderHome();
+      });
+    }
+    container.querySelectorAll("[data-goto-view]").forEach((b) => {
+      b.addEventListener("click", () => showView(b.dataset.gotoView));
+    });
+    container.querySelectorAll("[data-start-mock]").forEach((b) => {
+      b.addEventListener("click", () => launchMock(b.dataset.startMock, false));
+    });
+    container.querySelectorAll("[data-resume-mock]").forEach((b) => {
+      b.addEventListener("click", () => launchMock(b.dataset.resumeMock, true));
+    });
+    container.querySelectorAll("[data-review-mock]").forEach((b) => {
+      b.addEventListener("click", () => openLastResultForMock(b.dataset.reviewMock));
+    });
+    container.querySelectorAll("[data-discard-sess]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const id = b.dataset.discardSess;
+        delete sessions[id];
+        saveJson(STORE.sessions, sessions);
+        toast(settings.lang === "hi" ? "अधूरा सत्र हटाया गया" : "In-progress session discarded");
+        renderHome();
+      });
+    });
+    container.querySelectorAll("[data-delete-custom]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const id = b.dataset.deleteCustom;
+        const entry = getMockEntry(id);
+        openConfirm(
+          settings.lang === "hi" ? "कस्टम मॉक हटाएँ?" : "Delete custom mock?",
+          `<p>${escapeHtml(entry ? entry.title : id)} — ${settings.lang === "hi" ? "यह आपके ब्राउज़र से हट जाएगा।" : "This will remove it from your local browser library."}</p>`,
+          settings.lang === "hi" ? "हटाएँ" : "Delete",
+          async () => {
+            await idbDeleteCustomMock(id);
+            customMetaList = customMetaList.filter((m) => m.id !== id);
+            saveJson(STORE.customMeta, customMetaList);
+            delete sessions[id];
+            saveJson(STORE.sessions, sessions);
+            updateNavCounts();
+            renderHome();
+            toast(settings.lang === "hi" ? "मॉक हटाया गया" : "Custom mock deleted");
+          }
+        );
+      });
+    });
+  }
+
+  function renderMockCard(m) {
+    const lv = levelInfo(m.level);
+    const sess = sessions[m.id];
+    const best = getBestScore(m.id);
+    const title = settings.lang === "hi" ? (m.titleHi || m.title) : m.title;
+    const topics = (m.topics || []).slice(0, 3);
+    const sc = m.sectionCounts || [20, 20, 20, 20, 20];
+    const maxSc = Math.max(1, ...sc);
+
+    let statusRow = `<div class="card-status-row"><span>${settings.lang === "hi" ? "स्थिति: प्रयास बाकी" : "Status: Not started"}</span><strong>0/${m.questionCount}</strong></div>`;
+    if (sess) {
+      const done = Object.keys(sess.answers || {}).length;
+      statusRow = `<div class="card-status-row"><span>⏳ ${done}/${m.questionCount} ${settings.lang === "hi" ? "उत्तर" : "answered"}</span><strong>${formatClock(sess.timeLeft)}</strong></div>`;
+    } else if (best) {
+      statusRow = `<div class="card-status-row"><span>🏆 ${settings.lang === "hi" ? "सर्वश्रेष्ठ स्कोर" : "Best Score"}</span><strong>${best.score}/${best.total} (${best.pct.toFixed(0)}%)</strong></div>`;
+    }
+
+    const actions = sess
+      ? `<button class="btn btn-primary btn-sm" data-resume-mock="${escapeHtml(m.id)}">▶ ${t("resumeMock")}</button>
+         <button class="btn btn-sm" data-start-mock="${escapeHtml(m.id)}" title="${t("reattempt")}">↻</button>`
+      : best
+        ? `<button class="btn btn-soft btn-sm" data-start-mock="${escapeHtml(m.id)}">↻ ${t("reattempt")}</button>
+           <button class="btn btn-sm" data-review-mock="${escapeHtml(m.id)}">${t("reviewLast")}</button>`
+        : `<button class="btn btn-primary btn-sm" data-start-mock="${escapeHtml(m.id)}">${t("startMock")} →</button>`;
+
+    return `
+      <article class="mock-card ${m.isNew ? "is-new" : ""} ${sess ? "in-progress" : ""}">
+        <div class="card-badges">
+          <span class="badge ${lv.cls}">${escapeHtml(settings.lang === "hi" ? lv.hi : lv.en)}</span>
+          ${m.setNumber != null ? `<span class="badge" style="background:var(--surface-alt);color:var(--text-muted);">Set ${escapeHtml(m.setNumber)}</span>` : ""}
+          ${m.isNew ? `<span class="badge badge-new">NEW</span>` : ""}
+          ${m.isCustom ? `<span class="badge badge-custom">LOCAL</span>` : ""}
+          ${sess ? `<span class="badge badge-prog">${settings.lang === "hi" ? "जारी" : "LIVE"}</span>` : ""}
+          ${!sess && best ? `<span class="badge badge-done">✓ ${best.pct.toFixed(0)}%</span>` : ""}
+        </div>
+        <h3 class="mock-card-title">${escapeHtml(title)}</h3>
+        <div class="mock-card-sub" title="${escapeHtml(m.subtitle || m.series || "")}">${escapeHtml(m.series || m.subtitle || "")}</div>
+        <div class="meta-chips">
+          <span class="chip">📝 ${m.questionCount} Qs</span>
+          <span class="chip">⏱ ${m.durationMin}m</span>
+          <span class="chip">🌐 EN | हिं</span>
+        </div>
+        <div class="mini-sec-bar" title="Sections: GK ${sc[0]}, Maths ${sc[1]}, Hindi ${sc[2]}, Eng ${sc[3]}, Comp ${sc[4]}">
+          ${sc.map((v) => `<span class="mini-sec-seg" style="opacity:${(0.3 + 0.7 * (v / maxSc)).toFixed(2)}"></span>`).join("")}
+        </div>
+        ${topics.length ? `<div class="topic-row">${topics.map((tp) => `<span class="topic-tag">${escapeHtml(tp)}</span>`).join("")}</div>` : ""}
+        ${statusRow}
+        <div class="card-actions">
+          ${actions}
+          ${m.isCustom ? `<button class="btn btn-sm btn-danger" data-delete-custom="${escapeHtml(m.id)}" title="Delete">🗑</button>` : ""}
+        </div>
+      </article>
+    `;
+  }
+
+  // ─── EXAM ENGINE ───
+  async function launchMock(mockId, resumeExisting) {
+    const entry = getMockEntry(mockId);
+    if (!entry) return toast("Mock not found");
+    try {
+      setLoading(true, settings.lang === "hi" ? "मॉक लोड हो रहा है…" : `Loading ${entry.title}…`);
+      const payload = await loadMockPayload(entry);
+      const questions = payload.questions || [];
+      if (!questions.length) throw new Error("Empty question list");
+
+      let sess = resumeExisting ? sessions[mockId] : null;
+      if (!sess || sess.questionCount !== questions.length) {
+        const seed = Math.floor(Math.random() * 2147483647) || 1337;
+        sess = {
+          mockId,
+          isDrill: false,
+          seed,
+          questionCount: questions.length,
+          currentIdx: 0,
+          answers: {}, // origIdx -> shuffledOptionSlot (0..3)
+          marked: {},  // origIdx -> true
+          times: {},   // origIdx -> seconds spent
+          timeLeft: (entry.durationMin || 120) * 60,
+          marking: settings.marking,
+          traps: settings.traps,
+          updatedAt: Date.now(),
+        };
+        sessions[mockId] = sess;
+        saveJson(STORE.sessions, sessions);
+      }
+
+      const shuffles = buildBalancedShuffles(questions, sess.seed);
+      activeExam = {
+        entry,
+        questions,
+        shuffles,
+        sess,
+        paused: false,
+        qTimerDisplay: sess.times[sess.currentIdx] || 0,
+      };
+      enterExamShell();
+    } catch (err) {
+      toast("Error: " + err.message, 4500);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function launchDrill(title, titleHi, questions, parentMockId) {
+    if (!questions || !questions.length) {
+      return toast(settings.lang === "hi" ? "ड्रिल के लिए कोई प्रश्न नहीं" : "No questions to drill!");
+    }
+    const seed = Math.floor(Math.random() * 2147483647) || 4242;
+    const shuffles = buildBalancedShuffles(questions, seed);
+    const entry = {
+      id: "drill-" + Date.now(),
+      parentMockId: parentMockId || null,
+      title,
+      titleHi: titleHi || title,
+      level: 2,
+      questionCount: questions.length,
+      durationMin: Math.max(5, Math.ceil(questions.length * 1.2)),
+      isDrill: true,
+    };
+    const sess = {
+      mockId: entry.id,
+      isDrill: true,
+      seed,
+      questionCount: questions.length,
+      currentIdx: 0,
+      answers: {},
+      marked: {},
+      times: {},
+      timeLeft: entry.durationMin * 60,
+      marking: settings.marking,
+      traps: settings.traps,
+      updatedAt: Date.now(),
+    };
+    activeExam = { entry, questions, shuffles, sess, paused: false, qTimerDisplay: 0 };
+    enterExamShell();
+  }
+
+  function enterExamShell() {
+    document.getElementById("portal-shell").classList.add("hidden");
+    document.getElementById("exam-shell").classList.remove("hidden");
+    document.getElementById("pause-overlay").classList.add("hidden");
+    closeMobilePalette();
+    renderExamHeader();
+    renderExamSections();
+    renderExamQuestion();
+    renderExamPalette();
+    startExamTick();
+    window.scrollTo(0, 0);
+  }
+
+  function exitExamToHub() {
+    if (!activeExam) return showView("home");
+    persistActiveSession();
+    stopExamTick();
+    activeExam = null;
+    showView("home");
+    toast(settings.lang === "hi" ? "प्रगति सेव की गई — आप कभी भी जारी रख सकते हैं।" : "Progress saved — resume anytime from the hub.");
+  }
+
+  function persistActiveSession() {
+    if (!activeExam || activeExam.sess.isDrill) return;
+    activeExam.sess.updatedAt = Date.now();
+    sessions[activeExam.entry.id] = activeExam.sess;
+    saveJson(STORE.sessions, sessions);
+  }
+
+  function startExamTick() {
+    stopExamTick();
+    lastAutosaveTs = Date.now();
+    examTickHandle = setInterval(() => {
+      if (!activeExam || activeExam.paused) return;
+      const s = activeExam.sess;
+      s.timeLeft = Math.max(0, s.timeLeft - 1);
+      s.times[s.currentIdx] = (s.times[s.currentIdx] || 0) + 1;
+      updateExamTimerDom();
+      if (Date.now() - lastAutosaveTs >= 5000) {
+        lastAutosaveTs = Date.now();
+        persistActiveSession();
+      }
+      if (s.timeLeft <= 0) {
+        stopExamTick();
+        toast(settings.lang === "hi" ? "समय समाप्त — परीक्षा स्वतः सबमिट हो रही है।" : "Time's up! Auto-submitting test…");
+        finalizeExam();
+      }
+    }, 1000);
+  }
+  function stopExamTick() {
+    if (examTickHandle) { clearInterval(examTickHandle); examTickHandle = null; }
+  }
+
+  function updateExamTimerDom() {
+    if (!activeExam) return;
+    const el = document.getElementById("exam-timer");
+    const tl = activeExam.sess.timeLeft;
+    el.textContent = "⏱ " + formatClock(tl);
+    el.classList.toggle("warn", tl <= 900 && tl > 300);
+    el.classList.toggle("danger", tl <= 300);
+
+    const qw = document.getElementById("q-stopwatch");
+    if (qw) {
+      const qt = activeExam.sess.times[activeExam.sess.currentIdx] || 0;
+      qw.textContent = "⌛ " + formatClock(qt) + (qt > 90 ? (settings.lang === "hi" ? " (धीमा)" : " (Slow)") : "");
+      qw.classList.toggle("slow", qt > 90);
+    }
+  }
+
+  function renderExamHeader() {
+    if (!activeExam) return;
+    const { entry, sess } = activeExam;
+    document.getElementById("exam-mock-title").textContent = settings.lang === "hi" ? (entry.titleHi || entry.title) : entry.title;
+    document.getElementById("exam-candidate-sub").textContent = `${settings.candidateName} (${settings.candidateId}) • ${activeExam.questions.length} Qs`;
+    document.getElementById("exam-marking-btn").textContent = sess.marking === "ssc" ? "SSC +1/−0.25" : "MPHC +1/0";
+    const trapBtn = document.getElementById("exam-traps-btn");
+    trapBtn.textContent = sess.traps ? "🛡️ Traps ON" : "🛡️ Traps OFF";
+    trapBtn.classList.toggle("btn-soft", !!sess.traps);
+    updateExamTimerDom();
+  }
+
+  function renderExamSections() {
+    if (!activeExam) return;
+    const bar = document.getElementById("exam-sec-bar");
+    const { questions, sess } = activeExam;
+    const curSec = questions[sess.currentIdx] ? questions[sess.currentIdx].sec : 0;
+
+    // Group questions by sec id preserving order
+    const buckets = [0, 1, 2, 3, 4].map((id) => ({ id, idxs: [] }));
+    questions.forEach((q, idx) => {
+      const sid = (q.sec >= 0 && q.sec < 5) ? q.sec : 0;
+      buckets[sid].idxs.push(idx);
+    });
+    const activeBuckets = buckets.filter((b) => b.idxs.length > 0);
+    bar.innerHTML = activeBuckets.map((b) => {
+      const ans = b.idxs.filter((i) => sess.answers[i] !== undefined).length;
+      return `<button class="exam-sec-tab ${b.id === curSec ? "active" : ""}" data-jump-idx="${b.idxs[0]}">
+        ${escapeHtml(secName(b.id, true))} <span class="s-cnt">${ans}/${b.idxs.length}</span>
+      </button>`;
+    }).join("");
+    bar.querySelectorAll("[data-jump-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => goToQuestion(Number(btn.dataset.jumpIdx)));
+    });
+  }
+
+  function renderExamQuestion() {
+    if (!activeExam) return;
+    const { questions, shuffles, sess } = activeExam;
+    const idx = sess.currentIdx;
+    const q = questions[idx];
+    const shuf = shuffles[idx];
+    const selected = sess.answers[idx];
+    const qt = sess.times[idx] || 0;
+    const optsArr = settings.lang === "hi" ? (q.hi_opts || q.en_opts) : (q.en_opts || q.hi_opts);
+    const stem = qText(q, "en_q", "hi_q");
+    const letters = ["A", "B", "C", "D"];
+
+    const stage = document.getElementById("exam-question-stage");
+    stage.innerHTML = `
+      <div class="question-card">
+        <div class="q-meta-row">
+          <div class="q-meta-left">
+            <span class="q-num-badge">Q${idx + 1} / ${questions.length}</span>
+            <span class="q-topic-pill">${escapeHtml(q.topic || secName(q.sec, true))}</span>
+            <span class="q-marking-pill">${sess.marking === "ssc" ? "+1.0 / −0.25" : "+1.0 / 0.0"}</span>
+          </div>
+          <span class="q-stopwatch ${qt > 90 ? "slow" : ""}" id="q-stopwatch">⌛ ${formatClock(qt)}${qt > 90 ? (settings.lang === "hi" ? " (धीमा)" : " (Slow)") : ""}</span>
+        </div>
+
+        <div class="q-stem">${highlightTraps(stem, sess.traps)}</div>
+
+        <div class="options-list">
+          ${shuf.order.map((origOptIdx, slot) => {
+            const label = (optsArr && optsArr[origOptIdx] !== undefined) ? optsArr[origOptIdx] : (q.en_opts[origOptIdx] || "");
+            const isSel = selected === slot;
+            return `<button class="opt-btn ${isSel ? "selected" : ""}" data-select-slot="${slot}">
+              <span class="opt-key">${letters[slot]}</span>
+              <span class="opt-text">${escapeHtml(label)}</span>
+            </button>`;
+          }).join("")}
+        </div>
+
+        <div class="kb-hint-row">
+          <span><kbd class="kbd">1-4</kbd> / <kbd class="kbd">A-D</kbd> ${settings.lang === "hi" ? "विकल्प चुनें" : "Select option"}</span>
+          <span><kbd class="kbd">←</kbd> <kbd class="kbd">→</kbd> ${settings.lang === "hi" ? "आगे/पीछे" : "Navigate"}</span>
+          <span><kbd class="kbd">M</kbd> ${settings.lang === "hi" ? "चिह्नित करें" : "Mark & Next"}</span>
+          <span><kbd class="kbd">P</kbd> ${settings.lang === "hi" ? "रोकें" : "Pause"}</span>
+          <span><kbd class="kbd">L</kbd> EN/हिं</span>
+          <span><kbd class="kbd">T</kbd> Traps</span>
+        </div>
+      </div>
+    `;
+
+    stage.querySelectorAll("[data-select-slot]").forEach((btn) => {
+      btn.addEventListener("click", () => selectOption(Number(btn.dataset.selectSlot)));
+    });
+    document.getElementById("dock-prev").disabled = idx === 0;
+  }
+
+  function renderExamPalette() {
+    if (!activeExam) return;
+    const { questions, sess } = activeExam;
+    let answered = 0, marked = 0, ansMarked = 0;
+    const grid = document.getElementById("exam-palette-grid");
+    grid.innerHTML = questions.map((_, i) => {
+      const hasAns = sess.answers[i] !== undefined;
+      const isMark = !!sess.marked[i];
+      if (hasAns && isMark) ansMarked++;
+      else if (hasAns) answered++;
+      else if (isMark) marked++;
+      const cls = [
+        "pal-btn",
+        hasAns && isMark ? "ans-marked" : hasAns ? "answered" : isMark ? "marked" : "",
+        i === sess.currentIdx ? "current" : "",
+      ].filter(Boolean).join(" ");
+      return `<button class="${cls}" data-pal-idx="${i}">${i + 1}</button>`;
+    }).join("");
+
+    grid.querySelectorAll("[data-pal-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        goToQuestion(Number(btn.dataset.palIdx));
+        closeMobilePalette();
+      });
+    });
+
+    const un = questions.length - answered - marked - ansMarked;
+    document.getElementById("exam-palette-stats").innerHTML =
+      `<span>✅ ${answered + ansMarked}</span><span>🟣 ${marked + ansMarked}</span><span>⬜ ${un}</span>`;
+  }
+
+  function goToQuestion(idx) {
+    if (!activeExam) return;
+    const clamped = Math.max(0, Math.min(activeExam.questions.length - 1, idx));
+    activeExam.sess.currentIdx = clamped;
+    renderExamSections();
+    renderExamQuestion();
+    renderExamPalette();
+    persistActiveSession();
+  }
+  function selectOption(slot) {
+    if (!activeExam || activeExam.paused) return;
+    const idx = activeExam.sess.currentIdx;
+    activeExam.sess.answers[idx] = slot;
+    renderExamSections();
+    renderExamQuestion();
+    renderExamPalette();
+    persistActiveSession();
+  }
+  function clearOption() {
+    if (!activeExam || activeExam.paused) return;
+    const idx = activeExam.sess.currentIdx;
+    delete activeExam.sess.answers[idx];
+    renderExamSections();
+    renderExamQuestion();
+    renderExamPalette();
+    persistActiveSession();
+  }
+  function markAndNext() {
+    if (!activeExam || activeExam.paused) return;
+    const idx = activeExam.sess.currentIdx;
+    activeExam.sess.marked[idx] = true;
+    if (idx < activeExam.questions.length - 1) activeExam.sess.currentIdx++;
+    renderExamSections();
+    renderExamQuestion();
+    renderExamPalette();
+    persistActiveSession();
+  }
+  function togglePause() {
+    if (!activeExam) return;
+    activeExam.paused = !activeExam.paused;
+    document.getElementById("pause-overlay").classList.toggle("hidden", !activeExam.paused);
+    persistActiveSession();
+  }
+  function openMobilePalette() {
+    document.getElementById("exam-palette-card").classList.add("open");
+    document.getElementById("palette-backdrop").classList.remove("hidden");
+  }
+  function closeMobilePalette() {
+    document.getElementById("exam-palette-card").classList.remove("open");
+    document.getElementById("palette-backdrop").classList.add("hidden");
+  }
+
+  function promptSubmitExam() {
+    if (!activeExam) return;
+    const total = activeExam.questions.length;
+    const ans = Object.keys(activeExam.sess.answers).length;
+    const mk = Object.keys(activeExam.sess.marked).length;
+    const un = total - ans;
+    openConfirm(
+      settings.lang === "hi" ? "परीक्षा सबमिट करें?" : "Submit test now?",
+      `<p>${settings.lang === "hi" ? "आपका सारांश:" : "Your attempt summary:"}</p>
+       <ul style="margin:8px 0 0;padding-left:18px;">
+         <li><strong>${ans}</strong> / ${total} ${settings.lang === "hi" ? "उत्तर दिए" : "answered"}</li>
+         <li><strong>${mk}</strong> ${settings.lang === "hi" ? "पुनर्विचार हेतु चिह्नित" : "marked for review"}</li>
+         <li><strong>${un}</strong> ${settings.lang === "hi" ? "छोड़े गए" : "unattempted"}</li>
+       </ul>`,
+      settings.lang === "hi" ? "हाँ, सबमिट करें" : "Submit Test",
+      () => finalizeExam()
+    );
+  }
+
+  function finalizeExam() {
+    if (!activeExam) return;
+    stopExamTick();
+    const { entry, questions, shuffles, sess } = activeExam;
+    const negPenalty = sess.marking === "ssc" ? 0.25 : 0;
+
+    let correct = 0, wrong = 0, skipped = 0, slowCount = 0;
+    let totalTimeSpent = 0;
+    const secStats = [0, 1, 2, 3, 4].map((id) => ({
+      id, total: 0, attempted: 0, correct: 0, wrong: 0, skipped: 0, time: 0, score: 0,
+    }));
+
+    const items = questions.map((q, i) => {
+      const shuf = shuffles[i];
+      const userSlot = sess.answers[i];
+      const isMarked = !!sess.marked[i];
+      const tSpent = sess.times[i] || 0;
+      totalTimeSpent += tSpent;
+      if (tSpent > 90) slowCount++;
+      const sid = (q.sec >= 0 && q.sec < 5) ? q.sec : 0;
+      secStats[sid].total++;
+      secStats[sid].time += tSpent;
+
+      let status = "skipped";
+      if (userSlot === undefined) {
+        skipped++;
+        secStats[sid].skipped++;
+      } else if (userSlot === shuf.ans) {
+        correct++;
+        status = "correct";
+        secStats[sid].attempted++;
+        secStats[sid].correct++;
+        secStats[sid].score += 1;
+      } else {
+        wrong++;
+        status = "wrong";
+        secStats[sid].attempted++;
+        secStats[sid].wrong++;
+        secStats[sid].score -= negPenalty;
+      }
+
+      return {
+        idx: i,
+        q,
+        order: shuf.order,
+        correctSlot: shuf.ans,
+        userSlot: userSlot === undefined ? null : userSlot,
+        status,
+        marked: isMarked,
+        time: tSpent,
+      };
+    });
+
+    const total = questions.length;
+    const score = Math.round((correct - wrong * negPenalty) * 100) / 100;
+    const pct = total ? (score / total) * 100 : 0;
+    const attempted = correct + wrong;
+    const accuracy = attempted ? (correct / attempted) * 100 : 0;
+
+    // Save wrong items to cross-mock Mistake Notebook (unless mastering via mistake drill)
+    if (!entry.isMistakeDrill) {
+      let addedMistakes = 0;
+      items.forEach((it) => {
+        if (it.status === "wrong") {
+          const fp = String(it.q.en_q || "").trim().toLowerCase().slice(0, 120);
+          const existing = mistakes.find((m) => m.fp === fp);
+          if (existing) {
+            existing.wrongCount = (existing.wrongCount || 1) + 1;
+            existing.mastered = false;
+            existing.lastMockTitle = entry.title;
+            existing.lastSeenAt = new Date().toISOString();
+          } else {
+            mistakes.unshift({
+              id: "mk-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
+              fp,
+              mockId: entry.parentMockId || entry.id,
+              lastMockTitle: entry.title,
+              q: it.q,
+              wrongCount: 1,
+              mastered: false,
+              lastSeenAt: new Date().toISOString(),
+            });
+            addedMistakes++;
+          }
+        }
+      });
+      // Cap mistake notebook at 400 latest items to stay lightweight
+      if (mistakes.length > 400) mistakes = mistakes.slice(0, 400);
+      saveJson(STORE.mistakes, mistakes);
+      if (addedMistakes > 0) {
+        setTimeout(() => toast(
+          settings.lang === "hi"
+            ? `${addedMistakes} गलत प्रश्न मिस्टेक नोटबुक में जोड़े गए`
+            : `${addedMistakes} wrong Qs saved to Mistake Notebook`
+        ), 600);
+      }
+    }
+
+    const resultRecord = {
+      attemptId: "att-" + Date.now(),
+      mockId: entry.isDrill ? (entry.parentMockId || entry.id) : entry.id,
+      title: entry.title,
+      titleHi: entry.titleHi || entry.title,
+      level: entry.level || 2,
+      isDrill: !!entry.isDrill,
+      submittedAt: new Date().toISOString(),
+      marking: sess.marking,
+      score,
+      total,
+      pct: Math.round(pct * 10) / 10,
+      accuracy: Math.round(accuracy * 10) / 10,
+      correct,
+      wrong,
+      skipped,
+      slowCount,
+      timeSpent: totalTimeSpent,
+      secSummary: secStats.filter((s) => s.total > 0).map((s) => ({
+        id: s.id,
+        total: s.total,
+        attempted: s.attempted,
+        correct: s.correct,
+        wrong: s.wrong,
+        skipped: s.skipped,
+        time: s.time,
+        score: Math.round(s.score * 100) / 100,
+      })),
+    };
+
+    history.unshift(resultRecord);
+    if (history.length > 250) history = history.slice(0, 250);
+    saveJson(STORE.history, history);
+
+    // Clear live session
+    if (!entry.isDrill) {
+      delete sessions[entry.id];
+      saveJson(STORE.sessions, sessions);
+    }
+
+    // Store in-memory detailed review snapshot
+    lastResult = Object.assign({}, resultRecord, {
+      motiv: (entry.motiv || ""),
+      items,
+      entry,
+    });
+    try {
+      sessionStorage.setItem("mphc_last_review_" + resultRecord.mockId, JSON.stringify({
+        seed: sess.seed,
+        answers: sess.answers,
+        marked: sess.marked,
+        times: sess.times,
+        marking: sess.marking,
+        record: resultRecord,
+      }));
+    } catch (_) { /* ignore */ }
+
+    // Optional Google Sheets Webhook sync
+    if (settings.webhookEnabled && settings.webhookUrl && !entry.isDrill) {
+      sendWebhook(resultRecord);
+    }
+
+    activeExam = null;
+    reviewFilter = "all";
+    reviewSecFilter = "all";
+    showView("results");
+  }
+
+  function sendWebhook(record) {
+    try {
+      const payload = {
+        candidate: settings.candidateName,
+        rollId: settings.candidateId,
+        mock: record.title,
+        level: record.level,
+        score: record.score,
+        total: record.total,
+        pct: record.pct,
+        accuracy: record.accuracy,
+        correct: record.correct,
+        wrong: record.wrong,
+        skipped: record.skipped,
+        marking: record.marking,
+        timeSec: record.timeSpent,
+        timestamp: record.submittedAt,
+      };
+      fetch(settings.webhookUrl, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload),
+      }).catch(() => {});
+    } catch (_) { /* ignore */ }
+  }
+
+  async function openLastResultForMock(mockId) {
+    const entry = getMockEntry(mockId);
+    if (!entry) return;
+    const snapRaw = sessionStorage.getItem("mphc_last_review_" + mockId);
+    if (snapRaw) {
+      try {
+        const snap = JSON.parse(snapRaw);
+        const payload = await loadMockPayload(entry);
+        const shuffles = buildBalancedShuffles(payload.questions, snap.seed);
+        const items = payload.questions.map((q, i) => {
+          const shuf = shuffles[i];
+          const us = snap.answers[i];
+          return {
+            idx: i,
+            q,
+            order: shuf.order,
+            correctSlot: shuf.ans,
+            userSlot: us === undefined ? null : us,
+            status: us === undefined ? "skipped" : us === shuf.ans ? "correct" : "wrong",
+            marked: !!snap.marked[i],
+            time: snap.times[i] || 0,
+          };
+        });
+        lastResult = Object.assign({}, snap.record, { motiv: entry.motiv || "", items, entry });
+        reviewFilter = "all";
+        reviewSecFilter = "all";
+        return showView("results");
+      } catch (_) { /* fall through */ }
+    }
+    const rec = getMockHistory(mockId)[0];
+    if (rec) {
+      lastResult = Object.assign({}, rec, { motiv: entry.motiv || "", items: [], entry });
+      return showView("results");
+    }
+    toast("No completed attempt found yet");
+  }
+
+  // ─── DIAGNOSTIC SCORECARD & REVIEW ───
+  function renderResults() {
+    const el = document.getElementById("view-results");
+    if (!lastResult) {
+      el.innerHTML = `<div class="empty-state"><h3>${settings.lang === "hi" ? "कोई परिणाम उपलब्ध नहीं" : "No scorecard selected"}</h3><button class="btn btn-primary" data-back-home>← ${t("hub")}</button></div>`;
+      el.querySelector("[data-back-home]").addEventListener("click", () => showView("home"));
+      return;
+    }
+
+    const r = lastResult;
+    const circumference = 2 * Math.PI * 52;
+    const pctClamped = Math.max(0, Math.min(100, r.pct));
+    const dashOffset = circumference * (1 - pctClamped / 100);
+    const avgQ = r.total ? (r.timeSpent / r.total) : 0;
+
+    const bandMsg = r.pct >= 80
+      ? (settings.lang === "hi" ? "उत्कृष्ट! हाई कोर्ट मेरिट स्तर का प्रदर्शन।" : "Outstanding! Strong District Court selection-zone score.")
+      : r.pct >= 65
+        ? (settings.lang === "hi" ? "बहुत अच्छा! ट्रैप प्रश्नों की समीक्षा से 80+ पार करें।" : "Great progress! Review the missed traps to push past 80%.")
+        : (settings.lang === "hi" ? "अच्छा प्रयास! मिस्टेक नोटबुक और ट्रिक्स दोहराएँ।" : "Solid rep! Drill your wrong & skipped items to jump fast.");
+
+    // Section SVG bar charts
+    const secAccChart = renderSvgBarChart(
+      r.secSummary.map((s) => ({
+        label: secName(s.id, true),
+        val: s.attempted ? Math.round((s.correct / s.attempted) * 100) : 0,
+        display: (s.attempted ? Math.round((s.correct / s.attempted) * 100) : 0) + "%",
+      })),
+      100,
+      settings.lang === "hi" ? "अनुभाग-वार सटीकता (%)" : "Section-wise Accuracy (%)",
+      "var(--primary)"
+    );
+    const maxSecAvg = Math.max(30, ...r.secSummary.map((s) => (s.total ? Math.round(s.time / s.total) : 0)));
+    const secTimeChart = renderSvgBarChart(
+      r.secSummary.map((s) => {
+        const avg = s.total ? Math.round(s.time / s.total) : 0;
+        return { label: secName(s.id, true), val: avg, display: avg + "s" };
+      }),
+      maxSecAvg,
+      settings.lang === "hi" ? "प्रति प्रश्न औसत समय (सेकंड)" : "Avg Time per Question (sec)",
+      "var(--accent)"
+    );
+
+    const filterCounts = {
+      all: r.items.length,
+      wrong: r.items.filter((it) => it.status === "wrong").length,
+      skipped: r.items.filter((it) => it.status === "skipped").length,
+      marked: r.items.filter((it) => it.marked).length,
+      slow: r.items.filter((it) => it.time > 90).length,
+      correct: r.items.filter((it) => it.status === "correct").length,
+    };
+    const filteredItems = r.items.filter((it) => {
+      if (reviewSecFilter !== "all" && String(it.q.sec) !== reviewSecFilter) return false;
+      if (reviewFilter === "all") return true;
+      if (reviewFilter === "marked") return it.marked;
+      if (reviewFilter === "slow") return it.time > 90;
+      return it.status === reviewFilter;
+    });
+
+    const letters = ["A", "B", "C", "D"];
+    const reviewHtml = !r.items.length
+      ? `<div class="empty-state"><p>${settings.lang === "hi" ? "इस पुराने रिकॉर्ड का विस्तृत प्रश्न स्नैपशॉट उपलब्ध नहीं है।" : "Detailed question snapshot is only kept for recent browser-session submissions."}</p></div>`
+      : filteredItems.length
+        ? filteredItems.map((it) => {
+            const opts = settings.lang === "hi" ? (it.q.hi_opts || it.q.en_opts) : it.q.en_opts;
+            const trick = qText(it.q, "en_trick", "hi_trick");
+            const trap = qText(it.q, "en_trap", "hi_trap");
+            const exp = qText(it.q, "en_exp", "hi_exp");
+            const stBadge = it.status === "correct"
+              ? `<span class="badge badge-done">✓ ${settings.lang === "hi" ? "सही" : "Correct"}</span>`
+              : it.status === "wrong"
+                ? `<span class="badge" style="background:var(--danger-soft);color:var(--danger);">✕ ${settings.lang === "hi" ? "गलत" : "Wrong"}</span>`
+                : `<span class="badge" style="background:var(--surface-alt);color:var(--text-muted);">○ ${settings.lang === "hi" ? "छोड़ा" : "Skipped"}</span>`;
+            return `
+              <article class="review-card ${it.status}">
+                <div class="rev-head">
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                    <span class="q-num-badge">Q${it.idx + 1}</span>
+                    ${stBadge}
+                    <span class="q-topic-pill">${escapeHtml(it.q.topic || secName(it.q.sec, true))}</span>
+                    ${it.marked ? `<span class="badge" style="background:var(--review-soft);color:var(--review);">🟣 Marked</span>` : ""}
+                  </div>
+                  <span class="q-stopwatch ${it.time > 90 ? "slow" : ""}">⌛ ${formatShortTime(it.time)}</span>
+                </div>
+                <div class="rev-q">${escapeHtml(qText(it.q, "en_q", "hi_q"))}</div>
+                <div class="rev-opts">
+                  ${it.order.map((origIdx, slot) => {
+                    const cls = slot === it.correctSlot ? "is-correct" : (slot === it.userSlot ? "is-wrong" : "");
+                    return `<div class="rev-opt ${cls}"><strong>${letters[slot]}.</strong> ${escapeHtml(opts[origIdx] || it.q.en_opts[origIdx] || "")}</div>`;
+                  }).join("")}
+                </div>
+                ${exp ? `<div class="exp-box"><strong>💡 ${settings.lang === "hi" ? "व्याख्या:" : "Explanation:"}</strong> ${escapeHtml(exp)}</div>` : ""}
+                ${trick ? `<div class="trick-box">⚡ <strong>${settings.lang === "hi" ? "10-सेकंड ट्रिक:" : "10-Second Trick:"}</strong> ${escapeHtml(trick)}</div>` : ""}
+                ${trap ? `<div class="trap-box">🛡️ <strong>${settings.lang === "hi" ? "एग्जाम ट्रैप अलर्ट:" : "Exam Trap Alert:"}</strong> ${escapeHtml(trap)}</div>` : ""}
+              </article>
+            `;
+          }).join("")
+        : `<div class="empty-state"><p>${settings.lang === "hi" ? "इस फ़िल्टर में कोई प्रश्न नहीं।" : "No questions match this filter."}</p></div>`;
+
+    el.innerHTML = `
+      <div class="score-hero">
+        <div class="score-ring-wrap">
+          <svg width="132" height="132" viewBox="0 0 120 120">
+            <circle cx="60" cy="60" r="52" fill="none" stroke="var(--surface-alt)" stroke-width="10"/>
+            <circle cx="60" cy="60" r="52" fill="none" stroke="var(--primary)" stroke-width="10"
+              stroke-linecap="round" stroke-dasharray="${circumference.toFixed(1)}" stroke-dashoffset="${dashOffset.toFixed(1)}"
+              transform="rotate(-90 60 60)"/>
+          </svg>
+          <div class="score-ring-text">
+            <div class="score-ring-num">${r.score}</div>
+            <div class="score-ring-den">/ ${r.total}</div>
+          </div>
+        </div>
+        <div>
+          <div class="badge ${levelInfo(r.level).cls}" style="margin-bottom:6px;">${escapeHtml(settings.lang === "hi" ? r.titleHi : r.title)}</div>
+          <h1 style="margin:0;font-size:1.4rem;">${r.pct.toFixed(1)}% — ${escapeHtml(bandMsg)}</h1>
+          <div class="motiv-banner">${escapeHtml(r.motiv || "Every full mock sharpens your exam-hall calm!")}</div>
+          <div class="score-actions">
+            ${(r.wrong + r.skipped > 0 && r.items.length) ? `<button class="btn btn-primary" id="res-retake-missed">🎯 ${settings.lang === "hi" ? "गलत व छोड़े पुनः हल करें" : "Drill Wrong & Skipped"} (${r.wrong + r.skipped})</button>` : ""}
+            <button class="btn" id="res-whatsapp">📲 ${settings.lang === "hi" ? "WhatsApp शेयर" : "Share WhatsApp"}</button>
+            <button class="btn" id="res-reattempt">↻ ${t("reattempt")}</button>
+            <button class="btn" id="res-mistakes">📓 ${t("navMistakes")}</button>
+            <button class="btn btn-soft" id="res-hub">← ${t("hub")}</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="kpi-strip">
+        <div class="kpi-card"><div class="kpi-label">${settings.lang === "hi" ? "स्कोर" : "Score"}</div><div class="kpi-val primary">${r.score}/${r.total}</div><div class="kpi-sub">${r.marking === "ssc" ? "+1 / −0.25" : "+1 / 0"}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${settings.lang === "hi" ? "सटीकता" : "Accuracy"}</div><div class="kpi-val">${r.accuracy.toFixed(1)}%</div><div class="kpi-sub">${r.correct + r.wrong} attempted</div></div>
+        <div class="kpi-card"><div class="kpi-label">${settings.lang === "hi" ? "सही" : "Correct"}</div><div class="kpi-val success">${r.correct}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${settings.lang === "hi" ? "गलत" : "Wrong"}</div><div class="kpi-val danger">${r.wrong}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${settings.lang === "hi" ? "छोड़े" : "Skipped"}</div><div class="kpi-val">${r.skipped}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${settings.lang === "hi" ? "औसत समय/प्र." : "Avg Time/Q"}</div><div class="kpi-val review">${Math.round(avgQ)}s</div><div class="kpi-sub">${r.slowCount} slow (&gt;90s)</div></div>
+      </div>
+
+      <div class="charts-grid">
+        <div class="panel">${secAccChart}</div>
+        <div class="panel">${secTimeChart}</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><h3>${settings.lang === "hi" ? "अनुभाग-वार विश्लेषण तालिका" : "Section-wise Diagnostic Matrix"}</h3></div>
+        <div class="data-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>${settings.lang === "hi" ? "अनुभाग" : "Section"}</th>
+                <th>Qs</th><th>Attempted</th><th>Correct</th><th>Wrong</th><th>Skipped</th><th>Accuracy</th><th>Score</th><th>Avg Time</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${r.secSummary.map((s) => {
+                const acc = s.attempted ? ((s.correct / s.attempted) * 100).toFixed(0) + "%" : "—";
+                const avg = s.total ? Math.round(s.time / s.total) + "s" : "—";
+                return `<tr>
+                  <td><strong>${escapeHtml(secName(s.id, false))}</strong></td>
+                  <td>${s.total}</td><td>${s.attempted}</td>
+                  <td style="color:var(--success);font-weight:700;">${s.correct}</td>
+                  <td style="color:var(--danger);font-weight:700;">${s.wrong}</td>
+                  <td>${s.skipped}</td><td>${acc}</td>
+                  <td><strong>${s.score}</strong></td><td>${avg}</td>
+                </tr>`;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>${settings.lang === "hi" ? "विस्तृत उत्तर एवं ट्रिक समीक्षा" : "Solution Review, Tricks & Traps"}</h3>
+          <select id="rev-sec-select" class="theme-select">
+            <option value="all">${settings.lang === "hi" ? "सभी अनुभाग" : "All Sections"}</option>
+            ${SECTIONS.map((s) => `<option value="${s.id}" ${reviewSecFilter === String(s.id) ? "selected" : ""}>${escapeHtml(secName(s.id, true))}</option>`).join("")}
+          </select>
+        </div>
+        <div class="review-filters">
+          ${[
+            ["all", settings.lang === "hi" ? "सभी" : "All", filterCounts.all],
+            ["wrong", settings.lang === "hi" ? "गलत" : "Wrong", filterCounts.wrong],
+            ["skipped", settings.lang === "hi" ? "छोड़े" : "Skipped", filterCounts.skipped],
+            ["marked", settings.lang === "hi" ? "चिह्नित" : "Marked", filterCounts.marked],
+            ["slow", ">90s Slow", filterCounts.slow],
+            ["correct", settings.lang === "hi" ? "सही" : "Correct", filterCounts.correct],
+          ].map(([k, lbl, c]) => `
+            <button class="sec-filter-tab ${reviewFilter === k ? "active" : ""}" data-rev-filter="${k}">${lbl} <span class="cnt">${c}</span></button>
+          `).join("")}
+        </div>
+        ${reviewHtml}
+      </div>
+    `;
+
+    el.querySelectorAll("[data-rev-filter]").forEach((b) => {
+      b.addEventListener("click", () => { reviewFilter = b.dataset.revFilter; renderResults(); });
+    });
+    document.getElementById("rev-sec-select").addEventListener("change", (e) => {
+      reviewSecFilter = e.target.value; renderResults();
+    });
+    document.getElementById("res-hub").addEventListener("click", () => showView("home"));
+    document.getElementById("res-mistakes").addEventListener("click", () => showView("mistakes"));
+    document.getElementById("res-reattempt").addEventListener("click", () => {
+      if (r.mockId && getMockEntry(r.mockId)) launchMock(r.mockId, false);
+      else showView("home");
+    });
+    document.getElementById("res-whatsapp").addEventListener("click", () => shareWhatsApp(r));
+    const drillBtn = document.getElementById("res-retake-missed");
+    if (drillBtn) {
+      drillBtn.addEventListener("click", () => {
+        const missed = r.items.filter((it) => it.status !== "correct").map((it) => it.q);
+        launchDrill(
+          `Drill: ${r.title} (Wrong & Skipped)`,
+          `ड्रिल: ${r.titleHi} (गलत एवं छोड़े गए)`,
+          missed,
+          r.mockId
+        );
+      });
+    }
+  }
+
+  function renderSvgBarChart(rows, maxVal, title, color) {
+    const h = 34 * rows.length + 34;
+    const m = Math.max(1, maxVal);
+    return `
+      <div style="font-weight:800;font-size:0.9rem;margin-bottom:8px;">${escapeHtml(title)}</div>
+      <svg class="svg-chart" viewBox="0 0 420 ${h}" role="img" aria-label="${escapeHtml(title)}">
+        ${rows.map((row, idx) => {
+          const y = 12 + idx * 34;
+          const barW = Math.max(2, Math.round((row.val / m) * 230));
+          return `
+            <text x="0" y="${y + 15}" font-size="11.5" font-weight="600" fill="var(--text-muted)">${escapeHtml(row.label)}</text>
+            <rect x="112" y="${y + 3}" width="230" height="16" rx="6" fill="var(--surface-alt)"/>
+            <rect x="112" y="${y + 3}" width="${barW}" height="16" rx="6" fill="${color}"/>
+            <text x="350" y="${y + 15}" font-size="11.5" font-weight="800" fill="var(--text)">${escapeHtml(row.display)}</text>
+          `;
+        }).join("")}
+      </svg>
+    `;
+  }
+
+  function shareWhatsApp(r) {
+    const text =
+      `📊 *MPHC AG-3 / Steno Prelims Result*\n` +
+      `Candidate: ${settings.candidateName} (${settings.candidateId})\n` +
+      `Mock: ${r.title}\n` +
+      `Score: *${r.score}/${r.total}* (${r.pct.toFixed(1)}%)\n` +
+      `Correct: ${r.correct} | Wrong: ${r.wrong} | Skipped: ${r.skipped}\n` +
+      `Accuracy: ${r.accuracy.toFixed(1)}% | Time: ${formatShortTime(r.timeSpent)}`;
+    window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank", "noopener,noreferrer");
+  }
+
+  // ─── MISTAKE NOTEBOOK ───
+  function renderMistakes() {
+    const el = document.getElementById("view-mistakes");
+    const openCount = mistakes.filter((m) => !m.mastered).length;
+    const filtered = mistakes.filter((m) => {
+      if (mistakeStatusFilter === "open" && m.mastered) return false;
+      if (mistakeStatusFilter === "mastered" && !m.mastered) return false;
+      if (mistakeSecFilter !== "all" && String(m.q.sec) !== mistakeSecFilter) return false;
+      return true;
+    });
+
+    el.innerHTML = `
+      <div class="page-head">
+        <div>
+          <h1>📓 ${settings.lang === "hi" ? "मिस्टेक नोटबुक" : "Mistake Notebook"}</h1>
+          <p>${settings.lang === "hi" ? "सभी मॉक टेस्ट में गलत हुए प्रश्नों का ऑटोमैटिक संग्रह — पुनः अभ्यास करके उन्हें पक्का करें।" : "Every wrong answer across completed mocks collects here automatically for targeted revision drills."}</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${filtered.length ? `<button class="btn btn-primary" id="mk-drill-btn">🎯 ${settings.lang === "hi" ? "इन प्रश्नों का ड्रिल करें" : "Practice Drill"} (${Math.min(filtered.length, 40)})</button>` : ""}
+          ${mistakes.length ? `<button class="btn btn-danger btn-sm" id="mk-clear-btn">🗑 ${settings.lang === "hi" ? "साफ़ करें" : "Clear All"}</button>` : ""}
+        </div>
+      </div>
+
+      <div class="toolbar-row">
+        <div class="section-tabs" style="margin:0;">
+          <button class="sec-filter-tab ${mistakeStatusFilter === "open" ? "active" : ""}" data-mk-st="open">${settings.lang === "hi" ? "समीक्षा शेष" : "Needs Review"} <span class="cnt">${openCount}</span></button>
+          <button class="sec-filter-tab ${mistakeStatusFilter === "mastered" ? "active" : ""}" data-mk-st="mastered">${settings.lang === "hi" ? "तैयार" : "Mastered"} <span class="cnt">${mistakes.length - openCount}</span></button>
+          <button class="sec-filter-tab ${mistakeStatusFilter === "all" ? "active" : ""}" data-mk-st="all">${settings.lang === "hi" ? "सभी" : "All"} <span class="cnt">${mistakes.length}</span></button>
+        </div>
+        <select id="mk-sec-sel" class="theme-select">
+          <option value="all">${settings.lang === "hi" ? "सभी अनुभाग" : "All Sections"}</option>
+          ${SECTIONS.map((s) => `<option value="${s.id}" ${mistakeSecFilter === String(s.id) ? "selected" : ""}>${escapeHtml(secName(s.id, true))}</option>`).join("")}
+        </select>
+      </div>
+
+      ${!filtered.length
+        ? `<div class="empty-state">
+             <h3>${settings.lang === "hi" ? "अभी कोई गलत प्रश्न सहेजा नहीं गया" : "No mistakes here yet!"}</h3>
+             <p>${settings.lang === "hi" ? "जैसे ही आप कोई मॉक सबमिट करेंगे, गलत प्रश्न यहाँ स्वतः दिखेंगे।" : "Complete any mock test and missed questions will appear here automatically."}</p>
+             <button class="btn btn-primary" id="mk-go-mocks">${t("navMocks")}</button>
+           </div>`
+        : filtered.slice(0, 60).map((m) => {
+            const q = m.q;
+            const opts = settings.lang === "hi" ? (q.hi_opts || q.en_opts) : q.en_opts;
+            const ansText = opts[q.ans] || q.en_opts[q.ans] || "";
+            const trick = qText(q, "en_trick", "hi_trick");
+            return `
+              <article class="review-card ${m.mastered ? "correct" : "wrong"}">
+                <div class="rev-head">
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                    <span class="q-topic-pill">${escapeHtml(secName(q.sec, true))}</span>
+                    <span class="chip">${escapeHtml(m.lastMockTitle || "")}</span>
+                    <span class="badge" style="background:var(--danger-soft);color:var(--danger);">×${m.wrongCount || 1}</span>
+                  </div>
+                  <div style="display:flex;gap:6px;">
+                    <button class="btn btn-sm ${m.mastered ? "" : "btn-soft"}" data-mk-toggle="${escapeHtml(m.id)}">${m.mastered ? "↩ Reopen" : "✓ Mastered"}</button>
+                    <button class="btn btn-sm btn-ghost" data-mk-del="${escapeHtml(m.id)}">✕</button>
+                  </div>
+                </div>
+                <div class="rev-q">${escapeHtml(qText(q, "en_q", "hi_q"))}</div>
+                <div class="exp-box" style="border-color:var(--success);background:var(--success-soft);color:var(--success);"><strong>✓ ${settings.lang === "hi" ? "सही उत्तर:" : "Correct Answer:"}</strong> ${escapeHtml(ansText)}</div>
+                ${trick ? `<div class="trick-box">⚡ ${escapeHtml(trick)}</div>` : ""}
+              </article>
+            `;
+          }).join("")
+      }
+    `;
+
+    el.querySelectorAll("[data-mk-st]").forEach((b) => {
+      b.addEventListener("click", () => { mistakeStatusFilter = b.dataset.mkSt; renderMistakes(); });
+    });
+    document.getElementById("mk-sec-sel").addEventListener("change", (e) => {
+      mistakeSecFilter = e.target.value; renderMistakes();
+    });
+    el.querySelectorAll("[data-mk-toggle]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const item = mistakes.find((x) => x.id === b.dataset.mkToggle);
+        if (item) { item.mastered = !item.mastered; saveJson(STORE.mistakes, mistakes); updateNavCounts(); renderMistakes(); }
+      });
+    });
+    el.querySelectorAll("[data-mk-del]").forEach((b) => {
+      b.addEventListener("click", () => {
+        mistakes = mistakes.filter((x) => x.id !== b.dataset.mkDel);
+        saveJson(STORE.mistakes, mistakes); updateNavCounts(); renderMistakes();
+      });
+    });
+    const gm = document.getElementById("mk-go-mocks");
+    if (gm) gm.addEventListener("click", () => showView("home"));
+    const db = document.getElementById("mk-drill-btn");
+    if (db) {
+      db.addEventListener("click", () => {
+        const qs = filtered.slice(0, 40).map((m) => m.q);
+        launchDrill("Mistake Notebook Drill", "मिस्टेक नोटबुक ड्रिल", qs, null);
+      });
+    }
+    const cb = document.getElementById("mk-clear-btn");
+    if (cb) {
+      cb.addEventListener("click", () => openConfirm(
+        settings.lang === "hi" ? "मिस्टेक नोटबुक साफ़ करें?" : "Clear Mistake Notebook?",
+        `<p>${settings.lang === "hi" ? "सभी सहेजे गए प्रश्न हट जाएँगे।" : "This removes all saved mistake entries from this browser."}</p>`,
+        "Clear All",
+        () => { mistakes = []; saveJson(STORE.mistakes, mistakes); updateNavCounts(); renderMistakes(); }
+      ));
+    }
+  }
+
+  // ─── ANALYTICS & HISTORY ───
+  function renderAnalytics() {
+    const el = document.getElementById("view-analytics");
+    const full = history.filter((h) => !h.isDrill);
+    const ordered = full.slice().reverse(); // oldest -> newest for trend line
+
+    // Cumulative section stats
+    const secAgg = [0, 1, 2, 3, 4].map((id) => ({ id, attempted: 0, correct: 0, wrong: 0 }));
+    full.forEach((h) => {
+      (h.secSummary || []).forEach((s) => {
+        if (secAgg[s.id]) {
+          secAgg[s.id].attempted += s.attempted || 0;
+          secAgg[s.id].correct += s.correct || 0;
+          secAgg[s.id].wrong += s.wrong || 0;
+        }
+      });
+    });
+
+    // Sparkline SVG
+    let trendHtml = `<div style="color:var(--text-muted);font-size:0.86rem;padding:24px 0;text-align:center;">${settings.lang === "hi" ? "ट्रेंड देखने के लिए कम से कम 1 मॉक पूरा करें।" : "Complete at least 1 full mock to view your score trend."}</div>`;
+    if (ordered.length >= 1) {
+      const W = 520, H = 180, padL = 36, padR = 16, padT = 18, padB = 28;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+      const pts = ordered.map((h, i) => {
+        const x = ordered.length === 1 ? padL + plotW / 2 : padL + (i / (ordered.length - 1)) * plotW;
+        const y = padT + (1 - Math.max(0, Math.min(100, h.pct)) / 100) * plotH;
+        return { x, y, h };
+      });
+      const poly = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+      trendHtml = `
+        <svg class="svg-chart" viewBox="0 0 ${W} ${H}">
+          ${[0, 25, 50, 75, 100].map((v) => {
+            const y = padT + (1 - v / 100) * plotH;
+            return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--border-subtle)" stroke-dasharray="${v === 75 ? "4 4" : ""}"/>
+                    <text x="4" y="${y + 4}" font-size="10" fill="var(--text-soft)">${v}%</text>`;
+          }).join("")}
+          ${ordered.length > 1 ? `<polyline fill="none" stroke="var(--primary)" stroke-width="2.5" stroke-linejoin="round" points="${poly}"/>` : ""}
+          ${pts.map((p) => `<circle cx="${p.x}" cy="${p.y}" r="4.5" fill="var(--primary)" stroke="var(--surface)" stroke-width="2"><title>${escapeHtml(p.h.title)}: ${p.h.pct}%</title></circle>`).join("")}
+        </svg>`;
+    }
+
+    const q = historySearch.trim().toLowerCase();
+    const filteredHist = history.filter((h) => !q || (h.title + " " + h.titleHi).toLowerCase().includes(q));
+
+    el.innerHTML = `
+      <div class="page-head">
+        <div>
+          <h1>📈 ${settings.lang === "hi" ? "प्रदर्शन विश्लेषण एवं इतिहास" : "Performance Analytics & History"}</h1>
+          <p>${settings.lang === "hi" ? "आपके सभी प्रयासों का रुझान, अनुभाग-वार पकड़ और निर्यात योग्य लेज़र।" : "Track your score progression, section mastery across mocks, and exportable attempt ledger."}</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-sm" id="an-export-csv">⬇ CSV</button>
+          <button class="btn btn-sm" id="an-export-json">⬇ JSON</button>
+          ${history.length ? `<button class="btn btn-sm btn-danger" id="an-clear">🗑 ${settings.lang === "hi" ? "इतिहास हटाएँ" : "Clear"}</button>` : ""}
+        </div>
+      </div>
+
+      <div class="charts-grid">
+        <div class="panel">
+          <div class="panel-head"><h3>${settings.lang === "hi" ? "स्कोर प्रगति चार्ट (%)" : "Score Trend Across Full Mocks (%)"}</h3></div>
+          ${trendHtml}
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h3>${settings.lang === "hi" ? "अनुभाग-वार समग्र सटीकता" : "Cumulative Section Accuracy"}</h3></div>
+          ${secAgg.map((s) => {
+            const pct = s.attempted ? Math.round((s.correct / s.attempted) * 100) : 0;
+            return `<div class="acc-bar-row">
+              <div class="acc-bar-top"><span>${escapeHtml(secName(s.id, false))}</span><span>${s.attempted ? `${pct}% (${s.correct}/${s.attempted})` : "—"}</span></div>
+              <div class="acc-bar-track"><div class="acc-bar-fill" style="width:${pct}%"></div></div>
+            </div>`;
+          }).join("")}
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>${settings.lang === "hi" ? "पिछले प्रयासों का लेज़र" : "Past Attempts Ledger"} (${filteredHist.length})</h3>
+          <input id="hist-search" type="search" value="${escapeHtml(historySearch)}" placeholder="${settings.lang === "hi" ? "खोजें…" : "Filter mock…"}" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface);font-size:0.82rem;" />
+        </div>
+        ${!filteredHist.length
+          ? `<div class="empty-state"><p>${settings.lang === "hi" ? "अभी कोई प्रयास दर्ज नहीं है।" : "No completed attempts yet."}</p></div>`
+          : `<div class="data-table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Date</th><th>Mock</th><th>Score</th><th>Accuracy</th><th>C / W / S</th><th>Time</th><th>Scheme</th></tr></thead>
+                <tbody>
+                  ${filteredHist.map((h) => `<tr>
+                    <td>${new Date(h.submittedAt).toLocaleDateString()}</td>
+                    <td><strong>${escapeHtml(settings.lang === "hi" ? (h.titleHi || h.title) : h.title)}</strong>${h.isDrill ? ' <span class="badge badge-custom">Drill</span>' : ""}</td>
+                    <td><strong>${h.score}/${h.total}</strong> (${h.pct}%)</td>
+                    <td>${h.accuracy}%</td>
+                    <td><span style="color:var(--success)">${h.correct}</span> / <span style="color:var(--danger)">${h.wrong}</span> / ${h.skipped}</td>
+                    <td>${formatShortTime(h.timeSpent)}</td>
+                    <td>${h.marking === "ssc" ? "+1/−0.25" : "+1/0"}</td>
+                  </tr>`).join("")}
+                </tbody>
+              </table>
+            </div>`
+        }
+      </div>
+    `;
+
+    document.getElementById("hist-search").addEventListener("input", (e) => {
+      historySearch = e.target.value; renderAnalytics();
+      const el2 = document.getElementById("hist-search");
+      if (el2) { el2.focus(); try { el2.setSelectionRange(el2.value.length, el2.value.length); } catch (_) {} }
+    });
+    document.getElementById("an-export-csv").addEventListener("click", exportHistoryCsv);
+    document.getElementById("an-export-json").addEventListener("click", () => downloadFile("mphc-history.json", JSON.stringify(history, null, 2), "application/json"));
+    const cl = document.getElementById("an-clear");
+    if (cl) {
+      cl.addEventListener("click", () => openConfirm(
+        settings.lang === "hi" ? "इतिहास हटाएँ?" : "Clear attempt history?",
+        `<p>${settings.lang === "hi" ? "सभी पिछले स्कोर रिकॉर्ड हट जाएँगे।" : "This deletes all saved scorecard history from this browser."}</p>`,
+        "Clear History",
+        () => { history = []; saveJson(STORE.history, history); renderAnalytics(); }
+      ));
+    }
+  }
+
+  function exportHistoryCsv() {
+    if (!history.length) return toast("Nothing to export yet");
+    const head = ["Date", "Mock", "Level", "Score", "Total", "Pct", "Accuracy", "Correct", "Wrong", "Skipped", "TimeSec", "Scheme"];
+    const esc = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+    const rows = history.map((h) => [
+      h.submittedAt, h.title, h.level, h.score, h.total, h.pct, h.accuracy, h.correct, h.wrong, h.skipped, h.timeSpent, h.marking,
+    ].map(esc).join(","));
+    downloadFile("mphc-history.csv", [head.join(","), ...rows].join("\n"), "text/csv");
+  }
+  function downloadFile(filename, content, mime) {
+    const blob = new Blob([content], { type: mime || "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  // ─── CLIENT-SIDE JS LITERAL & MOCK PARSER (supports RAW_QS, RAW_QUESTIONS, BANK, JSON) ───
+  function parseJsLiteralClient(src) {
+    const n = src.length;
+    let i = 0;
+    const skip = () => {
+      while (i < n) {
+        const c = src[i];
+        if (c === " " || c === "\t" || c === "\r" || c === "\n" || c === "\ufeff") i++;
+        else if (c === "/" && src[i + 1] === "/") { i += 2; while (i < n && src[i] !== "\n") i++; }
+        else if (c === "/" && src[i + 1] === "*") { i += 2; const e = src.indexOf("*/", i); i = e === -1 ? n : e + 2; }
+        else break;
+      }
+    };
+    const parseStr = (q) => {
+      i++;
+      let out = "";
+      const esc = { n: "\n", r: "\r", t: "\t", b: "\b", f: "\f", "\\": "\\", '"': '"', "'": "'", "/": "/" };
+      while (i < n) {
+        const ch = src[i];
+        if (ch === "\\") {
+          i++;
+          const nx = src[i];
+          if (nx === "u" && i + 4 < n) { out += String.fromCharCode(parseInt(src.slice(i + 1, i + 5), 16)); i += 5; }
+          else if (nx === "x" && i + 2 < n) { out += String.fromCharCode(parseInt(src.slice(i + 1, i + 3), 16)); i += 3; }
+          else { out += esc[nx] !== undefined ? esc[nx] : nx; i++; }
+        } else if (ch === q) { i++; return out; }
+        else { out += ch; i++; }
+      }
+      throw new Error("Unterminated string");
+    };
+    const parseIdent = () => {
+      const s = i;
+      while (i < n && /[A-Za-z0-9_$]/.test(src[i])) i++;
+      return src.slice(s, i);
+    };
+    const parseNum = () => {
+      const s = i;
+      if (src[i] === "-") i++;
+      while (i < n && /[0-9]/.test(src[i])) i++;
+      if (src[i] === ".") { i++; while (i < n && /[0-9]/.test(src[i])) i++; }
+      if (src[i] === "e" || src[i] === "E") { i++; if (src[i] === "+" || src[i] === "-") i++; while (i < n && /[0-9]/.test(src[i])) i++; }
+      return Number(src.slice(s, i));
+    };
+    const parseVal = () => {
+      skip();
+      const ch = src[i];
+      if (ch === '"' || ch === "'") return parseStr(ch);
+      if (ch === "[") {
+        i++;
+        const arr = [];
+        while (true) {
+          skip();
+          if (src[i] === "]") { i++; return arr; }
+          arr.push(parseVal());
+          skip();
+          if (src[i] === ",") i++;
+          else if (src[i] === "]") { i++; return arr; }
+          else throw new Error("Expected , or ] at " + i);
+        }
+      }
+      if (ch === "{") {
+        i++;
+        const obj = {};
+        while (true) {
+          skip();
+          if (src[i] === "}") { i++; return obj; }
+          const key = (src[i] === '"' || src[i] === "'") ? parseStr(src[i]) : parseIdent();
+          if (!key) throw new Error("Expected key at " + i);
+          skip();
+          if (src[i] !== ":") throw new Error("Expected : at " + i);
+          i++;
+          obj[key] = parseVal();
+          skip();
+          if (src[i] === ",") i++;
+          else if (src[i] === "}") { i++; return obj; }
+          else throw new Error("Expected , or } at " + i);
+        }
+      }
+      if (ch === "-" || (ch >= "0" && ch <= "9")) return parseNum();
+      const id = parseIdent();
+      if (id === "true") return true;
+      if (id === "false") return false;
+      if (id === "null" || id === "undefined") return null;
+      throw new Error("Unexpected token " + id);
+    };
+    return parseVal();
+  }
+
+  function inferSec(sec, idx, total) {
+    if (typeof sec === "number") return Math.max(0, Math.min(4, Math.floor(sec)));
+    if (typeof sec === "string") {
+      if (/^\d+$/.test(sec.trim())) return Math.max(0, Math.min(4, Number(sec.trim())));
+      const u = sec.toUpperCase();
+      if (u.includes("G.K") || u.includes("G.S") || u.includes("GENERAL KNOWLEDGE") || u.includes("MP GK")) return 0;
+      if (u.includes("MATH") || u.includes("QUANT") || u.includes("REASON")) return 1;
+      if (u.includes("HINDI") || sec.includes("हिंद")) return 2;
+      if (u.includes("ENGLISH")) return 3;
+      if (u.includes("COMP")) return 4;
+    }
+    return total >= 5 ? Math.min(4, Math.floor(idx / Math.max(1, Math.floor(total / 5)))) : 0;
+  }
+
+  function inferLevelClient(text) {
+    const m = String(text).match(/level[\s_-]*([1-4])(?:[\._](5))?/i);
+    if (m) return m[2] ? Number(m[1] + "." + m[2]) : Number(m[1]);
+    const m2 = String(text).match(/level([12])5(?:[\s_-]|$)/i);
+    if (m2) return Number(m2[1] + ".5");
+    if (/grandmaster|supreme/i.test(text)) return 4;
+    if (/challenger|high[\s_-]*rigor|hard/i.test(text)) return 3;
+    if (/foundation|basic|speed/i.test(text)) return 1;
+    return 2;
+  }
+
+  function normalizeParsedQuestion(raw, idx, total) {
+    const pick = (...keys) => {
+      for (const k of keys) if (raw[k] !== undefined && raw[k] !== null) return raw[k];
+      return "";
+    };
+    const en_q = String(pick("en_q", "qEn", "q_en")).trim();
+    const hi_q = String(pick("hi_q", "qHi", "q_hi")).trim() || en_q;
+    const en_opts = Array.isArray(raw.en_opts || raw.optsEn || raw.opts_en) ? (raw.en_opts || raw.optsEn || raw.opts_en).map(String) : [];
+    const hi_optsRaw = raw.hi_opts || raw.optsHi || raw.opts_hi;
+    const hi_opts = Array.isArray(hi_optsRaw) && hi_optsRaw.length ? hi_optsRaw.map(String) : en_opts.slice();
+    const sec = inferSec(raw.sec, idx, total);
+    const topic = String(raw.topic || (typeof raw.sec === "string" && !/^\d+$/.test(raw.sec.trim()) ? raw.sec.trim() : "") || DEFAULT_SECTIONS[sec].shortEn).slice(0, 32);
+    return {
+      id: Number(raw.id || idx + 1),
+      sec,
+      topic,
+      en_q,
+      hi_q,
+      en_opts,
+      hi_opts,
+      ans: Number(raw.ans || 0),
+      en_exp: String(pick("en_exp", "expEn", "exp_en")).trim(),
+      hi_exp: String(pick("hi_exp", "expHi", "exp_hi")).trim() || String(pick("en_exp", "expEn", "exp_en")).trim(),
+      en_trick: String(pick("en_trick", "trickEn", "trick_en", "trick")).trim(),
+      hi_trick: String(pick("hi_trick", "trickHi", "trick_hi")).trim() || String(pick("en_trick", "trickEn", "trick_en", "trick")).trim(),
+      en_trap: String(pick("en_trap", "trapEn", "trap_en", "trap")).trim(),
+      hi_trap: String(pick("hi_trap", "trapHi", "trap_hi")).trim() || String(pick("en_trap", "trapEn", "trap_en", "trap")).trim(),
+    };
+  }
+
+  function parseUploadedFileText(filename, text) {
+    let rawQs = null;
+    let rawMeta = {};
+    if (/\.json$/i.test(filename)) {
+      const obj = JSON.parse(text);
+      if (Array.isArray(obj)) rawQs = obj;
+      else {
+        rawQs = obj.questions || obj.RAW_QS || obj.RAW_QUESTIONS || obj.BANK || [];
+        rawMeta = obj.meta || {};
+      }
+    } else {
+      const mVar = text.match(/(?:const|let|var)\s+(?:RAW_QS|RAW_QUESTIONS|BANK)\s*=\s*\[/);
+      if (!mVar) throw new Error("No RAW_QS, RAW_QUESTIONS, or BANK array found");
+      const start = text.indexOf("[", mVar.index);
+      rawQs = parseJsLiteralClient(text.slice(start));
+      const mH1 = text.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
+      const mBrand = text.match(/class="brand(?:-title)?"[^>]*>([\s\S]*?)<\/div>/i);
+      const mTitle = text.match(/<title>([\s\S]*?)<\/title>/i);
+      const rawTitle = (mH1 ? mH1[1] : mBrand ? mBrand[1] : mTitle ? mTitle[1] : filename).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+      rawMeta = { subtitle: rawTitle };
+    }
+
+    if (!Array.isArray(rawQs) || !rawQs.length) throw new Error("No questions found in " + filename);
+    const questions = rawQs.map((q, i) => normalizeParsedQuestion(q, i, rawQs.length));
+    const blob = filename + " " + (rawMeta.title || "") + " " + (rawMeta.subtitle || "");
+    const level = rawMeta.level !== undefined ? Number(rawMeta.level) : inferLevelClient(blob);
+    const mSet = blob.match(/set[\s_-]*(\d+)/i);
+    const setNumber = rawMeta.setNumber !== undefined ? rawMeta.setNumber : (mSet ? Number(mSet[1]) : null);
+    const defaultTitle = rawMeta.title || (setNumber !== null ? `Level ${level} — Set ${setNumber}` : filename.replace(/\.(html|json)$/i, ""));
+    const sc = [0, 0, 0, 0, 0];
+    questions.forEach((q) => { if (q.sec >= 0 && q.sec < 5) sc[q.sec]++; });
+    const fp = computeFingerprint(questions);
+
+    return {
+      filename,
+      meta: {
+        id: rawMeta.id || `custom-${slugify(defaultTitle)}-${fp.slice(0, 6)}`,
+        title: defaultTitle,
+        titleHi: rawMeta.titleHi || defaultTitle,
+        subtitle: rawMeta.subtitle || "Imported Bilingual Mock",
+        level,
+        setNumber,
+        edition: rawMeta.edition || "",
+        series: rawMeta.series || "Custom / Imported",
+        tags: rawMeta.tags || [`Level ${level}`, "Bilingual", "Custom"],
+        questionCount: questions.length,
+        durationMin: rawMeta.durationMin || (questions.length >= 90 ? 120 : Math.max(15, questions.length)),
+        sectionCounts: sc,
+        topics: Array.from(new Set(questions.map((q) => q.topic).filter(Boolean))).slice(0, 5),
+        isNew: true,
+        isPyqCalibrated: true,
+        motiv: rawMeta.motiv || "Great job completing your imported mock — review every trick and trap!",
+        addedAt: new Date().toISOString().slice(0, 10),
+        fingerprint: fp,
+      },
+      questions,
+    };
+  }
+
+  // ─── ADD / IMPORT STUDIO ───
+  function renderImportStudio() {
+    const el = document.getElementById("view-import");
+    const stagedHtml = stagedImports.map((item, idx) => {
+      const m = item.meta;
+      return `
+        <div class="panel" style="margin-bottom:12px;">
+          <div class="panel-head">
+            <h3>📄 ${escapeHtml(item.filename)} — <span class="badge ${levelInfo(m.level).cls}">${m.questionCount} Qs</span></h3>
+            <button class="btn btn-sm btn-ghost" data-imp-remove="${idx}">✕ Remove</button>
+          </div>
+          <div class="form-grid">
+            <div class="field"><label>Title (EN)</label><input data-imp-idx="${idx}" data-imp-field="title" value="${escapeHtml(m.title)}" /></div>
+            <div class="field"><label>Title (HI)</label><input data-imp-idx="${idx}" data-imp-field="titleHi" value="${escapeHtml(m.titleHi)}" /></div>
+            <div class="field">
+              <label>Level</label>
+              <select data-imp-idx="${idx}" data-imp-field="level">
+                ${["1", "1.5", "2", "2.5", "3", "4"].map((lv) => `<option value="${lv}" ${levelKey(m.level) === lv ? "selected" : ""}>Level ${lv}</option>`).join("")}
+              </select>
+            </div>
+            <div class="field"><label>Set #</label><input type="number" data-imp-idx="${idx}" data-imp-field="setNumber" value="${m.setNumber != null ? m.setNumber : ""}" /></div>
+            <div class="field"><label>Series</label><input data-imp-idx="${idx}" data-imp-field="series" value="${escapeHtml(m.series)}" /></div>
+            <div class="field"><label>Duration (min)</label><input type="number" data-imp-idx="${idx}" data-imp-field="durationMin" value="${m.durationMin}" /></div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <button class="btn btn-primary btn-sm" data-imp-save="${idx}">💾 ${settings.lang === "hi" ? "ब्राउज़र लाइब्रेरी में सेव करें" : "Save to Browser Library"}</button>
+            <button class="btn btn-sm" data-imp-dl="${idx}">⬇ ${settings.lang === "hi" ? "GitHub हेतु .json डाउनलोड करें" : "Download .json for GitHub"}</button>
+            <span style="font-size:0.76rem;color:var(--text-soft);">Sections: [${m.sectionCounts.join(", ")}]</span>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    el.innerHTML = `
+      <div class="page-head">
+        <div>
+          <h1>📥 ${settings.lang === "hi" ? "नए मॉक जोड़ें / इम्पोर्ट स्टूडियो" : "Add / Import Mock Studio"}</h1>
+          <p>${settings.lang === "hi" ? "अपने पुराने किसी भी HTML मॉक (RAW_QS / RAW_QUESTIONS / BANK) या JSON फ़ाइल को यहाँ ड्रॉप करें — एक साथ सैकड़ों फ़ाइलें भी!" : "Drop one or dozens of your standalone .html mocks (RAW_QS, RAW_QUESTIONS, or BANK format) or .json files. Save locally (IndexedDB) or export normalized .json for GitHub."}</p>
+        </div>
+      </div>
+
+      <div class="dropzone" id="imp-dropzone">
+        <div class="dropzone-ic">📂</div>
+        <h3>${settings.lang === "hi" ? "यहाँ HTML या JSON मॉक फ़ाइलें ड्रॉप करें" : "Drop .html or .json Mock Files Here"}</h3>
+        <p>${settings.lang === "hi" ? "RAW_QS, RAW_QUESTIONS, और BANK (comments सहित) तीनों फ़ॉर्मेट स्वतः पढ़े जाते हैं।" : "Auto-detects RAW_QS, RAW_QUESTIONS, and BANK (JS object literals + comments) schemas."}</p>
+        <label class="btn btn-primary" style="cursor:pointer;">
+          ${settings.lang === "hi" ? "फ़ाइलें चुनें" : "Choose Files"}
+          <input id="imp-file-input" type="file" accept=".html,.htm,.json" multiple class="hidden" />
+        </label>
+      </div>
+
+      ${stagedImports.length > 1 ? `<div style="margin-bottom:12px;"><button class="btn btn-primary" id="imp-save-all">💾 Save All ${stagedImports.length} Staged Mocks to Browser Library</button></div>` : ""}
+      ${stagedHtml}
+
+      <div class="panel">
+        <div class="panel-head"><h3>🚀 ${settings.lang === "hi" ? "GitHub Pages पर नया मॉक स्वतः कैसे जोड़ें?" : "How to Auto-Sync New Mocks on GitHub Pages"}</h3></div>
+        <p style="font-size:0.86rem;color:var(--text-muted);margin:0 0 10px;">
+          ${settings.lang === "hi"
+            ? "किसी भी कोड को छुए बिना सैकड़ों नए मॉक अपनी GitHub साइट पर लाइव करें:"
+            : "Add hundreds of mocks to your live GitHub Pages site without touching index.html or app.js:"}
+        </p>
+        <div class="code-block">1. Drop raw .html or downloaded .json mocks into:  mocks/incoming/
+2. Commit &amp; push to branch  main
+3. GitHub Action (.github/workflows/sync-mocks.yml) runs automatically:
+   → python3 scripts/build_manifest.py
+   → deduplicates &amp; validates every bilingual question
+   → builds mocks/sets/&lt;id&gt;.js + mocks/manifest.js and pushes back!</div>
+      </div>
+    `;
+
+    const dz = document.getElementById("imp-dropzone");
+    const fi = document.getElementById("imp-file-input");
+    const handleFiles = async (files) => {
+      let ok = 0, bad = 0;
+      for (const file of files) {
+        try {
+          const text = await file.text();
+          const parsed = parseUploadedFileText(file.name, text);
+          stagedImports.push(parsed);
+          ok++;
+        } catch (err) {
+          bad++;
+          toast(`Skipped ${file.name}: ${err.message}`, 4000);
+        }
+      }
+      if (ok) toast(`Parsed ${ok} mock file${ok > 1 ? "s" : ""}${bad ? ` (${bad} skipped)` : ""}`);
+      renderImportStudio();
+    };
+    fi.addEventListener("change", (e) => handleFiles(Array.from(e.target.files || [])));
+    dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("dragover"); });
+    dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+    dz.addEventListener("drop", (e) => {
+      e.preventDefault(); dz.classList.remove("dragover");
+      handleFiles(Array.from(e.dataTransfer.files || []));
+    });
+
+    el.querySelectorAll("[data-imp-field]").forEach((inp) => {
+      inp.addEventListener("change", () => {
+        const i = Number(inp.dataset.impIdx);
+        const f = inp.dataset.impField;
+        const val = (f === "level" || f === "durationMin") ? Number(inp.value) : (f === "setNumber" ? (inp.value ? Number(inp.value) : null) : inp.value);
+        if (stagedImports[i]) stagedImports[i].meta[f] = val;
+      });
+    });
+    el.querySelectorAll("[data-imp-remove]").forEach((b) => {
+      b.addEventListener("click", () => { stagedImports.splice(Number(b.dataset.impRemove), 1); renderImportStudio(); });
+    });
+    el.querySelectorAll("[data-imp-dl]").forEach((b) => {
+      b.addEventListener("click", () => {
+        const item = stagedImports[Number(b.dataset.impDl)];
+        if (!item) return;
+        downloadFile(slugify(item.meta.title) + ".json", JSON.stringify({ meta: item.meta, questions: item.questions }, null, 2), "application/json");
+      });
+    });
+    el.querySelectorAll("[data-imp-save]").forEach((b) => {
+      b.addEventListener("click", async () => {
+        await saveStagedItem(Number(b.dataset.impSave));
+        renderImportStudio();
+      });
+    });
+    const sa = document.getElementById("imp-save-all");
+    if (sa) {
+      sa.addEventListener("click", async () => {
+        let count = 0;
+        for (let i = stagedImports.length - 1; i >= 0; i--) {
+          if (await saveStagedItem(i, true)) count++;
+        }
+        toast(`Saved ${count} mock${count === 1 ? "" : "s"} to browser library!`);
+        renderImportStudio();
+      });
+    }
+  }
+
+  async function saveStagedItem(idx, quiet) {
+    const item = stagedImports[idx];
+    if (!item) return false;
+    const allMeta = getAllMocks();
+    const dup = allMeta.find((m) => m.id === item.meta.id);
+    if (dup && !quiet) {
+      toast(`Already in library: ${dup.title}`);
+      return false;
+    }
+    if (dup) item.meta.id = item.meta.id + "-" + Date.now().toString(36);
+    const mode = await idbPutCustomMock(item.meta.id, { meta: item.meta, questions: item.questions });
+    if (mode === "fail") return false;
+    loadedMocks[item.meta.id] = { meta: item.meta, questions: item.questions };
+    customMetaList.unshift(Object.assign({}, item.meta, { isCustom: true }));
+    saveJson(STORE.customMeta, customMetaList);
+    stagedImports.splice(idx, 1);
+    updateNavCounts();
+    if (!quiet) toast(`Saved "${item.meta.title}" to Custom / Local!`);
+    return true;
+  }
+
+  // ─── PYQ BLUEPRINT ───
+  function renderBlueprint() {
+    const el = document.getElementById("view-blueprint");
+    const hi = settings.lang === "hi";
+    el.innerHTML = `
+      <div class="page-head">
+        <div>
+          <h1>⚖️ ${hi ? "MPHC जिला कोर्ट AG-3 / स्टेनो परीक्षा ब्लूप्रिंट" : "MPHC District Court AG-3 / Steno Exam Blueprint"}</h1>
+          <p>${hi ? "पिछले वर्षों के प्रश्नपत्रों (PYQ) के आधार पर प्रारंभिक CBT पैटर्न और उच्च-उपज विषय।" : "PYQ-calibrated Prelims CBT structure, marking scheme, and high-yield topics for your 15 January exam."}</p>
+        </div>
+      </div>
+
+      <div class="kpi-strip">
+        <div class="kpi-card"><div class="kpi-label">${hi ? "कुल प्रश्न" : "Total MCQs"}</div><div class="kpi-val primary">100</div><div class="kpi-sub">${hi ? "वस्तुनिष्ठ CBT" : "Objective CBT"}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${hi ? "समय" : "Duration"}</div><div class="kpi-val">120m</div><div class="kpi-sub">${hi ? "2 घंटे" : "2 Hours"}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${hi ? "नेगेटिव मार्किंग" : "Negative Marking"}</div><div class="kpi-val success">0</div><div class="kpi-sub">${hi ? "कोई कटौती नहीं" : "No penalty"}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${hi ? "प्रकृति" : "Stage 1 Nature"}</div><div class="kpi-val review">${hi ? "क्वालिफाइंग" : "Screening"}</div><div class="kpi-sub">${hi ? "स्किल टेस्ट से पहले" : "Before Skill Test"}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${hi ? "भाषा" : "Medium"}</div><div class="kpi-val">EN | हिं</div><div class="kpi-sub">${hi ? "द्विभाषी" : "Bilingual"}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${hi ? "स्टेज 2" : "Stage 2"}</div><div class="kpi-val">Skill</div><div class="kpi-sub">${hi ? "शॉर्टहैंड / टाइपिंग" : "Steno / Typing"}</div></div>
+      </div>
+
+      <div class="panel" style="border-left:4px solid var(--primary);">
+        <strong>${hi ? "महत्वपूर्ण नोट:" : "Important Stage Note:"}</strong>
+        <span style="font-size:0.86rem;color:var(--text-muted);">
+          ${hi
+            ? "प्रारंभिक परीक्षा (Prelims CBT) केवल 100 बहुविकल्पीय प्रश्नों की स्क्रीनिंग परीक्षा है (सभी मॉक 20×5 अनुभाग में हैं; कुछ आधिकारिक सूचनाओं में 30 GK / 10 Hindi भी आता है)। हिंदी/अंग्रेज़ी शॉर्टहैंड व कंप्यूटर टाइपिंग (जैसे रेमिंगटन गेल) अगले चरण यानी Skill Test में होती है।"
+            : "Prelims CBT is strictly a 100-MCQ screening test (all mocks follow 20×5 balanced sections; note some MPHC cycles shift to 30 GK / 10 Hindi). Shorthand dictation & Hindi/English typing (e.g., Remington Gail) are evaluated in Stage 2 (Skill Test) after qualifying Prelims."}
+        </span>
+      </div>
+
+      <div class="bp-grid">
+        <div class="bp-card"><h3>1. ${escapeHtml(secName(0, false))}</h3><ul>
+          <li>${hi ? "म.प्र. उच्च न्यायालय (स्थापना 1956, खंडपीठ 1968, धारा 51)" : "MP High Court Act, Benches (Jabalpur / Indore / Gwalior)"}</li>
+          <li>${hi ? "म.प्र. भूगोल, नदियाँ, राष्ट्रीय उद्यान, जनगणना 2011, पुरस्कार" : "MP Geography, Rivers, Parks, Census 2011, Awards"}</li>
+          <li>${hi ? "संविधान (अनु. 214–235, संशोधन, मौलिक अधिकार, न्यायपालिका)" : "Indian Polity & Judiciary (Art. 214–235, Amendments)"}</li>
+          <li>${hi ? "सामान्य विज्ञान, इतिहास एवं समसामयिकी" : "General Science, Modern History & Current Affairs"}</li>
+        </ul></div>
+        <div class="bp-card"><h3>2. ${escapeHtml(secName(1, false))}</h3><ul>
+          <li>${hi ? "प्रतिशत, लाभ-हानि, छूट, साधारण/चक्रवृद्धि ब्याज" : "Percentage, Profit & Loss, Discount, SI & CI"}</li>
+          <li>${hi ? "अनुपात, औसत, समय-कार्य, रेलगाड़ी, नाव-धारा, क्षेत्रमिति" : "Ratio, Average, Time & Work, Trains, Boats, Mensuration"}</li>
+          <li>${hi ? "LCM/HCF, संख्या पद्धति, आयु, BODMAS" : "LCM/HCF, Number System, Ages, Simplification"}</li>
+          <li>${hi ? "श्रृंखला, कोडिंग-डिकोडिंग, रक्त संबंध, घड़ी, कैलेंडर, न्यायवाक्य" : "Series, Coding, Blood Relations, Clock, Calendar, Syllogism"}</li>
+        </ul></div>
+        <div class="bp-card"><h3>3. ${escapeHtml(secName(2, false))}</h3><ul>
+          <li>${hi ? "संधि, समास, उपसर्ग, प्रत्यय, कारक" : "Sandhi, Samas, Upsarg, Pratyay, Karak"}</li>
+          <li>${hi ? "विलोम, पर्यायवाची, तत्सम-तद्भव, शुद्ध वर्तनी" : "Vilom, Paryayvachi, Tatsam-Tadbhav, Shudh Vartani"}</li>
+          <li>${hi ? "मुहावरे, लोकोक्तियाँ, वाक्यांश के लिए एक शब्द" : "Muhavare, Lokoktiyan, One-word substitutions"}</li>
+          <li>${hi ? "रस, छंद, अलंकार एवं प्रमुख हिंदी साहित्यकार" : "Ras, Chhand, Alankar & Classic Hindi Literature"}</li>
+        </ul></div>
+        <div class="bp-card"><h3>4. ${escapeHtml(secName(3, false))}</h3><ul>
+          <li>${hi ? "Fixed Prepositions, Subject-Verb Concord, Articles" : "Fixed Prepositions, Subject-Verb Concord, Articles"}</li>
+          <li>${hi ? "Active/Passive Voice, Direct/Indirect Narration" : "Active/Passive Voice, Direct/Indirect Narration"}</li>
+          <li>${hi ? "Synonyms, Antonyms, Idioms & One-Word" : "Synonyms, Antonyms, Idioms & Legal Vocabulary"}</li>
+          <li>${hi ? "Spelling Traps & Error Spotting" : "Spelling Traps & Error Spotting"}</li>
+        </ul></div>
+        <div class="bp-card"><h3>5. ${escapeHtml(secName(4, false))}</h3><ul>
+          <li>${hi ? "MS Word, MS Excel, PowerPoint शॉर्टकट व सूत्र" : "MS Word, MS Excel & PowerPoint Shortcuts & Formulas"}</li>
+          <li>${hi ? "CPU, मेमोरी पदानुक्रम, इनपुट/आउटपुट, स्टोरेज" : "CPU, Memory Hierarchy, I/O Devices & Storage"}</li>
+          <li>${hi ? "OSI लेयर, नेटवर्किंग, प्रोटोकॉल (HTTP/SMTP/IMAP)" : "OSI Layers, Networking & Protocols (HTTP/SMTP/IMAP)"}</li>
+          <li>${hi ? "साइबर सुरक्षा, नंबर सिस्टम (बाइनरी), पूर्ण रूप" : "Cyber Security, Binary/Hex, OS & Full Forms"}</li>
+        </ul></div>
+      </div>
+    `;
+  }
+
+  // ─── Settings Modal ───
+  function openSettingsModal() {
+    document.getElementById("set-name").value = settings.candidateName;
+    document.getElementById("set-roll").value = settings.candidateId;
+    document.getElementById("set-theme").value = settings.theme;
+    document.getElementById("set-lang").value = settings.lang;
+    document.getElementById("set-marking").value = settings.marking;
+    document.getElementById("set-exam-date").value = settings.examDate;
+    document.getElementById("set-traps").checked = !!settings.traps;
+    document.getElementById("set-webhook-on").checked = !!settings.webhookEnabled;
+    document.getElementById("set-webhook-url").value = settings.webhookUrl || DEFAULT_WEBHOOK;
+    document.getElementById("settings-modal").classList.remove("hidden");
+  }
+  function saveSettingsFromModal() {
+    settings.candidateName = document.getElementById("set-name").value.trim() || "Somya";
+    settings.candidateId = document.getElementById("set-roll").value.trim() || "MPHC-2026-8941";
+    settings.theme = document.getElementById("set-theme").value;
+    settings.lang = document.getElementById("set-lang").value;
+    settings.marking = document.getElementById("set-marking").value;
+    settings.examDate = document.getElementById("set-exam-date").value || "2027-01-15";
+    settings.traps = document.getElementById("set-traps").checked;
+    settings.webhookEnabled = document.getElementById("set-webhook-on").checked;
+    settings.webhookUrl = document.getElementById("set-webhook-url").value.trim();
+    saveJson(STORE.settings, settings);
+    applyTheme(settings.theme);
+    applyLanguage(settings.lang);
+    document.getElementById("settings-modal").classList.add("hidden");
+    toast(settings.lang === "hi" ? "सेटिंग्स सेव की गईं" : "Settings saved!");
+  }
+
+  // ─── Global Event Wiring ───
+  function initEvents() {
+    document.getElementById("brand-home").addEventListener("click", () => showView("home"));
+    document.querySelectorAll(".nav-pill[data-view]").forEach((btn) => {
+      btn.addEventListener("click", () => showView(btn.dataset.view));
+    });
+    document.querySelectorAll(".segmented button[data-lang]").forEach((btn) => {
+      btn.addEventListener("click", () => applyLanguage(btn.dataset.lang));
+    });
+    ["theme-select", "exam-theme-select"].forEach((id) => {
+      document.getElementById(id).addEventListener("change", (e) => {
+        settings.theme = e.target.value;
+        saveJson(STORE.settings, settings);
+        applyTheme(settings.theme);
+      });
+    });
+
+    document.getElementById("open-settings-btn").addEventListener("click", openSettingsModal);
+    document.getElementById("save-settings-btn").addEventListener("click", saveSettingsFromModal);
+    document.getElementById("backup-export-btn").addEventListener("click", () => {
+      const backup = { exportedAt: new Date().toISOString(), settings, history, mistakes, sessions };
+      downloadFile("mphc-portal-backup.json", JSON.stringify(backup, null, 2), "application/json");
+    });
+    document.getElementById("backup-import-input").addEventListener("change", async (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      try {
+        const data = JSON.parse(await f.text());
+        if (data.settings) { settings = Object.assign({}, DEFAULT_SETTINGS, data.settings); saveJson(STORE.settings, settings); }
+        if (Array.isArray(data.history)) { history = data.history; saveJson(STORE.history, history); }
+        if (Array.isArray(data.mistakes)) { mistakes = data.mistakes; saveJson(STORE.mistakes, mistakes); }
+        if (data.sessions && typeof data.sessions === "object") { sessions = data.sessions; saveJson(STORE.sessions, sessions); }
+        applyTheme(settings.theme);
+        applyLanguage(settings.lang);
+        toast("Backup restored!");
+        document.getElementById("settings-modal").classList.add("hidden");
+      } catch (err) {
+        toast("Invalid backup JSON: " + err.message, 4000);
+      }
+    });
+
+    // Modals
+    document.querySelectorAll("[data-close-modal]").forEach((btn) => {
+      btn.addEventListener("click", () => document.getElementById(btn.dataset.closeModal).classList.add("hidden"));
+    });
+    document.getElementById("confirm-ok-btn").addEventListener("click", () => {
+      document.getElementById("confirm-modal").classList.add("hidden");
+      if (typeof confirmCallback === "function") {
+        const fn = confirmCallback; confirmCallback = null; fn();
+      }
+    });
+
+    // Exam controls
+    document.getElementById("exam-exit-btn").addEventListener("click", exitExamToHub);
+    document.getElementById("exam-pause-btn").addEventListener("click", togglePause);
+    document.getElementById("resume-exam-btn").addEventListener("click", togglePause);
+    document.getElementById("exam-marking-btn").addEventListener("click", () => {
+      if (!activeExam) return;
+      activeExam.sess.marking = activeExam.sess.marking === "ssc" ? "mphc" : "ssc";
+      renderExamHeader(); renderExamQuestion(); persistActiveSession();
+    });
+    document.getElementById("exam-traps-btn").addEventListener("click", () => {
+      if (!activeExam) return;
+      activeExam.sess.traps = !activeExam.sess.traps;
+      renderExamHeader(); renderExamQuestion(); persistActiveSession();
+    });
+    document.getElementById("mobile-pal-open").addEventListener("click", openMobilePalette);
+    document.getElementById("mobile-pal-close").addEventListener("click", closeMobilePalette);
+    document.getElementById("palette-backdrop").addEventListener("click", closeMobilePalette);
+
+    document.getElementById("dock-prev").addEventListener("click", () => activeExam && goToQuestion(activeExam.sess.currentIdx - 1));
+    document.getElementById("dock-clear").addEventListener("click", clearOption);
+    document.getElementById("dock-mark").addEventListener("click", markAndNext);
+    document.getElementById("dock-next").addEventListener("click", () => {
+      if (!activeExam) return;
+      if (activeExam.sess.currentIdx < activeExam.questions.length - 1) goToQuestion(activeExam.sess.currentIdx + 1);
+      else promptSubmitExam();
+    });
+    document.getElementById("dock-submit").addEventListener("click", promptSubmitExam);
+
+    // Keyboard shortcuts
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        document.getElementById("settings-modal").classList.add("hidden");
+        document.getElementById("confirm-modal").classList.add("hidden");
+        closeMobilePalette();
+        return;
+      }
+      if (!activeExam) return;
+      const tag = (e.target && e.target.tagName) || "";
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      const k = e.key.toLowerCase();
+      if (k === "p") { e.preventDefault(); togglePause(); return; }
+      if (activeExam.paused) return;
+      if (["1", "2", "3", "4"].includes(k)) { e.preventDefault(); selectOption(Number(k) - 1); }
+      else if (["a", "b", "c", "d"].includes(k)) { e.preventDefault(); selectOption("abcd".indexOf(k)); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); goToQuestion(activeExam.sess.currentIdx + 1); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); goToQuestion(activeExam.sess.currentIdx - 1); }
+      else if (k === "m") { e.preventDefault(); markAndNext(); }
+      else if (k === "l") { e.preventDefault(); applyLanguage(settings.lang === "en" ? "hi" : "en"); }
+      else if (k === "t") { e.preventDefault(); activeExam.sess.traps = !activeExam.sess.traps; renderExamHeader(); renderExamQuestion(); }
+    });
+  }
+
+  // ─── Boot ───
+  applyTheme(settings.theme);
+  initEvents();
+  applyLanguage(settings.lang);
+  startCountdownTick();
+  showView("home");
+})();

@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="sage">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Bilingual (English | Hindi) multi-mock CBT portal for Madhya Pradesh High Court (MPHC) District Court AG-3 & Stenographer Prelims Exam — Levels 1 to 4, PYQ-calibrated series, Mistake Notebook, Analytics, and GitHub auto-sync." />
+  <title>MPHC AG-3 / Steno Prelims — Bilingual Mock Portal</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Portal Shell (Home / Mistake Notebook / Analytics / Import / Blueprint / Results) -->
+  <div id="portal-shell">
+    <header class="portal-header">
+      <div class="header-inner">
+        <div class="brand-wrap" id="brand-home" role="button" tabindex="0" aria-label="Go to Mock Hub">
+          <div class="brand-emblem">HC</div>
+          <div class="brand-text">
+            <div class="brand-name" id="ui-brand-name">MPHC Steno &amp; AG-3 Hub</div>
+            <div class="brand-sub" id="ui-brand-sub">Somya (MPHC-2026-8941) • Prelims CBT</div>
+          </div>
+        </div>
+
+        <nav class="portal-nav" aria-label="Main navigation">
+          <button class="nav-pill active" data-view="home"><span data-i18n="navMocks">Mocks</span> <span class="nav-badge" id="nav-mock-count">0</span></button>
+          <button class="nav-pill" data-view="mistakes"><span data-i18n="navMistakes">Mistakes</span> <span class="nav-badge" id="nav-mistake-count">0</span></button>
+          <button class="nav-pill" data-view="analytics"><span data-i18n="navAnalytics">Analytics</span></button>
+          <button class="nav-pill" data-view="import"><span data-i18n="navImport">Add / Import</span></button>
+          <button class="nav-pill" data-view="blueprint"><span data-i18n="navBlueprint">Blueprint</span></button>
+        </nav>
+
+        <div class="header-controls">
+          <div class="segmented" role="group" aria-label="Language toggle">
+            <button data-lang="en" class="active">EN</button>
+            <button data-lang="hi">हिंदी</button>
+          </div>
+          <select class="theme-select" id="theme-select" aria-label="Theme selector">
+            <option value="sage">🌿 Sage</option>
+            <option value="slate">🌙 Slate</option>
+            <option value="lavender">💜 Lavender</option>
+          </select>
+          <button class="btn btn-sm btn-icon" id="open-settings-btn" title="Settings" aria-label="Settings">⚙</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="portal-main">
+      <!-- View: Home / Mock Library -->
+      <section id="view-home"></section>
+
+      <!-- View: Diagnostic Scorecard & Solution Review -->
+      <section id="view-results" class="hidden"></section>
+
+      <!-- View: Cross-Mock Mistake Notebook -->
+      <section id="view-mistakes" class="hidden"></section>
+
+      <!-- View: Analytics & History Ledger -->
+      <section id="view-analytics" class="hidden"></section>
+
+      <!-- View: Add / Import Mock Studio -->
+      <section id="view-import" class="hidden"></section>
+
+      <!-- View: PYQ Exam Blueprint -->
+      <section id="view-blueprint" class="hidden"></section>
+    </main>
+
+    <footer class="portal-footer">
+      <span id="ui-footer-left">MPHC District Court AG-3 / Stenographer Prelims CBT • Bilingual Practice Portal</span>
+      <span id="ui-footer-right">Static GitHub Pages build • Auto-sync via mocks/incoming/</span>
+    </footer>
+  </div>
+
+  <!-- Full-Screen Exam CBT Shell -->
+  <div id="exam-shell" class="exam-view hidden">
+    <header class="exam-topbar">
+      <div class="exam-brand-group">
+        <button class="btn btn-sm" id="exam-exit-btn">← <span data-i18n="hub">Hub</span></button>
+        <div class="exam-title-wrap">
+          <div class="exam-title" id="exam-mock-title">Mock Title</div>
+          <div class="exam-sub" id="exam-candidate-sub">Candidate</div>
+        </div>
+      </div>
+      <div class="exam-top-controls">
+        <div class="timer-pill" id="exam-timer" title="Remaining time">⏱ 120:00</div>
+        <button class="btn btn-sm" id="exam-pause-btn" title="Pause (P)">⏸ <span data-i18n="pause">Pause</span></button>
+        <div class="segmented" role="group" aria-label="Exam language">
+          <button data-lang="en" class="active">EN</button>
+          <button data-lang="hi">हिंदी</button>
+        </div>
+        <button class="btn btn-sm" id="exam-marking-btn" title="Toggle marking scheme">MPHC +1/0</button>
+        <button class="btn btn-sm" id="exam-traps-btn" title="Toggle trap word highlights (T)">🛡️ Traps</button>
+        <select class="theme-select" id="exam-theme-select" aria-label="Theme">
+          <option value="sage">🌿</option>
+          <option value="slate">🌙</option>
+          <option value="lavender">💜</option>
+        </select>
+        <button class="btn btn-sm mobile-pal-btn" id="mobile-pal-open">☰ Palette</button>
+      </div>
+    </header>
+
+    <div class="exam-sec-bar" id="exam-sec-bar"></div>
+
+    <div class="exam-shell">
+      <div id="exam-question-stage"></div>
+      <aside class="palette-card" id="exam-palette-card" aria-label="Question palette">
+        <div class="palette-head">
+          <strong data-i18n="paletteTitle">Question Palette</strong>
+          <button class="btn btn-sm palette-close" id="mobile-pal-close">✕</button>
+        </div>
+        <div class="palette-legend">
+          <span class="leg-item"><i class="leg-dot leg-ans"></i><span data-i18n="legAnswered">Answered</span></span>
+          <span class="leg-item"><i class="leg-dot leg-mark"></i><span data-i18n="legMarked">Marked</span></span>
+          <span class="leg-item"><i class="leg-dot leg-ansmark"></i><span data-i18n="legAnsMark">Ans &amp; Marked</span></span>
+          <span class="leg-item"><i class="leg-dot leg-un"></i><span data-i18n="legUnvisited">Unattempted</span></span>
+        </div>
+        <div class="palette-grid" id="exam-palette-grid"></div>
+        <div class="palette-stats" id="exam-palette-stats"></div>
+      </aside>
+    </div>
+
+    <div class="palette-backdrop hidden" id="palette-backdrop"></div>
+
+    <div class="exam-dock">
+      <div class="dock-inner">
+        <div class="dock-left">
+          <button class="btn" id="dock-prev">← <span data-i18n="prev">Prev</span></button>
+          <button class="btn" id="dock-clear" data-i18n="clear">Clear</button>
+          <button class="btn btn-review" id="dock-mark" data-i18n="markNext">Mark &amp; Next</button>
+        </div>
+        <div class="dock-right">
+          <button class="btn btn-primary" id="dock-next"><span data-i18n="saveNext">Save &amp; Next</span> →</button>
+          <button class="btn btn-danger" id="dock-submit" data-i18n="submitTest">Submit Test</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="pause-overlay hidden" id="pause-overlay">
+      <div class="pause-box">
+        <h2 data-i18n="pausedTitle">⏸ Test Paused</h2>
+        <p data-i18n="pausedDesc">Your timer and answers are safely saved. Click Resume whenever you're ready.</p>
+        <button class="btn btn-primary btn-lg" id="resume-exam-btn" data-i18n="resumeBtn">▶ Resume Exam</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-overlay hidden" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h2 id="settings-title" data-i18n="settingsTitle">Settings &amp; Profile</h2>
+        <button class="btn btn-sm btn-icon" data-close-modal="settings-modal">✕</button>
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label for="set-name" data-i18n="candidateName">Candidate Name</label>
+          <input id="set-name" type="text" placeholder="Somya" />
+        </div>
+        <div class="field">
+          <label for="set-roll" data-i18n="candidateId">Candidate / Roll ID</label>
+          <input id="set-roll" type="text" placeholder="MPHC-2026-8941" />
+        </div>
+        <div class="field">
+          <label for="set-theme" data-i18n="theme">Theme</label>
+          <select id="set-theme">
+            <option value="sage">🌿 Sage Daylight</option>
+            <option value="slate">🌙 Deep Slate Night</option>
+            <option value="lavender">💜 Lavender Mist</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="set-lang" data-i18n="defaultLang">Default Language</label>
+          <select id="set-lang">
+            <option value="en">English (EN)</option>
+            <option value="hi">हिंदी (HI)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="set-marking" data-i18n="defaultMarking">Default Marking</label>
+          <select id="set-marking">
+            <option value="mphc">MPHC (+1.0 / 0.0)</option>
+            <option value="ssc">SSC / MPESB (+1.0 / -0.25)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="set-exam-date" data-i18n="targetExamDate">Target Exam Date</label>
+          <input id="set-exam-date" type="date" />
+        </div>
+      </div>
+
+      <div class="toggle-row">
+        <div>
+          <strong data-i18n="trapDefault">Highlight Exam Trap Words</strong>
+          <small data-i18n="trapDefaultSub">Auto-highlights NOT, EXCEPT, INCORRECT, नहीं, असत्य, etc.</small>
+        </div>
+        <input id="set-traps" type="checkbox" style="width:18px;height:18px;" />
+      </div>
+
+      <div class="toggle-row">
+        <div>
+          <strong data-i18n="webhookToggle">Sync Results to Google Sheets</strong>
+          <small data-i18n="webhookSub">Sends summary scorecard on submit (optional webhook).</small>
+        </div>
+        <input id="set-webhook-on" type="checkbox" style="width:18px;height:18px;" />
+      </div>
+
+      <div class="field" style="margin-top:10px;">
+        <label for="set-webhook-url" data-i18n="webhookUrl">Google Sheets Webhook URL</label>
+        <input id="set-webhook-url" type="url" placeholder="https://script.google.com/macros/s/..." />
+      </div>
+
+      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border-subtle);display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-sm" id="backup-export-btn">⬇ <span data-i18n="exportBackup">Export Backup JSON</span></button>
+        <label class="btn btn-sm" style="cursor:pointer;">⬆ <span data-i18n="importBackup">Import Backup JSON</span><input id="backup-import-input" type="file" accept=".json" class="hidden" /></label>
+      </div>
+
+      <div class="modal-foot">
+        <button class="btn" data-close-modal="settings-modal" data-i18n="cancel">Cancel</button>
+        <button class="btn btn-primary" id="save-settings-btn" data-i18n="save">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generic Confirm Modal -->
+  <div class="modal-overlay hidden" id="confirm-modal" role="dialog" aria-modal="true">
+    <div class="modal-box" style="max-width:440px;">
+      <div class="modal-head">
+        <h2 id="confirm-title">Confirm</h2>
+        <button class="btn btn-sm btn-icon" data-close-modal="confirm-modal">✕</button>
+      </div>
+      <div id="confirm-body" style="font-size:0.9rem;color:var(--text-muted);line-height:1.55;"></div>
+      <div class="modal-foot">
+        <button class="btn" data-close-modal="confirm-modal" id="confirm-cancel-btn">Cancel</button>
+        <button class="btn btn-primary" id="confirm-ok-btn">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading Overlay -->
+  <div class="loading-overlay hidden" id="loading-overlay">
+    <div class="loading-box" id="loading-text">Loading mock…</div>
+  </div>
+
+  <!-- Toasts -->
+  <div class="toast-wrap" id="toast-wrap" aria-live="polite"></div>
+
+  <!-- Manifest loaded as JS so double-click file:// works without CORS -->
+  <script src="mocks/manifest.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

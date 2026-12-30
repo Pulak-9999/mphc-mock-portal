@@ -1,0 +1,40 @@
+name: Auto-Sync MPHC Mocks
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "mocks/incoming/**"
+      - "scripts/build_manifest.py"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-manifest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Ingest, deduplicate, validate, and rebuild manifest
+        run: python3 scripts/build_manifest.py
+
+      - name: Commit updated mock library if changed
+        run: |
+          if [ -n "$(git status --porcelain mocks/)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add mocks/sets mocks/manifest.js mocks/manifest.json
+            git commit -m "chore(mocks): auto-sync mock library & manifest [skip ci]"
+            git push
+          else
+            echo "No new unique mocks to sync."
+          fi
