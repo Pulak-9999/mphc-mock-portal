@@ -139,7 +139,7 @@
       noMocksSub: "Try clearing the search query or switching to All Mocks.",
       clearFilters: "Clear Filters",
       footerLeft: "MPHC District Court AG-3 / Stenographer Prelims CBT • Bilingual Practice Portal",
-      footerRight: "GloomyTech by Pulak • Institute Test Series",
+      footerRight: "Institute Test Series • Bilingual Candidate Portal",
     },
     hi: {
       brandName: "MPHC स्टेनो एवं AG-3 हब",
@@ -218,7 +218,7 @@
       noMocksSub: "खोज शब्द हटाएँ या 'सभी मॉक' टैब चुनें।",
       clearFilters: "फ़िल्टर साफ़ करें",
       footerLeft: "म.प्र. जिला न्यायालय AG-3 / स्टेनोग्राफर प्रारंभिक CBT • द्विभाषी अभ्यास पोर्टल",
-      footerRight: "GloomyTech by Pulak • संस्थान टेस्ट सीरीज़",
+      footerRight: "संस्थान टेस्ट सीरीज़ • द्विभाषी अभ्यर्थी पोर्टल",
     },
   };
 
@@ -1415,8 +1415,7 @@
       <div class="id-pass-foot">
         <span>${hi ? `अंतिम लॉगिन: ${activeUser && activeUser.lastLoginAt ? new Date(activeUser.lastLoginAt).toLocaleString() : "—"}` : `Last login: ${activeUser && activeUser.lastLoginAt ? new Date(activeUser.lastLoginAt).toLocaleString() : "—"}`}</span>
         <span>${stats.attemptCount} ${hi ? "सहेजे प्रयास" : "saved attempts"}</span>
-      </div>
-      <div class="id-pass-wm">GloomyTech by Pulak</div>`;
+      </div>`;
     playSfx("tap");
     document.getElementById("id-card-modal").classList.remove("hidden");
   }
@@ -2002,6 +2001,19 @@
       </div>
 
       <div class="mock-grid ${filtered.length === 4 || filtered.length === 2 ? "cols-2" : ""}">${cardsHtml}</div>
+
+      <div class="gt-watermark-banner" aria-label="Watermark: GloomyTech by Pulak">
+        <img class="gt-wm-ghost" src="assets/gloomytech-mark.jpg?v=20261231g" alt="" aria-hidden="true" />
+        <div class="gt-wm-left">
+          <img class="gt-wm-avatar" src="assets/gloomytech-mark.jpg?v=20261231g" alt="Silver-haired anime character watermark badge" />
+          <div class="gt-wm-copy">
+            <span class="gt-wm-eyebrow">${settings.lang === "hi" ? "फ्रंट डेस्क वॉटरमार्क" : "FRONT DESK WATERMARK"}</span>
+            <strong class="gt-wm-brand">GloomyTech <em>by Pulak</em></strong>
+            <span class="gt-wm-sub">${settings.lang === "hi" ? "MPHC जिला कोर्ट CBT टेस्ट सीरीज़ • केवल होम स्क्रीन" : "MPHC District Court CBT Series • Crafted Edition"}</span>
+          </div>
+        </div>
+        <span class="gt-wm-tag">✦ OFFICIAL PORTAL</span>
+      </div>
     `;
 
     // Bind home events

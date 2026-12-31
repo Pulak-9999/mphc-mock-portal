@@ -3971,58 +3971,140 @@ html[data-motion="off"] .reveal-on-scroll {
 }
 html[data-motion="off"] .portal-fx-canvas { display: none !important; }
 
-/* ─── GLOBAL PORTAL WATERMARK (GloomyTech by Pulak — visible for every candidate) ─── */
-.portal-watermark {
-  position: fixed;
-  inset: 0;
-  z-index: 320;
+/* ─── FRONT-DESK ONLY WATERMARK (GloomyTech by Pulak + anime character) ─── */
+.login-wm-card {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.login-wm-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 22%;
+  border: 1.5px solid var(--primary);
+  background: var(--surface-alt);
+  box-shadow: var(--shadow-xs);
+  flex-shrink: 0;
+}
+.login-wm-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.login-wm-text strong {
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.11em;
+  color: var(--primary);
+}
+.login-wm-text span {
+  font-size: 0.69rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-soft);
+}
+
+.gt-watermark-banner {
+  position: relative;
+  overflow: hidden;
+  margin-top: 26px;
+  padding: 16px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: var(--surface-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--rad-md, 6px);
+  box-shadow: var(--shadow-xs);
+}
+.gt-wm-ghost {
+  position: absolute;
+  right: 156px;
+  top: 50%;
+  transform: translateY(-46%);
+  height: 168px;
+  width: auto;
+  opacity: 0.28;
   pointer-events: none;
   user-select: none;
-  -webkit-user-select: none;
-  background-repeat: repeat;
-  background-size: 320px 200px;
-  background-position: 0 0;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='200' viewBox='0 0 320 200'%3E%3Cg transform='rotate(-26 160 100)' font-family='system-ui,-apple-system,sans-serif' font-weight='700' text-anchor='middle' fill='%2316261f' fill-opacity='0.055'%3E%3Ctext x='160' y='96' font-size='15' letter-spacing='2.4'%3EGLOOMYTECH%3C/text%3E%3Ctext x='160' y='114' font-size='10.5' letter-spacing='1.8'%3Eby Pulak%3C/text%3E%3C/g%3E%3C/svg%3E");
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0,0,0,0.95) 28%, rgba(0,0,0,0.95) 75%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, rgba(0,0,0,0.95) 28%, rgba(0,0,0,0.95) 75%, transparent 100%);
+  z-index: 0;
 }
-[data-theme="slate"] .portal-watermark {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='200' viewBox='0 0 320 200'%3E%3Cg transform='rotate(-26 160 100)' font-family='system-ui,-apple-system,sans-serif' font-weight='700' text-anchor='middle' fill='%23e7eff9' fill-opacity='0.06'%3E%3Ctext x='160' y='96' font-size='15' letter-spacing='2.4'%3EGLOOMYTECH%3C/text%3E%3Ctext x='160' y='114' font-size='10.5' letter-spacing='1.8'%3Eby Pulak%3C/text%3E%3C/g%3E%3C/svg%3E");
+[data-theme="slate"] .gt-wm-ghost {
+  opacity: 0.22;
+  filter: brightness(0.95) contrast(1.06);
 }
-/* Even gentler during active CBT exam so questions stay effortlessly legible */
-body:has(#exam-shell:not(.hidden)) .portal-watermark {
-  opacity: 0.62;
+.gt-wm-left {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
 }
-.login-wm-mark {
-  margin-top: 10px;
-  text-align: center;
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-soft);
-  opacity: 0.85;
+.gt-wm-avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--rad-sm, 5px);
+  object-fit: cover;
+  object-position: center 22%;
+  border: 1.5px solid var(--primary);
+  background: var(--surface-alt);
+  box-shadow: var(--shadow-sm);
+  flex-shrink: 0;
 }
-.login-wm-mark span {
-  color: var(--primary);
-  font-weight: 800;
+.gt-wm-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
-.id-pass-wm {
-  margin-top: 8px;
-  padding-top: 6px;
-  border-top: 1px dashed var(--border-subtle);
-  text-align: center;
-  font-size: 0.68rem;
+.gt-wm-eyebrow {
+  font-size: 0.65rem;
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-soft);
+}
+.gt-wm-brand {
+  font-size: 1.06rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+.gt-wm-brand em {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--primary);
+}
+.gt-wm-sub {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+.gt-wm-tag {
+  position: relative;
+  z-index: 1;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--rad-sm, 4px);
+  background: var(--surface);
+  color: var(--primary);
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .gt-watermark-banner { flex-direction: column; align-items: flex-start; padding: 14px 16px; }
+  .gt-wm-ghost { right: -14px; height: 180px; opacity: 0.14; }
+  .gt-wm-tag { align-self: flex-start; }
 }
 @media print {
-  .portal-fx-canvas, .interactive-deck, .amb-track-row, .hero-float-chips { display: none !important; }
-  .portal-watermark {
-    display: block !important;
-    opacity: 1 !important;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='200' viewBox='0 0 320 200'%3E%3Cg transform='rotate(-26 160 100)' font-family='system-ui,-apple-system,sans-serif' font-weight='700' text-anchor='middle' fill='%2316261f' fill-opacity='0.085'%3E%3Ctext x='160' y='96' font-size='15' letter-spacing='2.4'%3EGLOOMYTECH%3C/text%3E%3Ctext x='160' y='114' font-size='10.5' letter-spacing='1.8'%3Eby Pulak%3C/text%3E%3C/g%3E%3C/svg%3E") !important;
-  }
+  .portal-fx-canvas, .interactive-deck, .amb-track-row, .hero-float-chips, .gt-watermark-banner, .login-wm-card { display: none !important; }
 }
