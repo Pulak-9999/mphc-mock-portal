@@ -13,16 +13,11 @@
     sessions: "mphc_portal_sessions_v1",
     history: "mphc_portal_history_v1",
     mistakes: "mphc_portal_mistakes_v1",
-    customMeta: "mphc_portal_custom_meta_v1",
-    customDataPrefix: "mphc_portal_custom_data_",
     bookmarks: "mphc_portal_bookmarks_v1",
     targets: "mphc_portal_targets_v1",
     accounts: "mphc_portal_accounts_v2",
     activeUserId: "mphc_portal_active_user_v2",
   };
-
-  const IDB_NAME = "mphc_portal_db_v1";
-  const IDB_STORE = "custom_mocks";
 
   const DEFAULT_SETTINGS = {
     candidateName: "Candidate",
@@ -72,7 +67,6 @@
       navMocks: "Mocks",
       navMistakes: "Mistakes",
       navAnalytics: "Analytics",
-      navImport: "Import Paper",
       navBlueprint: "Blueprint",
       hub: "Hub",
       pause: "Pause",
@@ -115,7 +109,6 @@
       heroDesc:
         "Your complete Level 1 to Level 3 bilingual test series (Sets 47–51+) — balanced option shuffling, sectional drills, Mistake Notebook, analytics, and strict candidate login.",
       startNewBtn: "⚡ Start Mock Set 47",
-      importBtn: "+ Import Practice Paper",
       countdownLabel: "Exam Countdown",
       days: "DAYS",
       hours: "HRS",
@@ -129,7 +122,6 @@
       kpiAcc: "Overall Accuracy",
       tabAll: "All Mocks",
       tabNewPyq: "★ New & PYQ 2027",
-      tabCustom: "Added / Local",
       searchPlaceholder: "Search by set #, topic, edition, title…",
       statusAll: "All Status",
       statusTodo: "Not Started",
@@ -154,7 +146,6 @@
       navMocks: "मॉक टेस्ट",
       navMistakes: "गलतियाँ",
       navAnalytics: "विश्लेषण",
-      navImport: "पेपर जोड़ें",
       navBlueprint: "ब्लूप्रिंट",
       hub: "होम",
       pause: "रोकें",
@@ -197,7 +188,6 @@
       heroDesc:
         "लेवल 1 से लेवल 3 तक की आपकी संपूर्ण द्विभाषी टेस्ट सीरीज़ (सेट 47–51+) — संतुलित विकल्प शफ़ल, अनुभाग ड्रिल, मिस्टेक नोटबुक, विश्लेषण और सुरक्षित अभ्यर्थी लॉगिन।",
       startNewBtn: "⚡ मॉक सेट 47 शुरू करें",
-      importBtn: "+ अभ्यास पेपर जोड़ें",
       countdownLabel: "परीक्षा उलटी गिनती",
       days: "दिन",
       hours: "घंटे",
@@ -211,7 +201,6 @@
       kpiAcc: "कुल सटीकता",
       tabAll: "सभी मॉक",
       tabNewPyq: "★ नए एवं PYQ 2027",
-      tabCustom: "जोड़े गए / लोकल",
       searchPlaceholder: "सेट #, विषय, संस्करण खोजें…",
       statusAll: "सभी स्थिति",
       statusTodo: "शुरू नहीं",
@@ -247,7 +236,6 @@
   let bookmarks = loadJson(STORE.bookmarks, {});
   let targetScores = loadJson(STORE.targets, [16, 16, 17, 15, 16]);
   if (!Array.isArray(targetScores) || targetScores.length !== 5) targetScores = [16, 16, 17, 15, 16];
-  let customMetaList = loadJson(STORE.customMeta, []);
 
   // In-memory cache of loaded mock payloads: id -> { meta, questions }
   const loadedMocks = Object.create(null);
@@ -263,7 +251,7 @@
 
   // UI view state
   let currentView = "home";
-  let homeTab = "all"; // all | new | lvl-1 | lvl-2 | lvl-3 | custom
+  let homeTab = "all"; // all | new | lvl-1 | lvl-2 | lvl-3
   let homeSearch = "";
   let homeStatus = "all";
   let homeSort = "smart";
@@ -274,7 +262,6 @@
   let mistakeVaultTab = "mistakes"; // mistakes | bookmarks
   let historySearch = "";
   let lastResult = null;
-  let stagedImports = []; // pending parsed files in Import Studio
 
   // Exam engine state
   let activeExam = null;
@@ -321,69 +308,6 @@
       toast("Storage limit reached — export a backup JSON!", 4000);
       return false;
     }
-  }
-
-  // IndexedDB wrapper for custom mocks (handles hundreds of local mocks!)
-  function openIdb() {
-    return new Promise((resolve, reject) => {
-      if (!("indexedDB" in window)) return reject(new Error("No IndexedDB"));
-      const req = indexedDB.open(IDB_NAME, 1);
-      req.onupgradeneeded = (ev) => {
-        const db = ev.target.result;
-        if (!db.objectStoreNames.contains(IDB_STORE)) {
-          db.createObjectStore(IDB_STORE, { keyPath: "id" });
-        }
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-  }
-  async function idbPutCustomMock(id, payload) {
-    try {
-      const db = await openIdb();
-      await new Promise((resolve, reject) => {
-        const tx = db.transaction(IDB_STORE, "readwrite");
-        tx.objectStore(IDB_STORE).put({ id, payload });
-        tx.oncomplete = resolve;
-        tx.onerror = () => reject(tx.error);
-      });
-      return "idb";
-    } catch (_) {
-      const ok = saveJson(STORE.customDataPrefix + id, payload);
-      return ok ? "ls" : "fail";
-    }
-  }
-  async function idbGetCustomMock(id) {
-    if (loadedMocks[id]) return loadedMocks[id];
-    try {
-      const db = await openIdb();
-      const row = await new Promise((resolve, reject) => {
-        const tx = db.transaction(IDB_STORE, "readonly");
-        const req = tx.objectStore(IDB_STORE).get(id);
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-      });
-      if (row && row.payload) {
-        loadedMocks[id] = row.payload;
-        return row.payload;
-      }
-    } catch (_) { /* fall back to localStorage */ }
-    const ls = loadJson(STORE.customDataPrefix + id, null);
-    if (ls) loadedMocks[id] = ls;
-    return ls;
-  }
-  async function idbDeleteCustomMock(id) {
-    delete loadedMocks[id];
-    try {
-      const db = await openIdb();
-      await new Promise((resolve) => {
-        const tx = db.transaction(IDB_STORE, "readwrite");
-        tx.objectStore(IDB_STORE).delete(id);
-        tx.oncomplete = resolve;
-        tx.onerror = resolve;
-      });
-    } catch (_) { /* ignore */ }
-    try { localStorage.removeItem(STORE.customDataPrefix + id); } catch (_) { /* ignore */ }
   }
 
   // ─── Utilities ───
@@ -566,23 +490,16 @@
 
   // ─── All Mocks Index ───
   function getAllMocks() {
-    const builtIn = (manifest.mocks || []).map((m) => Object.assign({ isCustom: false }, m));
-    const custom = (customMetaList || []).map((m) => Object.assign({ isCustom: true }, m));
-    return builtIn.concat(custom);
+    return (manifest.mocks || []).slice();
   }
   function getMockEntry(id) {
     return getAllMocks().find((m) => m.id === id) || null;
   }
 
-  // Lazy-loads a mock payload by ID (supports built-in <script> wrapper + custom IDB/LS)
+  // Lazy-loads a mock payload by ID (built-in <script> wrapper)
   async function loadMockPayload(entry) {
     if (!entry) throw new Error("Mock not found");
     if (loadedMocks[entry.id]) return loadedMocks[entry.id];
-    if (entry.isCustom) {
-      const payload = await idbGetCustomMock(entry.id);
-      if (!payload) throw new Error("Custom mock data missing from local storage");
-      return payload;
-    }
     return new Promise((resolve, reject) => {
       pendingRegisterPayload = null;
       const script = document.createElement("script");
@@ -756,7 +673,6 @@
       { label: hi ? "📓 मिस्टेक नोटबुक" : "📓 Mistake Notebook", hint: "View", run: () => showView("mistakes") },
       { label: hi ? "📊 प्रदर्शन विश्लेषण" : "📊 Analytics & Ledger", hint: "View", run: () => showView("analytics") },
       { label: hi ? "⚖️ परीक्षा ब्लूप्रिंट" : "⚖️ Exam Blueprint", hint: "View", run: () => showView("blueprint") },
-      { label: hi ? "📥 अभ्यास पेपर जोड़ें" : "📥 Import Practice Paper", hint: "View", run: () => showView("import") },
       { label: hi ? "⚙ सेटिंग्स" : "⚙ Settings & Profile", hint: "Modal", run: () => openSettingsModal() },
     ].forEach((x) => items.push({ group: hi ? "त्वरित क्रियाएँ" : "Quick Actions", label: x.label, hint: x.hint, run: x.run }));
 
@@ -1644,7 +1560,7 @@
     currentView = name;
     document.getElementById("exam-shell").classList.add("hidden");
     document.getElementById("portal-shell").classList.remove("hidden");
-    ["home", "results", "mistakes", "analytics", "import", "blueprint"].forEach((v) => {
+    ["home", "results", "mistakes", "analytics", "blueprint"].forEach((v) => {
       document.getElementById("view-" + v).classList.toggle("hidden", v !== name);
     });
     document.querySelectorAll(".nav-pill[data-view]").forEach((b) => {
@@ -1661,7 +1577,6 @@
     else if (currentView === "results") renderResults();
     else if (currentView === "mistakes") renderMistakes();
     else if (currentView === "analytics") renderAnalytics();
-    else if (currentView === "import") renderImportStudio();
     else if (currentView === "blueprint") renderBlueprint();
   }
 
@@ -1751,7 +1666,6 @@
     const countFn = (key) => {
       if (key === "all") return mocks.length;
       if (key === "new") return mocks.filter((m) => m.isNew || (m.series && /2027|pyq/i.test(m.series))).length;
-      if (key === "custom") return mocks.filter((m) => m.isCustom).length;
       const lvl = key.replace("lvl-", "");
       return mocks.filter((m) => levelKey(m.level) === lvl).length;
     };
@@ -1762,14 +1676,12 @@
       { key: "lvl-1", label: settings.lang === "hi" ? "लेवल 1 (फाउंडेशन)" : "Level 1 (Foundation)" },
       { key: "lvl-2", label: settings.lang === "hi" ? "लेवल 2 (मानक)" : "Level 2 (Standard)" },
       { key: "lvl-3", label: settings.lang === "hi" ? "लेवल 3 (चैलेंजर)" : "Level 3 (Challenger)" },
-      { key: "custom", label: t("tabCustom") },
     ];
 
     // Filter mocks
     const q = homeSearch.trim().toLowerCase();
     let filtered = mocks.filter((m) => {
       if (homeTab === "new" && !(m.isNew || (m.series && /2027|pyq/i.test(m.series)))) return false;
-      if (homeTab === "custom" && !m.isCustom) return false;
       if (homeTab.startsWith("lvl-") && levelKey(m.level) !== homeTab.replace("lvl-", "")) return false;
 
       const hasSess = !!sessions[m.id];
@@ -1901,7 +1813,6 @@
           <div class="hero-actions">
             ${flagship ? `<button class="btn btn-primary btn-lg btn-shine" data-start-mock="${escapeHtml(flagship.id)}">${escapeHtml(t("startNewBtn"))}</button>` : ""}
             <button class="btn btn-lg" data-goto-view="blueprint">📊 ${settings.lang === "hi" ? "परीक्षा पैटर्न" : "Exam Blueprint"}</button>
-            <button class="btn btn-lg" data-goto-view="import">${escapeHtml(t("importBtn"))}</button>
           </div>
           <div class="greeting-tip">💡 ${escapeHtml(tipText)}</div>
         </div>
@@ -2223,27 +2134,6 @@
         renderHome();
       });
     });
-    container.querySelectorAll("[data-delete-custom]").forEach((b) => {
-      b.addEventListener("click", () => {
-        const id = b.dataset.deleteCustom;
-        const entry = getMockEntry(id);
-        openConfirm(
-          settings.lang === "hi" ? "कस्टम मॉक हटाएँ?" : "Delete custom mock?",
-          `<p>${escapeHtml(entry ? entry.title : id)} — ${settings.lang === "hi" ? "यह आपके ब्राउज़र से हट जाएगा।" : "This will remove it from your local browser library."}</p>`,
-          settings.lang === "hi" ? "हटाएँ" : "Delete",
-          async () => {
-            await idbDeleteCustomMock(id);
-            customMetaList = customMetaList.filter((m) => m.id !== id);
-            saveJson(STORE.customMeta, customMetaList);
-            delete sessions[id];
-            saveJson(STORE.sessions, sessions);
-            updateNavCounts();
-            renderHome();
-            toast(settings.lang === "hi" ? "मॉक हटाया गया" : "Custom mock deleted");
-          }
-        );
-      });
-    });
   }
 
   function renderMockCard(m) {
@@ -2278,7 +2168,6 @@
             <span class="mr-lvl-tag lvl-${levelKey(m.level)}">L${levelKey(m.level)}</span>
             ${m.setNumber != null ? `<span class="mr-set-tag">SET ${escapeHtml(m.setNumber)}</span>` : ""}
             ${m.isNew ? `<span class="mr-new-tag">NEW</span>` : ""}
-            ${m.isCustom ? `<span class="mr-set-tag">LOCAL</span>` : ""}
             ${sess ? `<span class="mr-live-tag">${settings.lang === "hi" ? "जारी" : "IN PROGRESS"}</span>` : ""}
             ${!sess && best ? `<span class="mr-done-tag">✓ ${best.pct.toFixed(0)}%</span>` : ""}
           </div>
@@ -2300,7 +2189,6 @@
         </div>
         <div class="card-actions mr-actions">
           ${actions}
-          ${m.isCustom ? `<button class="btn btn-sm btn-danger" data-delete-custom="${escapeHtml(m.id)}" title="Delete">🗑</button>` : ""}
         </div>
       </article>
     `;
@@ -3525,356 +3413,6 @@
     a.href = url; a.download = filename;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-
-  // ─── CLIENT-SIDE JS LITERAL & MOCK PARSER (supports RAW_QS, RAW_QUESTIONS, BANK, JSON) ───
-  function parseJsLiteralClient(src) {
-    const n = src.length;
-    let i = 0;
-    const skip = () => {
-      while (i < n) {
-        const c = src[i];
-        if (c === " " || c === "\t" || c === "\r" || c === "\n" || c === "\ufeff") i++;
-        else if (c === "/" && src[i + 1] === "/") { i += 2; while (i < n && src[i] !== "\n") i++; }
-        else if (c === "/" && src[i + 1] === "*") { i += 2; const e = src.indexOf("*/", i); i = e === -1 ? n : e + 2; }
-        else break;
-      }
-    };
-    const parseStr = (q) => {
-      i++;
-      let out = "";
-      const esc = { n: "\n", r: "\r", t: "\t", b: "\b", f: "\f", "\\": "\\", '"': '"', "'": "'", "/": "/" };
-      while (i < n) {
-        const ch = src[i];
-        if (ch === "\\") {
-          i++;
-          const nx = src[i];
-          if (nx === "u" && i + 4 < n) { out += String.fromCharCode(parseInt(src.slice(i + 1, i + 5), 16)); i += 5; }
-          else if (nx === "x" && i + 2 < n) { out += String.fromCharCode(parseInt(src.slice(i + 1, i + 3), 16)); i += 3; }
-          else { out += esc[nx] !== undefined ? esc[nx] : nx; i++; }
-        } else if (ch === q) { i++; return out; }
-        else { out += ch; i++; }
-      }
-      throw new Error("Unterminated string");
-    };
-    const parseIdent = () => {
-      const s = i;
-      while (i < n && /[A-Za-z0-9_$]/.test(src[i])) i++;
-      return src.slice(s, i);
-    };
-    const parseNum = () => {
-      const s = i;
-      if (src[i] === "-") i++;
-      while (i < n && /[0-9]/.test(src[i])) i++;
-      if (src[i] === ".") { i++; while (i < n && /[0-9]/.test(src[i])) i++; }
-      if (src[i] === "e" || src[i] === "E") { i++; if (src[i] === "+" || src[i] === "-") i++; while (i < n && /[0-9]/.test(src[i])) i++; }
-      return Number(src.slice(s, i));
-    };
-    const parseVal = () => {
-      skip();
-      const ch = src[i];
-      if (ch === '"' || ch === "'") return parseStr(ch);
-      if (ch === "[") {
-        i++;
-        const arr = [];
-        while (true) {
-          skip();
-          if (src[i] === "]") { i++; return arr; }
-          arr.push(parseVal());
-          skip();
-          if (src[i] === ",") i++;
-          else if (src[i] === "]") { i++; return arr; }
-          else throw new Error("Expected , or ] at " + i);
-        }
-      }
-      if (ch === "{") {
-        i++;
-        const obj = {};
-        while (true) {
-          skip();
-          if (src[i] === "}") { i++; return obj; }
-          const key = (src[i] === '"' || src[i] === "'") ? parseStr(src[i]) : parseIdent();
-          if (!key) throw new Error("Expected key at " + i);
-          skip();
-          if (src[i] !== ":") throw new Error("Expected : at " + i);
-          i++;
-          obj[key] = parseVal();
-          skip();
-          if (src[i] === ",") i++;
-          else if (src[i] === "}") { i++; return obj; }
-          else throw new Error("Expected , or } at " + i);
-        }
-      }
-      if (ch === "-" || (ch >= "0" && ch <= "9")) return parseNum();
-      const id = parseIdent();
-      if (id === "true") return true;
-      if (id === "false") return false;
-      if (id === "null" || id === "undefined") return null;
-      throw new Error("Unexpected token " + id);
-    };
-    return parseVal();
-  }
-
-  function inferSec(sec, idx, total) {
-    if (typeof sec === "number") return Math.max(0, Math.min(4, Math.floor(sec)));
-    if (typeof sec === "string") {
-      if (/^\d+$/.test(sec.trim())) return Math.max(0, Math.min(4, Number(sec.trim())));
-      const u = sec.toUpperCase();
-      if (u.includes("G.K") || u.includes("G.S") || u.includes("GENERAL KNOWLEDGE") || u.includes("MP GK")) return 0;
-      if (u.includes("MATH") || u.includes("QUANT") || u.includes("REASON")) return 1;
-      if (u.includes("HINDI") || sec.includes("हिंद")) return 2;
-      if (u.includes("ENGLISH")) return 3;
-      if (u.includes("COMP")) return 4;
-    }
-    return total >= 5 ? Math.min(4, Math.floor(idx / Math.max(1, Math.floor(total / 5)))) : 0;
-  }
-
-  function inferLevelClient(text) {
-    const m = String(text).match(/level[\s_-]*([1-4])(?:[\._](5))?/i);
-    if (m) return m[2] ? Number(m[1] + "." + m[2]) : Number(m[1]);
-    const m2 = String(text).match(/level([12])5(?:[\s_-]|$)/i);
-    if (m2) return Number(m2[1] + ".5");
-    if (/grandmaster|supreme/i.test(text)) return 4;
-    if (/challenger|high[\s_-]*rigor|hard/i.test(text)) return 3;
-    if (/foundation|basic|speed/i.test(text)) return 1;
-    return 2;
-  }
-
-  function normalizeParsedQuestion(raw, idx, total) {
-    const pick = (...keys) => {
-      for (const k of keys) if (raw[k] !== undefined && raw[k] !== null) return raw[k];
-      return "";
-    };
-    const en_q = String(pick("en_q", "qEn", "q_en")).trim();
-    const hi_q = String(pick("hi_q", "qHi", "q_hi")).trim() || en_q;
-    const en_opts = Array.isArray(raw.en_opts || raw.optsEn || raw.opts_en) ? (raw.en_opts || raw.optsEn || raw.opts_en).map(String) : [];
-    const hi_optsRaw = raw.hi_opts || raw.optsHi || raw.opts_hi;
-    const hi_opts = Array.isArray(hi_optsRaw) && hi_optsRaw.length ? hi_optsRaw.map(String) : en_opts.slice();
-    const sec = inferSec(raw.sec, idx, total);
-    const topic = String(raw.topic || (typeof raw.sec === "string" && !/^\d+$/.test(raw.sec.trim()) ? raw.sec.trim() : "") || DEFAULT_SECTIONS[sec].shortEn).slice(0, 32);
-    return {
-      id: Number(raw.id || idx + 1),
-      sec,
-      topic,
-      en_q,
-      hi_q,
-      en_opts,
-      hi_opts,
-      ans: Number(raw.ans || 0),
-      en_exp: String(pick("en_exp", "expEn", "exp_en")).trim(),
-      hi_exp: String(pick("hi_exp", "expHi", "exp_hi")).trim() || String(pick("en_exp", "expEn", "exp_en")).trim(),
-      en_trick: String(pick("en_trick", "trickEn", "trick_en", "trick")).trim(),
-      hi_trick: String(pick("hi_trick", "trickHi", "trick_hi")).trim() || String(pick("en_trick", "trickEn", "trick_en", "trick")).trim(),
-      en_trap: String(pick("en_trap", "trapEn", "trap_en", "trap")).trim(),
-      hi_trap: String(pick("hi_trap", "trapHi", "trap_hi")).trim() || String(pick("en_trap", "trapEn", "trap_en", "trap")).trim(),
-    };
-  }
-
-  function parseUploadedFileText(filename, text) {
-    let rawQs = null;
-    let rawMeta = {};
-    if (/\.json$/i.test(filename)) {
-      const obj = JSON.parse(text);
-      if (Array.isArray(obj)) rawQs = obj;
-      else {
-        rawQs = obj.questions || obj.RAW_QS || obj.RAW_QUESTIONS || obj.BANK || [];
-        rawMeta = obj.meta || {};
-      }
-    } else {
-      const mVar = text.match(/(?:const|let|var)\s+(?:RAW_QS|RAW_QUESTIONS|BANK)\s*=\s*\[/);
-      if (!mVar) throw new Error("No RAW_QS, RAW_QUESTIONS, or BANK array found");
-      const start = text.indexOf("[", mVar.index);
-      rawQs = parseJsLiteralClient(text.slice(start));
-      const mH1 = text.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
-      const mBrand = text.match(/class="brand(?:-title)?"[^>]*>([\s\S]*?)<\/div>/i);
-      const mTitle = text.match(/<title>([\s\S]*?)<\/title>/i);
-      const rawTitle = (mH1 ? mH1[1] : mBrand ? mBrand[1] : mTitle ? mTitle[1] : filename).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-      rawMeta = { subtitle: rawTitle };
-    }
-
-    if (!Array.isArray(rawQs) || !rawQs.length) throw new Error("No questions found in " + filename);
-    const questions = rawQs.map((q, i) => normalizeParsedQuestion(q, i, rawQs.length));
-    const blob = filename + " " + (rawMeta.title || "") + " " + (rawMeta.subtitle || "");
-    const level = rawMeta.level !== undefined ? Number(rawMeta.level) : inferLevelClient(blob);
-    const mSet = blob.match(/set[\s_-]*(\d+)/i);
-    const setNumber = rawMeta.setNumber !== undefined ? rawMeta.setNumber : (mSet ? Number(mSet[1]) : null);
-    const defaultTitle = rawMeta.title || (setNumber !== null ? `Level ${level} — Set ${setNumber}` : filename.replace(/\.(html|json)$/i, ""));
-    const sc = [0, 0, 0, 0, 0];
-    questions.forEach((q) => { if (q.sec >= 0 && q.sec < 5) sc[q.sec]++; });
-    const fp = computeFingerprint(questions);
-
-    return {
-      filename,
-      meta: {
-        id: rawMeta.id || `custom-${slugify(defaultTitle)}-${fp.slice(0, 6)}`,
-        title: defaultTitle,
-        titleHi: rawMeta.titleHi || defaultTitle,
-        subtitle: rawMeta.subtitle || "Imported Bilingual Mock",
-        level,
-        setNumber,
-        edition: rawMeta.edition || "",
-        series: rawMeta.series || "Custom / Imported",
-        tags: rawMeta.tags || [`Level ${level}`, "Bilingual", "Custom"],
-        questionCount: questions.length,
-        durationMin: rawMeta.durationMin || (questions.length >= 90 ? 120 : Math.max(15, questions.length)),
-        sectionCounts: sc,
-        topics: Array.from(new Set(questions.map((q) => q.topic).filter(Boolean))).slice(0, 5),
-        isNew: true,
-        isPyqCalibrated: true,
-        motiv: rawMeta.motiv || "Great job completing your imported mock — review every trick and trap!",
-        addedAt: new Date().toISOString().slice(0, 10),
-        fingerprint: fp,
-      },
-      questions,
-    };
-  }
-
-  // ─── ADD / IMPORT STUDIO ───
-  function renderImportStudio() {
-    const el = document.getElementById("view-import");
-    const stagedHtml = stagedImports.map((item, idx) => {
-      const m = item.meta;
-      return `
-        <div class="panel" style="margin-bottom:12px;">
-          <div class="panel-head">
-            <h3>📄 ${escapeHtml(item.filename)} — <span class="badge ${levelInfo(m.level).cls}">${m.questionCount} Qs</span></h3>
-            <button class="btn btn-sm btn-ghost" data-imp-remove="${idx}">✕ Remove</button>
-          </div>
-          <div class="form-grid">
-            <div class="field"><label>Title (EN)</label><input data-imp-idx="${idx}" data-imp-field="title" value="${escapeHtml(m.title)}" /></div>
-            <div class="field"><label>Title (HI)</label><input data-imp-idx="${idx}" data-imp-field="titleHi" value="${escapeHtml(m.titleHi)}" /></div>
-            <div class="field">
-              <label>Level</label>
-              <select data-imp-idx="${idx}" data-imp-field="level">
-                ${["1", "2", "3"].map((lv) => `<option value="${lv}" ${levelKey(m.level) === lv ? "selected" : ""}>Level ${lv}</option>`).join("")}
-              </select>
-            </div>
-            <div class="field"><label>Set #</label><input type="number" data-imp-idx="${idx}" data-imp-field="setNumber" value="${m.setNumber != null ? m.setNumber : ""}" /></div>
-            <div class="field"><label>Series</label><input data-imp-idx="${idx}" data-imp-field="series" value="${escapeHtml(m.series)}" /></div>
-            <div class="field"><label>Duration (min)</label><input type="number" data-imp-idx="${idx}" data-imp-field="durationMin" value="${m.durationMin}" /></div>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-            <button class="btn btn-primary btn-sm" data-imp-save="${idx}">💾 ${settings.lang === "hi" ? "ब्राउज़र लाइब्रेरी में सेव करें" : "Save to Browser Library"}</button>
-            <button class="btn btn-sm" data-imp-dl="${idx}">⬇ ${settings.lang === "hi" ? ".json कॉपी डाउनलोड करें" : "Download .json Copy"}</button>
-            <span style="font-size:0.76rem;color:var(--text-soft);">Sections: [${m.sectionCounts.join(", ")}]</span>
-          </div>
-        </div>
-      `;
-    }).join("");
-
-    el.innerHTML = `
-      <div class="page-head">
-        <div>
-          <h1>📥 ${settings.lang === "hi" ? "अभ्यास पेपर जोड़ें" : "Import Practice Paper"}</h1>
-          <p>${settings.lang === "hi" ? "संस्थान द्वारा साझा किए गए किसी भी अभ्यास पेपर (.html या .json) को यहाँ जोड़कर सीधे इस डिवाइस पर हल करें।" : "Upload any extra practice paper (.html or .json) shared by your institute to attempt it right here on this device."}</p>
-        </div>
-      </div>
-
-      <div class="dropzone" id="imp-dropzone">
-        <div class="dropzone-ic">📂</div>
-        <h3>${settings.lang === "hi" ? "यहाँ .html या .json अभ्यास पेपर ड्रॉप करें" : "Drop .html or .json Practice Paper Files Here"}</h3>
-        <p>${settings.lang === "hi" ? "सभी संस्थान-प्रदत्त द्विभाषी HTML एवं JSON पेपर स्वतः पढ़े जाते हैं।" : "Supports all institute-issued bilingual HTML and JSON mock paper formats."}</p>
-        <label class="btn btn-primary" style="cursor:pointer;">
-          ${settings.lang === "hi" ? "फ़ाइलें चुनें" : "Choose Files"}
-          <input id="imp-file-input" type="file" accept=".html,.htm,.json" multiple class="hidden" />
-        </label>
-      </div>
-
-      ${stagedImports.length > 1 ? `<div style="margin-bottom:12px;"><button class="btn btn-primary" id="imp-save-all">💾 Save All ${stagedImports.length} Staged Mocks to Browser Library</button></div>` : ""}
-      ${stagedHtml}
-
-      <div class="panel">
-        <div class="panel-head"><h3>🏛️ ${settings.lang === "hi" ? "आधिकारिक टेस्ट सीरीज़ अपडेट" : "Official Test Series Updates"}</h3></div>
-        <p style="font-size:0.86rem;color:var(--text-muted);margin:0;">
-          ${settings.lang === "hi"
-            ? "लेवल 1 से लेवल 3 तक के नए मॉक पेपर आपके प्रशिक्षकों द्वारा सीधे इस पोर्टल पर जोड़े जाते हैं। ऊपर से जोड़ा गया कोई भी अतिरिक्त पेपर केवल इस डिवाइस पर 'जोड़े गए / लोकल' टैब में निजी रूप से सहेजा जाता है।"
-            : "New Level 1 to Level 3 mock papers are published directly to this portal by your instructors. Any extra paper uploaded above is saved privately on this device under the Added / Local tab."}
-        </p>
-      </div>
-    `;
-
-    const dz = document.getElementById("imp-dropzone");
-    const fi = document.getElementById("imp-file-input");
-    const handleFiles = async (files) => {
-      let ok = 0, bad = 0;
-      for (const file of files) {
-        try {
-          const text = await file.text();
-          const parsed = parseUploadedFileText(file.name, text);
-          stagedImports.push(parsed);
-          ok++;
-        } catch (err) {
-          bad++;
-          toast(`Skipped ${file.name}: ${err.message}`, 4000);
-        }
-      }
-      if (ok) toast(`Parsed ${ok} mock file${ok > 1 ? "s" : ""}${bad ? ` (${bad} skipped)` : ""}`);
-      renderImportStudio();
-    };
-    fi.addEventListener("change", (e) => handleFiles(Array.from(e.target.files || [])));
-    dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("dragover"); });
-    dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
-    dz.addEventListener("drop", (e) => {
-      e.preventDefault(); dz.classList.remove("dragover");
-      handleFiles(Array.from(e.dataTransfer.files || []));
-    });
-
-    el.querySelectorAll("[data-imp-field]").forEach((inp) => {
-      inp.addEventListener("change", () => {
-        const i = Number(inp.dataset.impIdx);
-        const f = inp.dataset.impField;
-        const val = (f === "level" || f === "durationMin") ? Number(inp.value) : (f === "setNumber" ? (inp.value ? Number(inp.value) : null) : inp.value);
-        if (stagedImports[i]) stagedImports[i].meta[f] = val;
-      });
-    });
-    el.querySelectorAll("[data-imp-remove]").forEach((b) => {
-      b.addEventListener("click", () => { stagedImports.splice(Number(b.dataset.impRemove), 1); renderImportStudio(); });
-    });
-    el.querySelectorAll("[data-imp-dl]").forEach((b) => {
-      b.addEventListener("click", () => {
-        const item = stagedImports[Number(b.dataset.impDl)];
-        if (!item) return;
-        downloadFile(slugify(item.meta.title) + ".json", JSON.stringify({ meta: item.meta, questions: item.questions }, null, 2), "application/json");
-      });
-    });
-    el.querySelectorAll("[data-imp-save]").forEach((b) => {
-      b.addEventListener("click", async () => {
-        await saveStagedItem(Number(b.dataset.impSave));
-        renderImportStudio();
-      });
-    });
-    const sa = document.getElementById("imp-save-all");
-    if (sa) {
-      sa.addEventListener("click", async () => {
-        let count = 0;
-        for (let i = stagedImports.length - 1; i >= 0; i--) {
-          if (await saveStagedItem(i, true)) count++;
-        }
-        toast(`Saved ${count} mock${count === 1 ? "" : "s"} to browser library!`);
-        renderImportStudio();
-      });
-    }
-  }
-
-  async function saveStagedItem(idx, quiet) {
-    const item = stagedImports[idx];
-    if (!item) return false;
-    const allMeta = getAllMocks();
-    const dup = allMeta.find((m) => m.id === item.meta.id);
-    if (dup && !quiet) {
-      toast(`Already in library: ${dup.title}`);
-      return false;
-    }
-    if (dup) item.meta.id = item.meta.id + "-" + Date.now().toString(36);
-    const mode = await idbPutCustomMock(item.meta.id, { meta: item.meta, questions: item.questions });
-    if (mode === "fail") return false;
-    loadedMocks[item.meta.id] = { meta: item.meta, questions: item.questions };
-    customMetaList.unshift(Object.assign({}, item.meta, { isCustom: true }));
-    saveJson(STORE.customMeta, customMetaList);
-    stagedImports.splice(idx, 1);
-    updateNavCounts();
-    if (!quiet) toast(`Saved "${item.meta.title}" to Added / Local!`);
-    return true;
   }
 
   // ─── PYQ BLUEPRINT ───

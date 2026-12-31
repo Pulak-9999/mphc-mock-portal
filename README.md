@@ -36,7 +36,7 @@ Every set contains **20 × 5 balanced sections** (`GK / MP GK`, `Maths & Reasoni
 - **Quick Sectional Practice** (`20 Qs • 24 min` mixed bilingual drills per subject).
 - **Full CBT Exam Engine**: balanced option shuffling, live countdown & pause/resume, per-question stopwatch (`>90s` Slow alert), **Question Bookmarks (`⭐`)**, **Text Size (`A− / A / A+`)**, **Fullscreen Focus Mode (`⛶`)**, trap-word highlighter, toggleable marking scheme (`MPHC +1/0` or `SSC +1/−0.25`), and keyboard shortcuts.
 - **Diagnostic Scorecard & Printable PDF Report** with section-wise SVG charts, filterable review (`All`, `Wrong`, `Skipped`, `Marked`, `Starred ⭐`, `>90s Slow`, `Correct`), Drill Wrong & Skipped, and WhatsApp share.
-- **Cross-Mock Mistake Notebook**, **Analytics & History Ledger**, **Import Practice Paper**, and optional **Google Sheets Webhook Sync**.
+- **Cross-Mock Mistake Notebook**, **Analytics & History Ledger**, and optional **Google Sheets Webhook Sync**.
 
 ---
 
