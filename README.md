@@ -23,7 +23,7 @@ Every set contains **20 × 5 balanced sections** (`GK / MP GK`, `Maths & Reasoni
 
 ## Portal Features
 
-- **Candidate-focused institute interface** (clean branding for candidate `Somya / MPHC-2026-8941`, zero developer or GitHub copy in the UI).
+- **Candidate-focused institute interface** with local account sign-in/registration (**Email ID, `@username`, SHA-256 password hashing**, digital credential pass, and zero developer or GitHub copy in the UI).
 - **6 curated themes** with live visual swatch gallery in Settings:
   - 🌿 Sage Daylight
   - 🏛️ High Court Royal (navy & legal gold)

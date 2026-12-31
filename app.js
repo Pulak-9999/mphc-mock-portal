@@ -16,14 +16,18 @@
     customMeta: "mphc_portal_custom_meta_v1",
     customDataPrefix: "mphc_portal_custom_data_",
     bookmarks: "mphc_portal_bookmarks_v1",
+    targets: "mphc_portal_targets_v1",
+    accounts: "mphc_portal_accounts_v2",
+    activeUserId: "mphc_portal_active_user_v2",
   };
 
   const IDB_NAME = "mphc_portal_db_v1";
   const IDB_STORE = "custom_mocks";
 
   const DEFAULT_SETTINGS = {
-    candidateName: "Somya",
-    candidateId: "MPHC-2026-8941",
+    candidateName: "Candidate",
+    candidateId: "MPHC-2027-0001",
+    candidateUsername: "",
     theme: "sage",
     lang: "en",
     marking: "mphc", // "mphc" (+1/0) | "ssc" (+1/-0.25)
@@ -241,6 +245,8 @@
   let history = loadJson(STORE.history, []);
   let mistakes = loadJson(STORE.mistakes, []);
   let bookmarks = loadJson(STORE.bookmarks, {});
+  let targetScores = loadJson(STORE.targets, [16, 16, 17, 15, 16]);
+  if (!Array.isArray(targetScores) || targetScores.length !== 5) targetScores = [16, 16, 17, 15, 16];
   let customMetaList = loadJson(STORE.customMeta, []);
 
   // In-memory cache of loaded mock payloads: id -> { meta, questions }
@@ -265,6 +271,7 @@
   let reviewSecFilter = "all";
   let mistakeSecFilter = "all";
   let mistakeStatusFilter = "open"; // open | mastered | all
+  let mistakeVaultTab = "mistakes"; // mistakes | bookmarks
   let historySearch = "";
   let lastResult = null;
   let stagedImports = []; // pending parsed files in Import Studio
@@ -282,6 +289,17 @@
   let pomoSecs = 25 * 60;
   let pomoHandle = null;
   let didCountUpOnce = false;
+  // Max edition live FX, ambient soundscape, QotD & Exam Gate state
+  let fxRaf = null;
+  let fxParticles = [];
+  let fxPointer = { x: -999, y: -999 };
+  let ambMode = "off"; // off | rain | brown | pad
+  let ambVol = 0.25;
+  let ambNodes = null;
+  let qotdOffset = 0;
+  let qotdCurrent = null; // { q, mockTitle, answeredSlot }
+  let qotdLoading = false;
+  let pendingGateMockId = null;
 
   // ─── Storage Helpers ───
   function loadJson(key, fallback) {
@@ -294,7 +312,10 @@
   }
   function saveJson(key, val) {
     try {
-      localStorage.setItem(key, JSON.stringify(val));
+      const targetKey = (activeUser && [STORE.sessions, STORE.history, STORE.mistakes, STORE.bookmarks, STORE.targets].includes(key))
+        ? userStoreKey(activeUser.id, key)
+        : key;
+      localStorage.setItem(targetKey, JSON.stringify(val));
       return true;
     } catch (e) {
       toast("Storage limit reached — export a backup JSON!", 4000);
@@ -417,7 +438,16 @@
   function toggleBookmark(q) {
     const k = bookmarkKey(q);
     if (bookmarks[k]) delete bookmarks[k];
-    else bookmarks[k] = { savedAt: Date.now(), sec: q.sec, topic: q.topic || "", en_q: q.en_q || "", hi_q: q.hi_q || "" };
+    else {
+      bookmarks[k] = {
+        savedAt: Date.now(),
+        sec: q.sec,
+        topic: q.topic || "",
+        en_q: q.en_q || "",
+        hi_q: q.hi_q || "",
+        q: q,
+      };
+    }
     saveJson(STORE.bookmarks, bookmarks);
     return !!bookmarks[k];
   }
@@ -791,10 +821,356 @@
     });
   }
 
+  // ─── Interactive HiDPI Canvas Particle & Firefly Engine (Front Page Only) ───
+  function getFxPalette(theme) {
+    if (theme === "royal") return { main: "rgba(218, 175, 55, 0.55)", glow: "rgba(250, 224, 130, 0.4)", shape: "dust" };
+    if (theme === "ocean") return { main: "rgba(56, 189, 248, 0.48)", glow: "rgba(186, 230, 253, 0.42)", shape: "orb" };
+    if (theme === "warm") return { main: "rgba(180, 124, 36, 0.42)", glow: "rgba(251, 211, 141, 0.35)", shape: "dust" };
+    if (theme === "lavender") return { main: "rgba(147, 112, 219, 0.46)", glow: "rgba(233, 213, 255, 0.44)", shape: "spark" };
+    if (theme === "slate") return { main: "rgba(147, 197, 253, 0.65)", glow: "rgba(253, 230, 138, 0.5)", shape: "spark" };
+    return { main: "rgba(255, 204, 218, 0.62)", glow: "rgba(253, 224, 140, 0.45)", shape: "petal" };
+  }
+  function stopFxCanvas() {
+    if (fxRaf && typeof window.cancelAnimationFrame === "function") {
+      window.cancelAnimationFrame(fxRaf);
+    }
+    fxRaf = null;
+  }
+  function startFxCanvas() {
+    stopFxCanvas();
+    if (settings.motion === false || activeExam) return;
+    const canvas = document.getElementById("portal-fx-canvas");
+    if (!canvas || typeof canvas.getContext !== "function") return;
+    if (typeof window.requestAnimationFrame !== "function") return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = window.innerWidth || 1200;
+      const h = window.innerHeight || 800;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { w, h };
+    };
+    let dims = resize();
+    if (!fxParticles.length) {
+      for (let i = 0; i < 30; i++) {
+        fxParticles.push({
+          x: Math.random() * dims.w,
+          y: Math.random() * dims.h,
+          vx: (Math.random() - 0.5) * 0.35 + 0.12,
+          vy: 0.25 + Math.random() * 0.45,
+          r: 2 + Math.random() * 3.8,
+          rot: Math.random() * Math.PI * 2,
+          vr: (Math.random() - 0.5) * 0.025,
+          phase: Math.random() * Math.PI * 2,
+          spark: i % 3 === 0,
+        });
+      }
+    }
+    window.__MPHC_FX_RESIZE__ = resize;
+
+    const frame = () => {
+      if (settings.motion === false || activeExam) { stopFxCanvas(); return; }
+      const w = window.innerWidth || 1200;
+      const h = window.innerHeight || 800;
+      ctx.clearRect(0, 0, w, h);
+      const pal = getFxPalette(settings.theme);
+      const tNow = Date.now() * 0.002;
+      for (let i = 0; i < fxParticles.length; i++) {
+        const p = fxParticles[i];
+        // Gentle magnetic breeze around cursor
+        const dx = p.x - fxPointer.x;
+        const dy = p.y - fxPointer.y;
+        const distSq = dx * dx + dy * dy;
+        if (distSq < 19600 && distSq > 4) {
+          const push = (140 - Math.sqrt(distSq)) / 140;
+          p.x += (dx / Math.sqrt(distSq)) * push * 1.15;
+          p.y += (dy / Math.sqrt(distSq)) * push * 0.85;
+        }
+        p.x += p.vx + Math.sin(tNow + p.phase) * 0.22;
+        p.y += p.vy;
+        p.rot += p.vr;
+        if (p.y > h + 20) { p.y = -18; p.x = Math.random() * w; }
+        if (p.x > w + 20) p.x = -18;
+        if (p.x < -20) p.x = w + 18;
+
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        if (p.spark || pal.shape === "spark") {
+          const pulse = 0.45 + 0.55 * Math.sin(tNow * 1.8 + p.phase);
+          ctx.globalAlpha = pulse * 0.85;
+          ctx.fillStyle = pal.glow;
+          ctx.beginPath();
+          ctx.arc(0, 0, p.r * 0.65, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (pal.shape === "petal") {
+          ctx.fillStyle = pal.main;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.r * 1.3, p.r * 0.65, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = pal.main;
+          ctx.beginPath();
+          ctx.arc(0, 0, p.r * 0.78, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      fxRaf = window.requestAnimationFrame(frame);
+    };
+    fxRaf = window.requestAnimationFrame(frame);
+  }
+
+  // ─── Procedural Ambient Focus Soundscape (100% Web Audio API, offline) ───
+  function stopAmbientSound() {
+    if (ambNodes) {
+      try { ambNodes.stop(); } catch (_) {}
+      ambNodes = null;
+    }
+    ambMode = "off";
+    syncAmbientUi();
+  }
+  function setAmbientVolume(v) {
+    ambVol = Math.max(0.02, Math.min(0.85, Number(v) || 0.25));
+    if (ambNodes && ambNodes.gain && audioCtx) {
+      ambNodes.gain.gain.setTargetAtTime(ambVol * (ambMode === "pad" ? 0.14 : 0.35), audioCtx.currentTime, 0.08);
+    }
+  }
+  function toggleAmbientSound(mode) {
+    if (mode === ambMode) { stopAmbientSound(); playSfx("tap"); return; }
+    stopAmbientSound();
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return toast("Ambient audio is not supported in this browser.");
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const master = audioCtx.createGain();
+      master.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+      master.gain.linearRampToValueAtTime(ambVol * (mode === "pad" ? 0.14 : 0.35), audioCtx.currentTime + 0.35);
+      master.connect(audioCtx.destination);
+      const cleanups = [];
+
+      if (mode === "rain" || mode === "brown") {
+        const len = audioCtx.sampleRate * 3;
+        const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+        const data = buf.getChannelData(0);
+        let last = 0;
+        for (let i = 0; i < len; i++) {
+          const white = Math.random() * 2 - 1;
+          if (mode === "brown") {
+            last = (last + 0.02 * white) / 1.02;
+            data[i] = last * 3.1;
+          } else {
+            last = 0.7 * last + 0.3 * white;
+            data[i] = last * 0.55;
+          }
+        }
+        const src = audioCtx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        const filt = audioCtx.createBiquadFilter();
+        filt.type = mode === "rain" ? "bandpass" : "lowpass";
+        filt.frequency.value = mode === "rain" ? 950 : 320;
+        if (mode === "rain") filt.Q.value = 0.45;
+        src.connect(filt);
+        filt.connect(master);
+        src.start();
+        cleanups.push(() => { src.stop(); src.disconnect(); filt.disconnect(); master.disconnect(); });
+      } else if (mode === "pad") {
+        // Warm Fmaj7 ambient chord pad with gentle breathing LFO
+        const freqs = [174.61, 220.0, 261.63, 329.63];
+        const lpf = audioCtx.createBiquadFilter();
+        lpf.type = "lowpass";
+        lpf.frequency.value = 520;
+        lpf.connect(master);
+        const oscs = freqs.map((f, idx) => {
+          const o = audioCtx.createOscillator();
+          o.type = idx % 2 === 0 ? "sine" : "triangle";
+          o.frequency.value = f;
+          o.detune.value = (idx - 1.5) * 4;
+          o.connect(lpf);
+          o.start();
+          return o;
+        });
+        cleanups.push(() => { oscs.forEach((o) => { o.stop(); o.disconnect(); }); lpf.disconnect(); master.disconnect(); });
+      }
+      ambNodes = { gain: master, stop: () => cleanups.forEach((fn) => fn()) };
+      ambMode = mode;
+      syncAmbientUi();
+    } catch (err) {
+      toast("Audio unavailable: " + err.message);
+    }
+  }
+  function syncAmbientUi() {
+    document.querySelectorAll("[data-amb-mode]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.ambMode === ambMode);
+    });
+    const st = document.getElementById("amb-status-el");
+    if (!st) return;
+    const hi = settings.lang === "hi";
+    if (ambMode === "off") {
+      st.className = "amb-status";
+      st.innerHTML = hi ? "शांत" : "Off";
+    } else {
+      const names = { rain: hi ? "हल्की बारिश" : "Soft Rain", brown: hi ? "कैफ़े / ब्राउन" : "Warm Cafe", pad: hi ? "शांत पैड" : "Calm Pad" };
+      st.className = "amb-status playing";
+      st.innerHTML = `<span class="amb-bars"><i></i><i></i><i></i></span> ${escapeHtml(names[ambMode])}`;
+    }
+  }
+
+  // ─── Question of the Day (Deterministic from active Sets 47–50) ───
+  async function loadQotdQuestion(offset) {
+    const mocks = getAllMocks();
+    if (!mocks.length || qotdLoading) return;
+    qotdLoading = true;
+    try {
+      const d = new Date();
+      const daySeed = d.getFullYear() * 372 + (d.getMonth() + 1) * 31 + d.getDate() + (offset || 0);
+      const m = mocks[((daySeed % mocks.length) + mocks.length) % mocks.length];
+      const payload = await loadMockPayload(m);
+      const qs = payload.questions || [];
+      if (!qs.length) return;
+      const qIdx = (((daySeed * 17) % qs.length) + qs.length) % qs.length;
+      qotdCurrent = { q: qs[qIdx], mockTitle: settings.lang === "hi" ? (m.titleHi || m.title) : m.title, answeredSlot: null };
+      renderQotdBody();
+    } catch (_) { /* ignore */ } finally {
+      qotdLoading = false;
+    }
+  }
+  function renderQotdBody() {
+    const box = document.getElementById("qotd-body");
+    if (!box) return;
+    const hi = settings.lang === "hi";
+    if (!qotdCurrent) {
+      box.innerHTML = `<p style="font-size:0.84rem;color:var(--text-soft);margin:6px 0;">${hi ? "आज का प्रश्न लोड हो रहा है…" : "Loading today's warm-up question…"}</p>`;
+      return;
+    }
+    const { q, mockTitle, answeredSlot } = qotdCurrent;
+    const opts = hi ? (q.hi_opts || q.en_opts) : (q.en_opts || q.hi_opts);
+    const letters = ["A", "B", "C", "D"];
+    const starred = isBookmarked(q);
+    const exp = qText(q, "en_exp", "hi_exp");
+    const trick = qText(q, "en_trick", "hi_trick");
+    const trap = qText(q, "en_trap", "hi_trap");
+    box.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <span class="q-topic-pill">${escapeHtml(secName(q.sec, true))}</span>
+          <span class="chip">${escapeHtml(mockTitle || "")}</span>
+        </div>
+        <button type="button" class="q-star-btn ${starred ? "active" : ""}" id="qotd-star-btn">${starred ? "★" : "☆"} ${hi ? "सेव" : "Star"}</button>
+      </div>
+      <div class="qotd-stem">${highlightTraps(qText(q, "en_q", "hi_q"), settings.traps)}</div>
+      <div class="qotd-opts">
+        ${opts.map((opt, idx) => {
+          let cls = "qotd-opt";
+          if (answeredSlot !== null) {
+            if (idx === q.ans) cls += " is-correct";
+            else if (idx === answeredSlot) cls += " is-wrong";
+          }
+          return `<button type="button" class="${cls}" data-qotd-opt="${idx}" ${answeredSlot !== null ? "disabled" : ""}>
+            <span class="qotd-opt-k">${letters[idx]}</span><span>${escapeHtml(opt)}</span>
+          </button>`;
+        }).join("")}
+      </div>
+      ${answeredSlot !== null ? `
+        <div class="qotd-feedback">
+          <strong>${answeredSlot === q.ans ? (hi ? "✅ बिल्कुल सही!" : "✅ Spot on!") : (hi ? "💡 सीखने लायक:" : "💡 Good try — learn this:")}</strong> ${escapeHtml(exp)}
+          ${trick ? `<div style="margin-top:4px;">⚡ <strong>${hi ? "ट्रिक:" : "Trick:"}</strong> ${escapeHtml(trick)}</div>` : ""}
+        </div>
+        ${trap ? `<div class="qotd-trap">🛡️ <strong>${hi ? "ट्रैप अलर्ट:" : "Trap Alert:"}</strong> ${escapeHtml(trap)}</div>` : ""}
+      ` : ""}
+    `;
+    box.querySelectorAll("[data-qotd-opt]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const slot = Number(btn.dataset.qotdOpt);
+        qotdCurrent.answeredSlot = slot;
+        playSfx(slot === q.ans ? "chime" : "tap");
+        renderQotdBody();
+      });
+    });
+    const sb = document.getElementById("qotd-star-btn");
+    if (sb) {
+      sb.addEventListener("click", () => {
+        const now = toggleBookmark(q);
+        playSfx(now ? "chime" : "tap");
+        renderQotdBody();
+        toast(now ? (hi ? "बुकमार्क में जोड़ा गया ⭐" : "Saved to Bookmark Vault ⭐") : (hi ? "बुकमार्क हटाया गया" : "Bookmark removed"));
+      });
+    }
+  }
+
+  // ─── Self-Target Score Planner SVG Helper ───
+  function getPlannerBand(sum, hi) {
+    if (sum >= 85) return { txt: hi ? "🏆 शानदार लक्ष्य" : "🏆 Top Target Zone", cls: "badge-done" };
+    if (sum >= 75) return { txt: hi ? "💪 मज़बूत तैयारी" : "💪 Strong Zone", cls: "badge-lvl-2" };
+    if (sum >= 60) return { txt: hi ? "📈 अच्छा आधार" : "📈 Building Momentum", cls: "badge-lvl-1" };
+    return { txt: hi ? "🎯 अभ्यास बढ़ाएँ" : "🎯 Keep Building", cls: "badge-lvl-3" };
+  }
+  function renderPlannerSvg(scores) {
+    const colors = ["var(--lvl-1)", "var(--lvl-2)", "var(--review)", "var(--accent)", "var(--primary)"];
+    return `<svg class="planner-bar-svg" viewBox="0 0 250 48" preserveAspectRatio="none">
+      ${scores.map((v, i) => {
+        const h = Math.max(4, Math.round((v / 20) * 34));
+        const x = i * 50 + 8;
+        return `<rect x="${x}" y="${36 - h}" width="34" height="${h}" rx="5" fill="${colors[i]}" opacity="0.88"/>
+          <text x="${x + 17}" y="46" text-anchor="middle" font-size="8.5" font-weight="700" fill="var(--text-soft)">${["GK", "M+R", "HI", "EN", "CS"][i]}</text>`;
+      }).join("")}
+    </svg>`;
+  }
+
+  // ─── Pre-Mock Exam Hall Gate Modal ───
+  function openExamGate(mockId) {
+    const entry = getMockEntry(mockId);
+    if (!entry) return toast("Mock not found");
+    pendingGateMockId = mockId;
+    const hi = settings.lang === "hi";
+    const lv = levelInfo(entry.level);
+    const lb = document.getElementById("gate-level-badge");
+    if (lb) { lb.className = "badge " + lv.cls; lb.textContent = hi ? lv.hi : lv.en; }
+    document.getElementById("gate-title").textContent = hi ? (entry.titleHi || entry.title) : entry.title;
+    document.getElementById("gate-sub").textContent = hi
+      ? "शांत व एकाग्र परीक्षा हॉल में प्रवेश करने से पहले अपनी सेटिंग्स जाँच लें।"
+      : "Review your preferences before entering the calm, distraction-free CBT exam hall.";
+    document.getElementById("gate-qs").textContent = String(entry.questionCount || 100);
+    document.getElementById("gate-dur").textContent = (entry.durationMin || 120) + "m";
+    const sscEl = document.getElementById("gate-ssc");
+    const trEl = document.getElementById("gate-traps");
+    const fsEl = document.getElementById("gate-fs");
+    trEl.checked = !!settings.traps;
+    sscEl.checked = settings.marking === "ssc";
+    fsEl.checked = false;
+    document.getElementById("gate-mark").textContent = sscEl.checked ? "+1 / −0.25" : "+1 / 0";
+    document.getElementById("gate-qs-lbl").textContent = hi ? "प्रश्न" : "Questions";
+    document.getElementById("gate-dur-lbl").textContent = hi ? "समय" : "Duration";
+    document.getElementById("gate-mark-lbl").textContent = hi ? "अंक योजना" : "Marking";
+    document.getElementById("gate-lang-lbl").textContent = hi ? "द्विभाषी" : "Bilingual";
+    document.getElementById("gate-traps-lbl").textContent = hi ? "🛡️ ट्रैप शब्द हाइलाइट करें" : "🛡️ Highlight Trap Words";
+    document.getElementById("gate-ssc-lbl").textContent = hi ? "−0.25 नेगेटिव अभ्यास" : "−0.25 Negative Practice";
+    document.getElementById("gate-fs-lbl").textContent = hi ? "⛶ फ़ुलस्क्रीन मोड" : "⛶ Enter Fullscreen";
+    document.getElementById("gate-cancel-btn").textContent = hi ? "रद्द करें" : "Cancel";
+    document.getElementById("gate-enter-btn").textContent = hi ? "परीक्षा हॉल में प्रवेश करें →" : "Enter Exam Hall →";
+    document.getElementById("gate-rules").innerHTML = hi
+      ? `<li>शांत फोकस मोड: होम पेज के सभी एनीमेशन व स्टडी बडी परीक्षा के दौरान बंद रहते हैं।</li>
+         <li>विकल्प संतुलित रूप से शफ़ल होते हैं (25 A / 25 B / 25 C / 25 D) और हर क्लिक पर स्वतः सेव होते हैं।</li>
+         <li>शॉर्टकट: 1–4 / A–D उत्तर, ← / → आगे-पीछे, M चिह्नित करें, P रोकें, L भाषा बदलें।</li>`
+      : `<li>Calm focus mode: all front-page animations &amp; study buddy turn off automatically.</li>
+         <li>Options are balanced-shuffled (25 A / 25 B / 25 C / 25 D) and auto-saved after every action.</li>
+         <li>Keyboard shortcuts: 1–4 / A–D select, ← / → navigate, M mark, P pause, L switch language.</li>`;
+    playSfx("tap");
+    document.getElementById("exam-gate-modal").classList.remove("hidden");
+  }
+
   function applyMotion(enabled) {
     const on = enabled !== false;
     document.documentElement.setAttribute("data-motion", on ? "on" : "off");
     if (on && !ambientBuilt) initAmbientPetals();
+    if (on) startFxCanvas();
+    else stopFxCanvas();
   }
   function initAmbientPetals() {
     const layer = document.getElementById("portal-ambient");
@@ -891,6 +1267,210 @@
     document.body.appendChild(wrap);
     setTimeout(() => { try { wrap.remove(); } catch (_) {} }, 3400);
   }
+  let activeUser = null;
+  let accounts = loadJson(STORE.accounts, []);
+  if (!Array.isArray(accounts)) accounts = [];
+
+  // ─── Credential Hashing (Salted SHA-256, never stores plaintext) ───
+  function fallbackHash(str) {
+    let h1 = 0xdeadbeef ^ str.length, h2 = 0x41c6ce57 ^ str.length;
+    for (let i = 0; i < str.length; i++) {
+      const ch = str.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761);
+      h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (h2 >>> 0).toString(16).padStart(8, "0") + (h1 >>> 0).toString(16).padStart(8, "0");
+  }
+  async function hashPassword(password, salt) {
+    const input = salt + "::" + password;
+    try {
+      if (window.crypto && window.crypto.subtle && typeof TextEncoder !== "undefined") {
+        const buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+        return "sha256:" + Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+      }
+    } catch (_) { /* fall through on insecure file:// contexts */ }
+    return "fb:" + fallbackHash(input) + fallbackHash(input + ":2");
+  }
+  function userStoreKey(uid, base) {
+    return uid ? `${base}_u_${uid}` : base;
+  }
+  function loadActiveUserData(uid) {
+    sessions = loadJson(userStoreKey(uid, STORE.sessions), {});
+    history = loadJson(userStoreKey(uid, STORE.history), []);
+    mistakes = loadJson(userStoreKey(uid, STORE.mistakes), []);
+    bookmarks = loadJson(userStoreKey(uid, STORE.bookmarks), {});
+    const t = loadJson(userStoreKey(uid, STORE.targets), [16, 16, 17, 15, 16]);
+    targetScores = (Array.isArray(t) && t.length === 5) ? t : [16, 16, 17, 15, 16];
+  }
+  function saveCurrentUserAllData() {
+    if (!activeUser) return;
+    const uid = activeUser.id;
+    try {
+      localStorage.setItem(userStoreKey(uid, STORE.sessions), JSON.stringify(sessions));
+      localStorage.setItem(userStoreKey(uid, STORE.history), JSON.stringify(history));
+      localStorage.setItem(userStoreKey(uid, STORE.mistakes), JSON.stringify(mistakes));
+      localStorage.setItem(userStoreKey(uid, STORE.bookmarks), JSON.stringify(bookmarks));
+      localStorage.setItem(userStoreKey(uid, STORE.targets), JSON.stringify(targetScores));
+    } catch (_) {}
+  }
+  function syncProfileHeader() {
+    const name = (activeUser && activeUser.name) || settings.candidateName || "Candidate";
+    const uname = (activeUser && activeUser.username) || settings.candidateUsername || "";
+    const roll = (activeUser && activeUser.rollId) || settings.candidateId || "MPHC-2027-0001";
+    const sub = document.getElementById("ui-brand-sub");
+    if (sub) {
+      sub.textContent = settings.lang === "hi"
+        ? `अभ्यर्थी: ${name}${uname ? ` (@${uname})` : ""} • ${roll}`
+        : `Candidate: ${name}${uname ? ` (@${uname})` : ""} • ${roll}`;
+    }
+    const av = document.getElementById("cc-avatar");
+    const cn = document.getElementById("cc-name");
+    const cu = document.getElementById("cc-username");
+    if (av) av.textContent = (name.trim().charAt(0) || "C").toUpperCase();
+    if (cn) cn.textContent = name;
+    if (cu) cu.textContent = uname ? `@${uname}` : roll;
+  }
+  function syncAuthLanguage() {
+    const hi = settings.lang === "hi";
+    const setTxt = (id, en, hiTxt) => { const e = document.getElementById(id); if (e) e.textContent = hi ? hiTxt : en; };
+    setTxt("login-heading", "Candidate Sign In", "अभ्यर्थी लॉगिन");
+    setTxt("login-sub", "Sign in with your email/username and password, or create a new candidate account.", "अपने ईमेल/यूज़रनेम व पासवर्ड से लॉगिन करें या नया अभ्यर्थी खाता बनाएँ।");
+    setTxt("auth-tab-signin", "Sign In", "लॉगिन");
+    setTxt("auth-tab-register", "Create Account", "नया खाता");
+    setTxt("lbl-auth-email", "Email ID or Username", "ईमेल आईडी या यूज़रनेम");
+    setTxt("lbl-auth-pass", "Password", "पासवर्ड");
+    setTxt("auth-signin-submit", "Sign In to Portal →", "पोर्टल में प्रवेश करें →");
+    setTxt("lbl-reg-name", "Full Name", "पूरा नाम");
+    setTxt("lbl-reg-username", "Username", "यूज़रनेम");
+    setTxt("lbl-reg-email", "Email ID", "ईमेल आईडी");
+    setTxt("lbl-reg-pass", "Password", "पासवर्ड");
+    setTxt("lbl-reg-pass2", "Confirm Password", "पासवर्ड की पुष्टि");
+    setTxt("auth-reg-submit", "Create Account & Sign In →", "खाता बनाएँ व लॉगिन करें →");
+    setTxt("login-art-title", "Calm Focus. Smart Practice.", "शांत एकाग्रता। स्मार्ट अभ्यास।");
+    setTxt("login-art-sub", "Bilingual District Court Prelims CBT • Levels 1 to 3 • Sets 47–50", "द्विभाषी जिला न्यायालय प्रारंभिक CBT • लेवल 1–3 • सेट 47–50");
+    setTxt("login-note",
+      "Passwords are hashed (SHA-256) and stored locally in this browser. For cross-device logins, a cloud backend can be added later.",
+      "पासवर्ड SHA-256 द्वारा सुरक्षित रूप से इसी ब्राउज़र में सहेजे जाते हैं। सभी डिवाइस पर सिंक हेतु बाद में क्लाउड बैकएंड जोड़ा जा सकता है।");
+  }
+  function renderSavedAccountChips() {
+    const wrap = document.getElementById("saved-accounts-wrap");
+    if (!wrap) return;
+    if (!accounts.length) { wrap.innerHTML = ""; return; }
+    const hi = settings.lang === "hi";
+    wrap.innerHTML = `
+      <div class="saved-acc-label">${hi ? "इस ब्राउज़र में सहेजे गए खाते (पासवर्ड आवश्यक)" : "Saved on this browser (password required)"}</div>
+      <div class="saved-acc-row">
+        ${accounts.slice(0, 5).map((acc) => `
+          <button type="button" class="saved-acc-chip" data-prefill-acc="${escapeHtml(acc.email)}">
+            <span class="cc-avatar" style="width:20px;height:20px;font-size:0.65rem;">${escapeHtml((acc.name || "C").charAt(0).toUpperCase())}</span>
+            <span>${escapeHtml(acc.name)} <small style="color:var(--primary);">@${escapeHtml(acc.username)}</small></span>
+          </button>
+        `).join("")}
+      </div>`;
+    wrap.querySelectorAll("[data-prefill-acc]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        switchAuthTab("signin");
+        const inp = document.getElementById("auth-email");
+        const pw = document.getElementById("auth-pass");
+        if (inp) inp.value = btn.dataset.prefillAcc;
+        if (pw) { pw.value = ""; pw.focus(); }
+      });
+    });
+  }
+  function switchAuthTab(tab) {
+    const isReg = tab === "register";
+    document.getElementById("auth-tab-signin").classList.toggle("active", !isReg);
+    document.getElementById("auth-tab-register").classList.toggle("active", isReg);
+    document.getElementById("auth-signin-form").classList.toggle("hidden", isReg);
+    document.getElementById("auth-register-form").classList.toggle("hidden", !isReg);
+    document.getElementById("auth-error").classList.add("hidden");
+    const re = document.getElementById("reg-error");
+    if (re) re.classList.add("hidden");
+  }
+  function showLoginGate() {
+    syncAuthLanguage();
+    renderSavedAccountChips();
+    const gate = document.getElementById("login-gate");
+    if (gate) gate.classList.remove("hidden");
+  }
+  function finishSignIn(acc, isNew) {
+    activeUser = acc;
+    try { localStorage.setItem(STORE.activeUserId, acc.id); } catch (_) {}
+    settings.candidateName = acc.name;
+    settings.candidateId = acc.rollId;
+    settings.candidateUsername = acc.username;
+    saveJson(STORE.settings, settings);
+    loadActiveUserData(acc.id);
+    const gate = document.getElementById("login-gate");
+    if (gate) gate.classList.add("hidden");
+    syncProfileHeader();
+    applyLanguage(settings.lang);
+    showView("home");
+    playSfx(isNew ? "success" : "chime");
+    if (isNew) {
+      launchConfetti();
+      openIdCardModal();
+      toast(settings.lang === "hi"
+        ? `स्वागत है, ${acc.name} (@${acc.username})! आपका रोल आईडी तैयार है।`
+        : `Welcome, ${acc.name} (@${acc.username})! Your Roll ID pass is ready.`, 4500);
+    } else {
+      toast(settings.lang === "hi"
+        ? `पुनः स्वागत है, ${acc.name}!`
+        : `Welcome back, ${acc.name} (@${acc.username})!`);
+    }
+  }
+  function signOutUser() {
+    saveCurrentUserAllData();
+    stopAmbientSound();
+    activeUser = null;
+    try { localStorage.removeItem(STORE.activeUserId); } catch (_) {}
+    document.getElementById("id-card-modal").classList.add("hidden");
+    const pw = document.getElementById("auth-pass");
+    if (pw) pw.value = "";
+    switchAuthTab("signin");
+    showLoginGate();
+  }
+  function openIdCardModal() {
+    const body = document.getElementById("id-pass-body");
+    if (!body) return;
+    const hi = settings.lang === "hi";
+    const name = (activeUser && activeUser.name) || settings.candidateName || "Candidate";
+    const uname = (activeUser && activeUser.username) || settings.candidateUsername || "portal";
+    const email = (activeUser && activeUser.email) || "—";
+    const roll = (activeUser && activeUser.rollId) || settings.candidateId || "MPHC-2027-0001";
+    const stats = getOverallStats();
+    body.innerHTML = `
+      <div class="id-pass-top">
+        <div>
+          <strong>MPHC District Court Test Series</strong>
+          <span>${hi ? "आधिकारिक अभ्यर्थी पहचान पत्र" : "Institute Candidate Pass"}</span>
+        </div>
+        <div class="brand-emblem" style="box-shadow:none;border:1.5px solid rgba(255,255,255,0.5);">HC</div>
+      </div>
+      <div class="id-pass-body">
+        <div class="id-pass-avatar">${escapeHtml((name.charAt(0) || "C").toUpperCase())}</div>
+        <div>
+          <div class="id-pass-name">${escapeHtml(name)}</div>
+          <div class="id-pass-roll">@${escapeHtml(uname)} • ${escapeHtml(roll)}</div>
+          <div style="font-size:0.76rem;color:var(--text-muted);margin-top:2px;">${escapeHtml(email)}</div>
+        </div>
+      </div>
+      <div class="id-pass-meta">
+        <div class="id-meta-cell"><span>${hi ? "लक्ष्य परीक्षा" : "Target Exam"}</span><strong>${escapeHtml(settings.examDate)}</strong></div>
+        <div class="id-meta-cell"><span>${hi ? "सक्रिय सीरीज़" : "Active Series"}</span><strong>Sets 47–50 (L1–3)</strong></div>
+        <div class="id-meta-cell"><span>${hi ? "पूर्ण मॉक" : "Completed"}</span><strong>${stats.completedCount} / ${stats.totalMocks}</strong></div>
+        <div class="id-meta-cell"><span>${hi ? "सर्वश्रेष्ठ स्कोर" : "Best Score"}</span><strong>${stats.bestPct !== null ? stats.bestPct.toFixed(1) + "%" : "—"}</strong></div>
+      </div>
+      <div class="id-pass-foot">
+        <span>${hi ? "प्रवेश स्थिति: सत्यापित (लोकल)" : "Status: Active Candidate"}</span>
+        <span>${hi ? "द्विभाषी EN | हिंदी" : "Bilingual EN | HI"}</span>
+      </div>`;
+    playSfx("tap");
+    document.getElementById("id-card-modal").classList.remove("hidden");
+  }
+
   function applyTheme(theme) {
     const valid = THEMES.some((th) => th.id === theme) ? theme : "sage";
     document.documentElement.setAttribute("data-theme", valid);
@@ -913,9 +1493,8 @@
       b.classList.toggle("active", b.dataset.lang === settings.lang);
     });
     document.getElementById("ui-brand-name").textContent = t("brandName");
-    document.getElementById("ui-brand-sub").textContent = settings.lang === "hi"
-      ? `अभ्यर्थी: ${settings.candidateName} (${settings.candidateId}) • प्रारंभिक CBT`
-      : `Candidate: ${settings.candidateName} (${settings.candidateId}) • Prelims CBT`;
+    syncProfileHeader();
+    syncAuthLanguage();
     document.getElementById("ui-footer-left").textContent = t("footerLeft");
     document.getElementById("ui-footer-right").textContent = t("footerRight");
     document.querySelectorAll("[data-i18n]").forEach((el) => {
@@ -1179,7 +1758,7 @@
         <div class="hero-left">
           <div class="hero-meta-pills">
             <span class="hero-pill">⚖️ ${escapeHtml(t("heroEyebrow"))}</span>
-            <span class="hero-pill">🎓 ${settings.lang === "hi" ? "अभ्यर्थी" : "Candidate"}: ${escapeHtml(settings.candidateName)}</span>
+            <span class="hero-pill">🎓 ${settings.lang === "hi" ? "अभ्यर्थी" : "Candidate"}: ${escapeHtml(settings.candidateName)}${settings.candidateUsername ? ` (@${escapeHtml(settings.candidateUsername)})` : ""}</span>
             <span class="hero-pill">📘 ${settings.lang === "hi" ? "लेवल 1 • 2 • 3" : "Levels 1 • 2 • 3"}</span>
           </div>
           <h1 class="hero-title">${getTimeGreetingHtml()}</h1>
@@ -1202,10 +1781,16 @@
         </div>
 
         <div class="hero-visual">
-          <div class="hero-art-frame">
+          <div class="hero-art-frame" id="hero-art-tilt">
             <img src="assets/study-hero.jpg" alt="Calm anime study desk illustration with books and scales of justice" />
             <div class="hero-art-glow"></div>
+            <div class="hero-art-sheen"></div>
             <span class="hero-art-badge"><span class="live-dot"></span> ${settings.lang === "hi" ? "फोकस मोड तैयार" : "Study Desk Live"}</span>
+            <div class="hero-float-chips">
+              <span class="hero-float-chip">⚖️ 100 MCQs</span>
+              <span class="hero-float-chip">✨ ${settings.lang === "hi" ? "शून्य नेगेटिव" : "0 Negative"}</span>
+              <span class="hero-float-chip">🌐 EN | हिं</span>
+            </div>
           </div>
           <div class="countdown-panel">
             <div class="cd-label"><span class="live-dot"></span> ${escapeHtml(t("countdownLabel"))}</div>
@@ -1232,8 +1817,10 @@
         const rOff = rCirc * (1 - readyPct / 100);
         const streak = computeDailyStreak();
         const hi = settings.lang === "hi";
+        const planSum = targetScores.reduce((s, n) => s + Number(n || 0), 0);
+        const planBand = getPlannerBand(planSum, hi);
         return `
-          <div class="studio-grid">
+          <div class="studio-grid-3">
             <div class="studio-card spotlight-card">
               <div class="ready-ring-wrap">
                 <svg width="86" height="86" viewBox="0 0 86 86">
@@ -1245,15 +1832,15 @@
                 <div class="ready-ring-text"><strong>${readyPct}%</strong><span>${hi ? "पूर्ण" : "Done"}</span></div>
               </div>
               <div class="studio-info">
-                <h3>${hi ? "तैयारी एवं दैनिक स्ट्रीक" : "Exam Readiness & Streak"}</h3>
+                <h3>${hi ? "तैयारी एवं स्ट्रीक" : "Readiness & Streak"}</h3>
                 <p>${readyPct === 0
-                  ? (hi ? "पहला मॉक सेट 47 शुरू करें — हर प्रयास आपकी रफ़्तार व सटीकता निखारता है।" : "Start with Level 1 Set 47 to light up your readiness ring and unlock analytics.")
+                  ? (hi ? "सेट 47 से शुरुआत कर अपनी प्रगति रिंग रोशन करें।" : "Start Set 47 to light up your readiness ring.")
                   : readyPct >= 100
-                    ? (hi ? "वाह! सभी 4 मॉक पूरे — अब अगले बैच के लिए मुझे बता दें।" : "All 4 current mocks done! Let your mentor know for Sets 51+ right away.")
-                    : (hi ? `${stats.completedCount}/${stats.totalMocks} मॉक पूर्ण — शानदार गति बनाए रखें!` : `${stats.completedCount}/${stats.totalMocks} mocks completed — keep that steady momentum going!`)}</p>
+                    ? (hi ? "सभी 4 मॉक पूरे — अगले बैच हेतु बता दें!" : "All 4 mocks done! Message for Sets 51+.")
+                    : (hi ? `${stats.completedCount}/${stats.totalMocks} मॉक पूर्ण — शानदार गति!` : `${stats.completedCount}/${stats.totalMocks} mocks done — keep going!`)}</p>
                 <div class="streak-pills">
-                  <span class="chip">🔥 ${streak} ${hi ? "दिन स्ट्रीक" : (streak === 1 ? "day streak" : "day streak")}</span>
-                  <span class="chip">⭐ ${savedBookmarkCount} ${hi ? "बुकमार्क" : "starred"}</span>
+                  <span class="chip">🔥 ${streak} ${hi ? "दिन" : "d streak"}</span>
+                  <span class="chip">⭐ ${savedBookmarkCount}</span>
                 </div>
               </div>
             </div>
@@ -1262,19 +1849,68 @@
               <div class="pomo-clock-wrap">
                 <div>
                   <div class="pomo-time" id="pomo-time-display">${formatPomo(pomoSecs)}</div>
-                  <div class="pomo-sub" id="pomo-sub-display">${pomoMode === "focus" ? (hi ? "25 मिनट गहन अध्ययन सत्र" : "25-min deep focus session") : (hi ? "5 मिनट आँखों व पानी का ब्रेक" : "5-min water & eye break")}</div>
+                  <div class="pomo-sub" id="pomo-sub-display">${pomoMode === "focus" ? (hi ? "25 मिनट गहन अध्ययन" : "25-min deep focus") : (hi ? "5 मिनट ब्रेक" : "5-min water break")}</div>
                 </div>
               </div>
               <div class="pomo-controls">
                 <div class="pomo-modes">
-                  <button type="button" class="btn btn-sm ${pomoMode === "focus" ? "btn-soft" : ""}" data-pomo-mode="focus">${hi ? "फ़ोकस 25m" : "Focus 25m"}</button>
-                  <button type="button" class="btn btn-sm ${pomoMode === "break" ? "btn-soft" : ""}" data-pomo-mode="break">${hi ? "ब्रेक 5m" : "Break 5m"}</button>
+                  <button type="button" class="btn btn-sm ${pomoMode === "focus" ? "btn-soft" : ""}" data-pomo-mode="focus">${hi ? "फ़ोकस" : "Focus"}</button>
+                  <button type="button" class="btn btn-sm ${pomoMode === "break" ? "btn-soft" : ""}" data-pomo-mode="break">${hi ? "ब्रेक" : "Break"}</button>
                 </div>
                 <div class="pomo-btns">
                   <button type="button" class="btn btn-primary btn-sm" id="pomo-toggle-btn">${pomoHandle ? (hi ? "⏸ रोकें" : "⏸ Pause") : (hi ? "▶ शुरू" : "▶ Start")}</button>
                   <button type="button" class="btn btn-sm" id="pomo-reset-btn" title="Reset timer">↻</button>
                 </div>
               </div>
+            </div>
+
+            <div class="studio-card ambient-card spotlight-card">
+              <div class="amb-head">
+                <strong>🎧 ${hi ? "फ़ोकस साउंडस्केप" : "Focus Soundscape"}</strong>
+                <span class="amb-status ${ambMode !== "off" ? "playing" : ""}" id="amb-status-el">${ambMode === "off" ? (hi ? "शांत" : "Off") : `<span class="amb-bars"><i></i><i></i><i></i></span>`}</span>
+              </div>
+              <div class="amb-track-row">
+                <button type="button" class="amb-btn ${ambMode === "rain" ? "active" : ""}" data-amb-mode="rain">🌧 ${hi ? "बारिश" : "Rain"}</button>
+                <button type="button" class="amb-btn ${ambMode === "brown" ? "active" : ""}" data-amb-mode="brown">☕ ${hi ? "कैफ़े" : "Cafe"}</button>
+                <button type="button" class="amb-btn ${ambMode === "pad" ? "active" : ""}" data-amb-mode="pad">🎹 ${hi ? "पैड" : "Pad"}</button>
+              </div>
+              <div class="amb-vol-row">
+                <span>🔈</span>
+                <input type="range" id="amb-vol-slider" min="0.05" max="0.8" step="0.05" value="${ambVol}" aria-label="Ambient volume" />
+                <span>🔊</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="interactive-deck">
+            <div class="deck-card spotlight-card">
+              <div class="deck-head">
+                <div class="deck-title">🔥 ${hi ? "आज का अभ्यास प्रश्न (QotD)" : "Question of the Day"}</div>
+                <button type="button" class="btn btn-sm" id="qotd-next-btn">↻ ${hi ? "दूसरा प्रश्न" : "Next Q"}</button>
+              </div>
+              <div id="qotd-body"></div>
+            </div>
+
+            <div class="deck-card spotlight-card">
+              <div class="deck-head">
+                <div class="deck-title">🎯 ${hi ? "स्व-लक्ष्य स्कोर प्लानर" : "Target Score Planner"}</div>
+                <span class="badge ${planBand.cls}" id="planner-band-el">${escapeHtml(planBand.txt)}</span>
+              </div>
+              <div class="planner-score-row">
+                <div class="planner-big" id="planner-total-el">${planSum}<small> / 100</small></div>
+                <span style="font-size:0.74rem;color:var(--text-soft);font-weight:600;">${hi ? "स्लाइडर खिसकाकर योजना बनाएँ" : "Drag sliders to plan each section"}</span>
+              </div>
+              <div class="planner-rows">
+                ${SECTIONS.map((s, i) => `
+                  <label class="planner-row">
+                    <span>${escapeHtml(hi ? s.shortHi : s.shortEn)}</span>
+                    <input type="range" min="0" max="20" value="${targetScores[i]}" data-plan-idx="${i}" />
+                    <strong id="planner-val-${i}">${targetScores[i]}/20</strong>
+                  </label>
+                `).join("")}
+              </div>
+              <div id="planner-svg-wrap">${renderPlannerSvg(targetScores)}</div>
+              <div class="planner-disclaimer">${hi ? "यह आपका निजी अध्ययन लक्ष्य है (आधिकारिक कटऑफ़ नहीं)।" : "Personal self-target planner only (not an official cutoff)."}</div>
             </div>
           </div>
 
@@ -1332,6 +1968,63 @@
 
     // Bind home events
     animateCountUps();
+    syncAmbientUi();
+    if (!qotdCurrent) loadQotdQuestion(qotdOffset);
+    else renderQotdBody();
+
+    const qotdNext = document.getElementById("qotd-next-btn");
+    if (qotdNext) {
+      qotdNext.addEventListener("click", () => {
+        playSfx("tap");
+        qotdOffset++;
+        loadQotdQuestion(qotdOffset);
+      });
+    }
+    container.querySelectorAll("[data-amb-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => toggleAmbientSound(btn.dataset.ambMode));
+    });
+    const ambSlider = document.getElementById("amb-vol-slider");
+    if (ambSlider) {
+      ambSlider.addEventListener("input", (e) => setAmbientVolume(e.target.value));
+    }
+    container.querySelectorAll("[data-plan-idx]").forEach((inp) => {
+      inp.addEventListener("input", (e) => {
+        const i = Number(inp.dataset.planIdx);
+        targetScores[i] = Number(e.target.value);
+        saveJson(STORE.targets, targetScores);
+        const valEl = document.getElementById("planner-val-" + i);
+        if (valEl) valEl.textContent = targetScores[i] + "/20";
+        const sum = targetScores.reduce((s, n) => s + Number(n || 0), 0);
+        const totEl = document.getElementById("planner-total-el");
+        if (totEl) totEl.innerHTML = `${sum}<small> / 100</small>`;
+        const band = getPlannerBand(sum, settings.lang === "hi");
+        const bEl = document.getElementById("planner-band-el");
+        if (bEl) { bEl.className = "badge " + band.cls; bEl.textContent = band.txt; }
+        const svgWrap = document.getElementById("planner-svg-wrap");
+        if (svgWrap) svgWrap.innerHTML = renderPlannerSvg(targetScores);
+      });
+    });
+
+    // Subtle 3D tilt on anime hero desk frame
+    const tiltCard = document.getElementById("hero-art-tilt");
+    if (tiltCard && settings.motion !== false) {
+      tiltCard.addEventListener("pointermove", (e) => {
+        const r = tiltCard.getBoundingClientRect();
+        const px = (e.clientX - r.left) / r.width;
+        const py = (e.clientY - r.top) / r.height;
+        const rx = (0.5 - py) * 7;
+        const ry = (px - 0.5) * 9;
+        tiltCard.classList.add("is-tilting");
+        tiltCard.style.transform = `perspective(900px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+        tiltCard.style.setProperty("--hx", (px * 100).toFixed(0) + "%");
+        tiltCard.style.setProperty("--hy", (py * 100).toFixed(0) + "%");
+      });
+      tiltCard.addEventListener("pointerleave", () => {
+        tiltCard.classList.remove("is-tilting");
+        tiltCard.style.transform = "";
+      });
+    }
+
     container.querySelectorAll("[data-live-theme]").forEach((btn) => {
       btn.addEventListener("click", () => {
         settings.theme = btn.dataset.liveTheme;
@@ -1387,7 +2080,7 @@
       b.addEventListener("click", () => showView(b.dataset.gotoView));
     });
     container.querySelectorAll("[data-start-mock]").forEach((b) => {
-      b.addEventListener("click", () => launchMock(b.dataset.startMock, false));
+      b.addEventListener("click", () => openExamGate(b.dataset.startMock));
     });
     container.querySelectorAll("[data-resume-mock]").forEach((b) => {
       b.addEventListener("click", () => launchMock(b.dataset.resumeMock, true));
@@ -1602,6 +2295,7 @@
   }
 
   function enterExamShell() {
+    stopFxCanvas();
     document.getElementById("portal-shell").classList.add("hidden");
     document.getElementById("exam-shell").classList.remove("hidden");
     document.getElementById("pause-overlay").classList.add("hidden");
@@ -1621,6 +2315,7 @@
     stopExamTick();
     activeExam = null;
     showView("home");
+    if (settings.motion !== false) startFxCanvas();
     toast(settings.lang === "hi" ? "प्रगति सेव की गई — आप कभी भी जारी रख सकते हैं।" : "Progress saved — resume anytime from the hub.");
   }
 
@@ -2052,6 +2747,8 @@
     try {
       const payload = {
         candidate: settings.candidateName,
+        username: settings.candidateUsername || "",
+        email: (activeUser && activeUser.email) || "",
         rollId: settings.candidateId,
         mock: record.title,
         level: record.level,
@@ -2377,50 +3074,121 @@
     window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank", "noopener,noreferrer");
   }
 
-  // ─── MISTAKE NOTEBOOK ───
+  // ─── MISTAKE & BOOKMARK VAULT ───
   function renderMistakes() {
     const el = document.getElementById("view-mistakes");
+    const hi = settings.lang === "hi";
     const openCount = mistakes.filter((m) => !m.mastered).length;
+    const bmEntries = Object.entries(bookmarks || {}).sort((a, b) => (b[1].savedAt || 0) - (a[1].savedAt || 0));
     const filtered = mistakes.filter((m) => {
       if (mistakeStatusFilter === "open" && m.mastered) return false;
       if (mistakeStatusFilter === "mastered" && !m.mastered) return false;
       if (mistakeSecFilter !== "all" && String(m.q.sec) !== mistakeSecFilter) return false;
       return true;
     });
+    const bmFiltered = bmEntries.filter(([, b]) => mistakeSecFilter === "all" || String(b.sec) === mistakeSecFilter);
+
+    const vaultTabs = `
+      <div class="section-tabs" style="margin-bottom:14px;">
+        <button class="sec-filter-tab ${mistakeVaultTab === "mistakes" ? "active" : ""}" data-vault-tab="mistakes">📓 ${hi ? "गलत प्रश्न" : "Mistake Notebook"} <span class="cnt">${openCount}</span></button>
+        <button class="sec-filter-tab ${mistakeVaultTab === "bookmarks" ? "active" : ""}" data-vault-tab="bookmarks">⭐ ${hi ? "बुकमार्क तिजोरी" : "Bookmark Vault"} <span class="cnt">${bmEntries.length}</span></button>
+      </div>
+    `;
+
+    if (mistakeVaultTab === "bookmarks") {
+      el.innerHTML = `
+        <div class="page-head">
+          <div>
+            <h1>⭐ ${hi ? "बुकमार्क तिजोरी" : "Starred Bookmark Vault"}</h1>
+            <p>${hi ? "मॉक टेस्ट और 'आज का प्रश्न' से सहेजे गए सभी महत्वपूर्ण प्रश्न यहाँ सुरक्षित हैं।" : "All tricky and high-yield questions you starred across mocks and QotD."}</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${bmFiltered.some(([, b]) => b.q) ? `<button class="btn btn-primary" id="bm-drill-btn">🎯 ${hi ? "बुकमार्क ड्रिल" : "Drill Starred"} (${Math.min(bmFiltered.filter(([, b]) => b.q).length, 40)})</button>` : ""}
+            <select id="mk-sec-sel" class="theme-select">
+              <option value="all">${hi ? "सभी अनुभाग" : "All Sections"}</option>
+              ${SECTIONS.map((s) => `<option value="${s.id}" ${mistakeSecFilter === String(s.id) ? "selected" : ""}>${escapeHtml(secName(s.id, true))}</option>`).join("")}
+            </select>
+          </div>
+        </div>
+        ${vaultTabs}
+        ${!bmFiltered.length
+          ? `<div class="empty-state">
+               <img src="assets/study-buddy.jpg" alt="" class="empty-buddy" />
+               <h3>${hi ? "अभी कोई प्रश्न बुकमार्क नहीं है" : "Your Bookmark Vault is empty!"}</h3>
+               <p>${hi ? "मॉक टेस्ट या होम पेज के 'आज का प्रश्न' में ☆ दबाकर महत्वपूर्ण प्रश्न यहाँ सहेजें।" : "Tap ☆ during any mock test, solution review, or Question of the Day to save tricky questions here."}</p>
+               <button class="btn btn-primary" id="mk-go-mocks">${t("navMocks")}</button>
+             </div>`
+          : bmFiltered.slice(0, 60).map(([key, b]) => {
+              const q = b.q;
+              const qStem = hi ? (b.hi_q || b.en_q) : (b.en_q || b.hi_q);
+              const ansText = q ? ((hi ? (q.hi_opts || q.en_opts) : q.en_opts)[q.ans] || "") : "";
+              const trick = q ? qText(q, "en_trick", "hi_trick") : "";
+              return `
+                <article class="review-card correct">
+                  <div class="rev-head">
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                      <span class="q-topic-pill">${escapeHtml(secName(b.sec || 0, true))}</span>
+                      ${b.topic ? `<span class="chip">${escapeHtml(b.topic)}</span>` : ""}
+                    </div>
+                    <button class="q-star-btn active" data-bm-rm="${escapeHtml(key)}">★ ${hi ? "हटाएँ" : "Unstar"}</button>
+                  </div>
+                  <div class="rev-q">${escapeHtml(qStem)}</div>
+                  ${ansText ? `<div class="exp-box" style="border-color:var(--success);background:var(--success-soft);color:var(--success);"><strong>✓ ${hi ? "सही उत्तर:" : "Correct Answer:"}</strong> ${escapeHtml(ansText)}</div>` : ""}
+                  ${trick ? `<div class="trick-box">⚡ ${escapeHtml(trick)}</div>` : ""}
+                </article>`;
+            }).join("")}
+      `;
+      el.querySelectorAll("[data-vault-tab]").forEach((b) => b.addEventListener("click", () => { playSfx("tap"); mistakeVaultTab = b.dataset.vaultTab; renderMistakes(); }));
+      document.getElementById("mk-sec-sel").addEventListener("change", (e) => { mistakeSecFilter = e.target.value; renderMistakes(); });
+      el.querySelectorAll("[data-bm-rm]").forEach((b) => {
+        b.addEventListener("click", () => { delete bookmarks[b.dataset.bmRm]; saveJson(STORE.bookmarks, bookmarks); playSfx("tap"); renderMistakes(); });
+      });
+      const gm = document.getElementById("mk-go-mocks");
+      if (gm) gm.addEventListener("click", () => showView("home"));
+      const bd = document.getElementById("bm-drill-btn");
+      if (bd) bd.addEventListener("click", () => {
+        const qs = bmFiltered.map(([, b]) => b.q).filter(Boolean).slice(0, 40);
+        launchDrill("Starred Bookmark Drill", "बुकमार्क रिवीज़न ड्रिल", qs, null);
+      });
+      return;
+    }
 
     el.innerHTML = `
       <div class="page-head">
         <div>
-          <h1>📓 ${settings.lang === "hi" ? "मिस्टेक नोटबुक" : "Mistake Notebook"}</h1>
-          <p>${settings.lang === "hi" ? "सभी मॉक टेस्ट में गलत हुए प्रश्नों का ऑटोमैटिक संग्रह — पुनः अभ्यास करके उन्हें पक्का करें।" : "Every wrong answer across completed mocks collects here automatically for targeted revision drills."}</p>
+          <h1>📓 ${hi ? "मिस्टेक नोटबुक एवं बुकमार्क" : "Mistake Notebook & Vault"}</h1>
+          <p>${hi ? "सभी मॉक टेस्ट में गलत हुए प्रश्नों का ऑटोमैटिक संग्रह — पुनः अभ्यास करके उन्हें पक्का करें।" : "Every wrong answer across completed mocks collects here automatically for targeted revision drills."}</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          ${filtered.length ? `<button class="btn btn-primary" id="mk-drill-btn">🎯 ${settings.lang === "hi" ? "इन प्रश्नों का ड्रिल करें" : "Practice Drill"} (${Math.min(filtered.length, 40)})</button>` : ""}
-          ${mistakes.length ? `<button class="btn btn-danger btn-sm" id="mk-clear-btn">🗑 ${settings.lang === "hi" ? "साफ़ करें" : "Clear All"}</button>` : ""}
+          ${filtered.length ? `<button class="btn btn-primary" id="mk-drill-btn">🎯 ${hi ? "इन प्रश्नों का ड्रिल करें" : "Practice Drill"} (${Math.min(filtered.length, 40)})</button>` : ""}
+          ${mistakes.length ? `<button class="btn btn-danger btn-sm" id="mk-clear-btn">🗑 ${hi ? "साफ़ करें" : "Clear All"}</button>` : ""}
         </div>
       </div>
 
+      ${vaultTabs}
+
       <div class="toolbar-row">
         <div class="section-tabs" style="margin:0;">
-          <button class="sec-filter-tab ${mistakeStatusFilter === "open" ? "active" : ""}" data-mk-st="open">${settings.lang === "hi" ? "समीक्षा शेष" : "Needs Review"} <span class="cnt">${openCount}</span></button>
-          <button class="sec-filter-tab ${mistakeStatusFilter === "mastered" ? "active" : ""}" data-mk-st="mastered">${settings.lang === "hi" ? "तैयार" : "Mastered"} <span class="cnt">${mistakes.length - openCount}</span></button>
-          <button class="sec-filter-tab ${mistakeStatusFilter === "all" ? "active" : ""}" data-mk-st="all">${settings.lang === "hi" ? "सभी" : "All"} <span class="cnt">${mistakes.length}</span></button>
+          <button class="sec-filter-tab ${mistakeStatusFilter === "open" ? "active" : ""}" data-mk-st="open">${hi ? "समीक्षा शेष" : "Needs Review"} <span class="cnt">${openCount}</span></button>
+          <button class="sec-filter-tab ${mistakeStatusFilter === "mastered" ? "active" : ""}" data-mk-st="mastered">${hi ? "तैयार" : "Mastered"} <span class="cnt">${mistakes.length - openCount}</span></button>
+          <button class="sec-filter-tab ${mistakeStatusFilter === "all" ? "active" : ""}" data-mk-st="all">${hi ? "सभी" : "All"} <span class="cnt">${mistakes.length}</span></button>
         </div>
         <select id="mk-sec-sel" class="theme-select">
-          <option value="all">${settings.lang === "hi" ? "सभी अनुभाग" : "All Sections"}</option>
+          <option value="all">${hi ? "सभी अनुभाग" : "All Sections"}</option>
           ${SECTIONS.map((s) => `<option value="${s.id}" ${mistakeSecFilter === String(s.id) ? "selected" : ""}>${escapeHtml(secName(s.id, true))}</option>`).join("")}
         </select>
       </div>
 
       ${!filtered.length
         ? `<div class="empty-state">
-             <h3>${settings.lang === "hi" ? "अभी कोई गलत प्रश्न सहेजा नहीं गया" : "No mistakes here yet!"}</h3>
-             <p>${settings.lang === "hi" ? "जैसे ही आप कोई मॉक सबमिट करेंगे, गलत प्रश्न यहाँ स्वतः दिखेंगे।" : "Complete any mock test and missed questions will appear here automatically."}</p>
+             <img src="assets/study-buddy.jpg" alt="" class="empty-buddy" />
+             <h3>${hi ? "अभी कोई गलत प्रश्न सहेजा नहीं गया" : "No mistakes here yet!"}</h3>
+             <p>${hi ? "जैसे ही आप कोई मॉक सबमिट करेंगे, गलत प्रश्न यहाँ स्वतः दिखेंगे।" : "Complete any mock test and missed questions will appear here automatically."}</p>
              <button class="btn btn-primary" id="mk-go-mocks">${t("navMocks")}</button>
            </div>`
         : filtered.slice(0, 60).map((m) => {
             const q = m.q;
-            const opts = settings.lang === "hi" ? (q.hi_opts || q.en_opts) : q.en_opts;
+            const opts = hi ? (q.hi_opts || q.en_opts) : q.en_opts;
             const ansText = opts[q.ans] || q.en_opts[q.ans] || "";
             const trick = qText(q, "en_trick", "hi_trick");
             return `
@@ -2437,7 +3205,7 @@
                   </div>
                 </div>
                 <div class="rev-q">${escapeHtml(qText(q, "en_q", "hi_q"))}</div>
-                <div class="exp-box" style="border-color:var(--success);background:var(--success-soft);color:var(--success);"><strong>✓ ${settings.lang === "hi" ? "सही उत्तर:" : "Correct Answer:"}</strong> ${escapeHtml(ansText)}</div>
+                <div class="exp-box" style="border-color:var(--success);background:var(--success-soft);color:var(--success);"><strong>✓ ${hi ? "सही उत्तर:" : "Correct Answer:"}</strong> ${escapeHtml(ansText)}</div>
                 ${trick ? `<div class="trick-box">⚡ ${escapeHtml(trick)}</div>` : ""}
               </article>
             `;
@@ -2445,6 +3213,7 @@
       }
     `;
 
+    el.querySelectorAll("[data-vault-tab]").forEach((b) => b.addEventListener("click", () => { playSfx("tap"); mistakeVaultTab = b.dataset.vaultTab; renderMistakes(); }));
     el.querySelectorAll("[data-mk-st]").forEach((b) => {
       b.addEventListener("click", () => { mistakeStatusFilter = b.dataset.mkSt; renderMistakes(); });
     });
@@ -3072,8 +3841,14 @@
     document.getElementById("settings-modal").classList.remove("hidden");
   }
   function saveSettingsFromModal() {
-    settings.candidateName = document.getElementById("set-name").value.trim() || "Somya";
-    settings.candidateId = document.getElementById("set-roll").value.trim() || "MPHC-2026-8941";
+    settings.candidateName = document.getElementById("set-name").value.trim() || "Candidate";
+    settings.candidateId = document.getElementById("set-roll").value.trim() || "MPHC-2027-0001";
+    if (activeUser) {
+      activeUser.name = settings.candidateName;
+      activeUser.rollId = settings.candidateId;
+      const idx = accounts.findIndex((a) => a.id === activeUser.id);
+      if (idx >= 0) { accounts[idx] = activeUser; saveJson(STORE.accounts, accounts); }
+    }
     settings.theme = document.getElementById("set-theme").value;
     settings.lang = document.getElementById("set-lang").value;
     settings.marking = document.getElementById("set-marking").value;
@@ -3113,6 +3888,98 @@
 
     document.getElementById("open-settings-btn").addEventListener("click", openSettingsModal);
     document.getElementById("save-settings-btn").addEventListener("click", saveSettingsFromModal);
+    const chipBtn = document.getElementById("candidate-chip-btn");
+    if (chipBtn) chipBtn.addEventListener("click", openIdCardModal);
+    const idPrint = document.getElementById("idcard-print-btn");
+    if (idPrint) idPrint.addEventListener("click", () => window.print());
+    const idSignOut = document.getElementById("idcard-signout-btn");
+    if (idSignOut) idSignOut.addEventListener("click", signOutUser);
+    document.querySelectorAll("[data-auth-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => { playSfx("tap"); switchAuthTab(btn.dataset.authTab); });
+    });
+    const siForm = document.getElementById("auth-signin-form");
+    if (siForm) {
+      siForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const hi = settings.lang === "hi";
+        const errEl = document.getElementById("auth-error");
+        errEl.classList.add("hidden");
+        const ident = document.getElementById("auth-email").value.trim().toLowerCase().replace(/^@/, "");
+        const pass = document.getElementById("auth-pass").value;
+        const acc = accounts.find((a) => (a.email || "").toLowerCase() === ident || (a.username || "").toLowerCase() === ident);
+        if (!acc) {
+          errEl.textContent = hi ? "इस ईमेल या यूज़रनेम से कोई खाता नहीं मिला। 'नया खाता' टैब चुनें।" : "No account found with that email or username. Switch to Create Account.";
+          errEl.classList.remove("hidden");
+          return;
+        }
+        const computed = await hashPassword(pass, acc.salt || "v2");
+        if (computed !== acc.passHash) {
+          errEl.textContent = hi ? "पासवर्ड गलत है। कृपया पुनः प्रयास करें।" : "Incorrect password. Please try again.";
+          errEl.classList.remove("hidden");
+          return;
+        }
+        finishSignIn(acc, false);
+      });
+    }
+    const rgForm = document.getElementById("auth-register-form");
+    if (rgForm) {
+      rgForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const hi = settings.lang === "hi";
+        const errEl = document.getElementById("reg-error");
+        errEl.classList.add("hidden");
+        const name = document.getElementById("reg-name").value.trim();
+        const username = document.getElementById("reg-username").value.trim().toLowerCase().replace(/^@/, "");
+        const email = document.getElementById("reg-email").value.trim().toLowerCase();
+        const pass = document.getElementById("reg-pass").value;
+        const pass2 = document.getElementById("reg-pass2").value;
+        if (!name || name.length < 2) {
+          errEl.textContent = hi ? "कृपया अपना पूरा नाम लिखें।" : "Please enter your full name.";
+          errEl.classList.remove("hidden"); return;
+        }
+        if (!/^[a-z0-9_.-]{3,24}$/.test(username)) {
+          errEl.textContent = hi ? "यूज़रनेम 3–24 अक्षरों का हो (केवल अंग्रेज़ी अक्षर, अंक, _, ., -)।" : "Username must be 3–24 chars (letters, digits, _, ., - only).";
+          errEl.classList.remove("hidden"); return;
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          errEl.textContent = hi ? "कृपया सही ईमेल आईडी लिखें।" : "Please enter a valid email address.";
+          errEl.classList.remove("hidden"); return;
+        }
+        if (pass.length < 6) {
+          errEl.textContent = hi ? "पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।" : "Password must be at least 6 characters.";
+          errEl.classList.remove("hidden"); return;
+        }
+        if (pass !== pass2) {
+          errEl.textContent = hi ? "दोनों पासवर्ड मेल नहीं खा रहे हैं।" : "Passwords do not match.";
+          errEl.classList.remove("hidden"); return;
+        }
+        if (accounts.some((a) => a.email.toLowerCase() === email)) {
+          errEl.textContent = hi ? "यह ईमेल आईडी पहले से पंजीकृत है — लॉगिन टैब चुनें।" : "That email is already registered — please sign in.";
+          errEl.classList.remove("hidden"); return;
+        }
+        if (accounts.some((a) => a.username.toLowerCase() === username)) {
+          errEl.textContent = hi ? "यह यूज़रनेम पहले से लिया गया है — दूसरा चुनें।" : "That username is already taken — try another.";
+          errEl.classList.remove("hidden"); return;
+        }
+        const salt = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+        const passHash = await hashPassword(pass, salt);
+        const id = "usr_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        const rollNum = String(1000 + Math.floor(Math.random() * 8999));
+        const acc = {
+          id,
+          name,
+          username,
+          email,
+          rollId: `MPHC-2027-${rollNum}`,
+          salt,
+          passHash,
+          createdAt: new Date().toISOString(),
+        };
+        accounts.push(acc);
+        saveJson(STORE.accounts, accounts);
+        finishSignIn(acc, true);
+      });
+    }
     const cmdkBtn = document.getElementById("cmdk-open-btn");
     if (cmdkBtn) cmdkBtn.addEventListener("click", openCmdk);
     const cmdkInp = document.getElementById("cmdk-input");
@@ -3141,6 +4008,8 @@
       bar.style.width = pct.toFixed(1) + "%";
     }, { passive: true });
     document.addEventListener("pointermove", (e) => {
+      fxPointer.x = e.clientX;
+      fxPointer.y = e.clientY;
       if (activeExam || settings.motion === false) return;
       const card = e.target && e.target.closest ? e.target.closest(".spotlight-card") : null;
       if (!card) return;
@@ -3148,8 +4017,26 @@
       card.style.setProperty("--mx", (e.clientX - rect.left).toFixed(0) + "px");
       card.style.setProperty("--my", (e.clientY - rect.top).toFixed(0) + "px");
     }, { passive: true });
+    window.addEventListener("resize", () => { if (window.__MPHC_FX_RESIZE__) window.__MPHC_FX_RESIZE__(); });
+    const gSsc = document.getElementById("gate-ssc");
+    if (gSsc) gSsc.addEventListener("change", () => {
+      document.getElementById("gate-mark").textContent = gSsc.checked ? "+1 / −0.25" : "+1 / 0";
+    });
+    const gEnter = document.getElementById("gate-enter-btn");
+    if (gEnter) gEnter.addEventListener("click", () => {
+      const id = pendingGateMockId;
+      if (!id) return;
+      settings.traps = !!document.getElementById("gate-traps").checked;
+      settings.marking = document.getElementById("gate-ssc").checked ? "ssc" : "mphc";
+      saveJson(STORE.settings, settings);
+      const wantFs = !!document.getElementById("gate-fs").checked;
+      document.getElementById("exam-gate-modal").classList.add("hidden");
+      if (wantFs) { try { document.documentElement.requestFullscreen(); } catch (_) {} }
+      playSfx("tap");
+      launchMock(id, false);
+    });
     document.getElementById("backup-export-btn").addEventListener("click", () => {
-      const backup = { exportedAt: new Date().toISOString(), settings, history, mistakes, sessions };
+      const backup = { exportedAt: new Date().toISOString(), settings, history, mistakes, bookmarks, targetScores, sessions };
       downloadFile("mphc-portal-backup.json", JSON.stringify(backup, null, 2), "application/json");
     });
     document.getElementById("backup-import-input").addEventListener("change", async (e) => {
@@ -3160,6 +4047,8 @@
         if (data.settings) { settings = Object.assign({}, DEFAULT_SETTINGS, data.settings); saveJson(STORE.settings, settings); }
         if (Array.isArray(data.history)) { history = data.history; saveJson(STORE.history, history); }
         if (Array.isArray(data.mistakes)) { mistakes = data.mistakes; saveJson(STORE.mistakes, mistakes); }
+        if (data.bookmarks && typeof data.bookmarks === "object") { bookmarks = data.bookmarks; saveJson(STORE.bookmarks, bookmarks); }
+        if (Array.isArray(data.targetScores) && data.targetScores.length === 5) { targetScores = data.targetScores; saveJson(STORE.targets, targetScores); }
         if (data.sessions && typeof data.sessions === "object") { sessions = data.sessions; saveJson(STORE.sessions, sessions); }
         applyTheme(settings.theme);
         applyLanguage(settings.lang);
@@ -3234,6 +4123,8 @@
         document.getElementById("confirm-modal").classList.add("hidden");
         const cm = document.getElementById("cmdk-modal");
         if (cm) cm.classList.add("hidden");
+        const gm = document.getElementById("exam-gate-modal");
+        if (gm) gm.classList.add("hidden");
         closeMobilePalette();
         return;
       }
@@ -3258,7 +4149,17 @@
   applyMotion(settings.motion);
   updateSoundBtn();
   initEvents();
+  const savedUid = (() => { try { return localStorage.getItem(STORE.activeUserId); } catch (_) { return null; } })();
+  const matchedAcc = savedUid ? accounts.find((a) => a.id === savedUid) : null;
+  if (matchedAcc) {
+    activeUser = matchedAcc;
+    settings.candidateName = matchedAcc.name;
+    settings.candidateId = matchedAcc.rollId;
+    settings.candidateUsername = matchedAcc.username;
+    loadActiveUserData(matchedAcc.id);
+  }
   applyLanguage(settings.lang);
   startCountdownTick();
   showView("home");
+  if (!activeUser) showLoginGate();
 })();

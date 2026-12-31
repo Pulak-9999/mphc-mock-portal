@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-30T16:24:57+00:00",
+  "generatedAt": "2026-12-31T08:52:49+00:00",
   "totalMocks": 4,
   "totalQuestions": 400,
   "sections": [
@@ -76,7 +76,7 @@
       ],
       "isNew": true,
       "isPyqCalibrated": true,
-      "motiv": "Strong fundamentals build unstoppable speed and accuracy for the screening cutoff — stay focused, Somya!",
+      "motiv": "Strong fundamentals build unstoppable speed and accuracy for the screening cutoff — stay focused!",
       "addedAt": "2026-12-30",
       "fingerprint": "9d0798702969",
       "path": "mocks/sets/l1-set47-pyq-foundation.js"
@@ -116,7 +116,7 @@
       ],
       "isNew": true,
       "isPyqCalibrated": true,
-      "motiv": "Balanced exam-hall rigor builds real confidence — read every trap word carefully and pace your 120 minutes, Somya!",
+      "motiv": "Balanced exam-hall rigor builds real confidence — read every trap word carefully and pace your 120 minutes!",
       "addedAt": "2026-12-30",
       "fingerprint": "d4909673292e",
       "path": "mocks/sets/l2-set48-pyq-district.js"
@@ -156,7 +156,7 @@
       ],
       "isNew": true,
       "isPyqCalibrated": true,
-      "motiv": "Milestone Set 50 checks your full exam readiness across all five sections — aim for steady accuracy and zero silly mistakes, Somya!",
+      "motiv": "Milestone Set 50 checks your full exam readiness across all five sections — aim for steady accuracy and zero silly mistakes!",
       "addedAt": "2026-12-30",
       "fingerprint": "2264204bb1c7",
       "path": "mocks/sets/l2-set50-pyq-milestone.js"
@@ -196,7 +196,7 @@
       ],
       "isNew": true,
       "isPyqCalibrated": true,
-      "motiv": "Practicing tough legal maxims and tricky statements now makes the actual exam hall feel calm and familiar, Somya!",
+      "motiv": "Practicing tough legal maxims and tricky statements now makes the actual exam hall feel calm and familiar!",
       "addedAt": "2026-12-30",
       "fingerprint": "99736d3c0e12",
       "path": "mocks/sets/l3-set49-pyq-challenger.js"

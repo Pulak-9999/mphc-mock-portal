@@ -11,7 +11,9 @@
   <!-- Portal Shell (Home / Mistake Notebook / Analytics / Import / Blueprint / Results) -->
   <div id="portal-shell">
     <!-- Ambient live background (strictly portal pages only; never during exams) -->
-    <div id="portal-ambient" class="portal-ambient" aria-hidden="true"></div>
+    <div id="portal-ambient" class="portal-ambient" aria-hidden="true">
+      <canvas id="portal-fx-canvas" class="portal-fx-canvas"></canvas>
+    </div>
     <div id="scroll-progress" class="scroll-progress" aria-hidden="true"></div>
     <header class="portal-header">
       <div class="header-inner">
@@ -19,7 +21,7 @@
           <div class="brand-emblem">HC</div>
           <div class="brand-text">
             <div class="brand-name" id="ui-brand-name">MPHC Steno &amp; AG-3 Hub</div>
-            <div class="brand-sub" id="ui-brand-sub">Candidate: Somya (MPHC-2026-8941) • Prelims CBT</div>
+            <div class="brand-sub" id="ui-brand-sub">Candidate Portal • Prelims CBT</div>
           </div>
         </div>
 
@@ -44,6 +46,13 @@
             <option value="lavender">💜 Lavender</option>
             <option value="slate">🌙 Slate</option>
           </select>
+          <button class="candidate-chip-btn" id="candidate-chip-btn" title="View Candidate ID Pass & Sign Out" aria-label="Candidate profile">
+            <span class="cc-avatar" id="cc-avatar">C</span>
+            <span class="cc-name-wrap">
+              <span class="cc-name" id="cc-name">Candidate</span>
+              <span class="cc-user" id="cc-username">@portal</span>
+            </span>
+          </button>
           <button class="btn btn-sm btn-icon" id="cmdk-open-btn" title="Quick Jump (Ctrl/Cmd + K)" aria-label="Quick Jump">⌘</button>
           <button class="btn btn-sm btn-icon" id="sound-toggle-btn" title="Toggle UI sound effects" aria-label="Toggle sound">🔊</button>
           <button class="btn btn-sm btn-icon" id="open-settings-btn" title="Settings" aria-label="Settings">⚙</button>
@@ -80,7 +89,7 @@
     <div id="study-buddy" class="study-buddy" aria-live="polite">
       <div class="buddy-bubble hidden" id="buddy-bubble">
         <button type="button" class="buddy-close" id="buddy-close-btn" aria-label="Dismiss message">×</button>
-        <div class="buddy-text" id="buddy-text">All the best, Somya! ✨</div>
+        <div class="buddy-text" id="buddy-text">All the best for your exam prep! ✨</div>
       </div>
       <button type="button" class="buddy-avatar-btn" id="buddy-avatar-btn" title="Tap for a study tip">
         <img src="assets/study-buddy.jpg" alt="Study buddy mascot" />
@@ -177,11 +186,11 @@
       <div class="form-grid">
         <div class="field">
           <label for="set-name" data-i18n="candidateName">Candidate Name</label>
-          <input id="set-name" type="text" placeholder="Somya" />
+          <input id="set-name" type="text" placeholder="Your full name" />
         </div>
         <div class="field">
           <label for="set-roll" data-i18n="candidateId">Candidate / Roll ID</label>
-          <input id="set-roll" type="text" placeholder="MPHC-2026-8941" />
+          <input id="set-roll" type="text" placeholder="MPHC-2027-0001" />
         </div>
         <div class="field">
           <label for="set-theme" data-i18n="theme">Theme</label>
@@ -261,6 +270,142 @@
       <div class="modal-foot">
         <button class="btn" data-close-modal="settings-modal" data-i18n="cancel">Cancel</button>
         <button class="btn btn-primary" id="save-settings-btn" data-i18n="save">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Candidate Login / Credential Gate (front-end browser-side profiles) -->
+  <div id="login-gate" class="login-gate hidden" role="dialog" aria-modal="true" aria-labelledby="login-heading">
+    <div class="login-card">
+      <div class="login-art">
+        <img src="assets/study-hero.jpg" alt="Sunlit anime study desk with books and scales of justice" />
+        <div class="login-art-veil"></div>
+        <div class="login-art-overlay">
+          <div class="login-emblem-row">
+            <div class="brand-emblem">HC</div>
+            <div>
+              <strong>MPHC Steno &amp; AG-3 Hub</strong>
+              <span>Institute Candidate Portal</span>
+            </div>
+          </div>
+          <div class="login-art-caption">
+            <h2 id="login-art-title">Calm Focus. Smart Practice.</h2>
+            <p id="login-art-sub">Bilingual District Court Prelims CBT • Levels 1 to 3 • Sets&nbsp;47–50</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="login-form-pane">
+        <div class="login-head-row">
+          <h1 id="login-heading">Candidate Sign In</h1>
+          <div class="segmented" role="group" aria-label="Login language">
+            <button type="button" data-lang="en" class="active">EN</button>
+            <button type="button" data-lang="hi">हिंदी</button>
+          </div>
+        </div>
+        <p class="login-sub" id="login-sub">Enter your candidate credentials to personalize your dashboard, mocks, and ID pass.</p>
+
+        <div class="login-tabs" role="tablist">
+          <button type="button" class="login-tab active" data-auth-tab="signin" id="auth-tab-signin">Sign In</button>
+          <button type="button" class="login-tab" data-auth-tab="register" id="auth-tab-register">Create Account</button>
+        </div>
+
+        <form id="auth-signin-form" class="login-form" autocomplete="on">
+          <div class="field">
+            <label for="auth-email" id="lbl-auth-email">Email ID or Username</label>
+            <input id="auth-email" type="text" placeholder="e.g. you@example.com or @username" autocomplete="username" required />
+          </div>
+          <div class="field">
+            <label for="auth-pass" id="lbl-auth-pass">Password</label>
+            <input id="auth-pass" type="password" placeholder="Enter your password" autocomplete="current-password" required />
+          </div>
+          <div id="auth-error" class="auth-error hidden"></div>
+          <button type="submit" class="btn btn-primary btn-lg btn-shine" id="auth-signin-submit">Sign In to Portal →</button>
+        </form>
+
+        <form id="auth-register-form" class="login-form hidden" autocomplete="off">
+          <div class="form-grid" style="gap:9px;margin-bottom:0;">
+            <div class="field">
+              <label for="reg-name" id="lbl-reg-name">Full Name</label>
+              <input id="reg-name" type="text" placeholder="e.g. Your full name" required />
+            </div>
+            <div class="field">
+              <label for="reg-username" id="lbl-reg-username">Username</label>
+              <input id="reg-username" type="text" placeholder="e.g. username" maxlength="24" required />
+            </div>
+          </div>
+          <div class="field">
+            <label for="reg-email" id="lbl-reg-email">Email ID</label>
+            <input id="reg-email" type="email" placeholder="e.g. you@example.com" required />
+          </div>
+          <div class="form-grid" style="gap:9px;margin-bottom:0;">
+            <div class="field">
+              <label for="reg-pass" id="lbl-reg-pass">Password</label>
+              <input id="reg-pass" type="password" minlength="6" placeholder="Min. 6 characters" required />
+            </div>
+            <div class="field">
+              <label for="reg-pass2" id="lbl-reg-pass2">Confirm Password</label>
+              <input id="reg-pass2" type="password" minlength="6" placeholder="Re-enter password" required />
+            </div>
+          </div>
+          <div id="reg-error" class="auth-error hidden"></div>
+          <button type="submit" class="btn btn-primary btn-lg btn-shine" id="auth-reg-submit">Create Account &amp; Sign In →</button>
+        </form>
+
+        <div class="saved-accounts-wrap" id="saved-accounts-wrap"></div>
+        <div class="login-note" id="login-note">Passwords are hashed (SHA-256) and stored locally in this browser. For cross-device logins, a cloud backend (e.g. Supabase) can be connected later.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Printable Digital Candidate Credential Card Modal -->
+  <div class="modal-overlay hidden" id="id-card-modal" role="dialog" aria-modal="true" aria-labelledby="idcard-heading">
+    <div class="modal-box" style="max-width:480px;">
+      <div class="modal-head">
+        <h2 id="idcard-heading">Candidate Credential Pass</h2>
+        <button class="btn btn-sm btn-icon" data-close-modal="id-card-modal">✕</button>
+      </div>
+      <div class="id-pass" id="id-pass-body"></div>
+      <div class="modal-foot" style="justify-content:space-between;flex-wrap:wrap;">
+        <button type="button" class="btn btn-danger btn-sm" id="idcard-signout-btn">↻ Switch / Sign Out</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-sm" id="idcard-print-btn">🖨 Print Pass</button>
+          <button type="button" class="btn btn-primary btn-sm" data-close-modal="id-card-modal">Done</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pre-Mock Exam Hall Gate Modal -->
+  <div class="modal-overlay hidden" id="exam-gate-modal" role="dialog" aria-modal="true" aria-labelledby="gate-title">
+    <div class="modal-box gate-box">
+      <div class="modal-head">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="badge" id="gate-level-badge">Level 1</span>
+          <h2 id="gate-title" style="margin:0;">Exam Hall Briefing</h2>
+        </div>
+        <button class="btn btn-sm btn-icon" data-close-modal="exam-gate-modal">✕</button>
+      </div>
+      <p id="gate-sub" class="gate-sub">Review your exam settings before entering the calm distraction-free CBT hall.</p>
+      <div class="gate-stats">
+        <div class="gate-stat"><strong id="gate-qs">100</strong><span id="gate-qs-lbl">Questions</span></div>
+        <div class="gate-stat"><strong id="gate-dur">120m</strong><span id="gate-dur-lbl">Duration</span></div>
+        <div class="gate-stat"><strong id="gate-mark">+1 / 0</strong><span id="gate-mark-lbl">Marking</span></div>
+        <div class="gate-stat"><strong>EN | हिं</strong><span id="gate-lang-lbl">Bilingual</span></div>
+      </div>
+      <div class="gate-toggles">
+        <label class="gate-toggle-chip"><input type="checkbox" id="gate-traps" checked /> <span id="gate-traps-lbl">🛡️ Highlight Trap Words</span></label>
+        <label class="gate-toggle-chip"><input type="checkbox" id="gate-ssc" /> <span id="gate-ssc-lbl">−0.25 Negative Practice</span></label>
+        <label class="gate-toggle-chip"><input type="checkbox" id="gate-fs" /> <span id="gate-fs-lbl">⛶ Enter Fullscreen</span></label>
+      </div>
+      <ul class="gate-rules" id="gate-rules">
+        <li>Calm distraction-free mode: all front-page animations &amp; study buddy turn off automatically.</li>
+        <li>Options are balanced-shuffled (25 A / 25 B / 25 C / 25 D) and auto-saved after every action.</li>
+        <li>Keyboard shortcuts: 1–4 / A–D select, ← / → navigate, M mark, P pause, L switch language.</li>
+      </ul>
+      <div class="modal-foot">
+        <button class="btn" data-close-modal="exam-gate-modal" id="gate-cancel-btn">Cancel</button>
+        <button class="btn btn-primary btn-lg btn-shine" id="gate-enter-btn">Enter Exam Hall →</button>
       </div>
     </div>
   </div>
