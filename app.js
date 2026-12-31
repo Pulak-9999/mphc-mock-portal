@@ -31,6 +31,9 @@
     sound: true,
     fontScale: "md", // "sm" | "md" | "lg"
     examDate: "2027-01-15",
+    antiCopy: true,
+    sbUrl: "",
+    sbKey: "",
     webhookEnabled: true,
     webhookUrl: DEFAULT_WEBHOOK,
   };
@@ -67,6 +70,7 @@
       navMocks: "Mocks",
       navMistakes: "Mistakes",
       navAnalytics: "Analytics",
+      navTools: "Lab",
       navBlueprint: "Blueprint",
       hub: "Hub",
       pause: "Pause",
@@ -96,6 +100,9 @@
       motionSub: "Gentle petals, hero motion, and tips on the front page (always off during exams).",
       soundToggle: "Gentle Sound Effects",
       soundSub: "Soft tactile clicks, bookmark chimes, and completion chord (silent option anytime).",
+      scratchTitle: "Rough Work Scratchpad",
+      antiCopyToggle: "Exam Anti-Copy Deterrent",
+      antiCopySub: "Blocks casual text selection, copy, and right-click on active exam questions.",
       secs: "SEC",
       webhookToggle: "Sync Results to Google Sheets",
       webhookSub: "Sends summary scorecard on submit (optional webhook).",
@@ -107,7 +114,7 @@
       heroEyebrow: "MPHC District Court • Candidate Prelims CBT Portal",
       heroTitle: "Ready for 15 January, {name}?",
       heroDesc:
-        "Your complete Level 1 to Level 3 bilingual test series (Sets 47–51+) — balanced option shuffling, sectional drills, Mistake Notebook, analytics, and strict candidate login.",
+        "Your complete Level 1 to Level 3 bilingual test series (Sets 47–55+) — balanced option shuffling, flashcards, typing lab, tablet scratchpad, Mistake Notebook, and analytics.",
       startNewBtn: "⚡ Start Mock Set 47",
       countdownLabel: "Exam Countdown",
       days: "DAYS",
@@ -146,6 +153,7 @@
       navMocks: "मॉक टेस्ट",
       navMistakes: "गलतियाँ",
       navAnalytics: "विश्लेषण",
+      navTools: "लैब",
       navBlueprint: "ब्लूप्रिंट",
       hub: "होम",
       pause: "रोकें",
@@ -175,6 +183,9 @@
       motionSub: "होम पेज पर कोमल पंखुड़ियाँ व टिप्स (परीक्षा के दौरान स्वतः बंद)।",
       soundToggle: "कोमल साउंड इफ़ेक्ट्स",
       soundSub: "क्लिक, बुकमार्क चाइम और पूर्ण होने पर हल्की धुन (कभी भी म्यूट करें)।",
+      scratchTitle: "रफ़ वर्क स्क्रैचपैड",
+      antiCopyToggle: "परीक्षा कॉपी-सुरक्षा (Deterrent)",
+      antiCopySub: "सक्रिय परीक्षा के दौरान प्रश्नों को कॉपी करने व राइट-क्लिक को रोकता है।",
       secs: "सेकंड",
       webhookToggle: "Google Sheets सिंक",
       webhookSub: "सबमिट करने पर स्कोरकार्ड भेजता है (वैकल्पिक)।",
@@ -186,7 +197,7 @@
       heroEyebrow: "म.प्र. उच्च न्यायालय जिला कोर्ट • अभ्यर्थी प्रारंभिक CBT पोर्टल",
       heroTitle: "15 जनवरी के लिए तैयार हैं, {name}?",
       heroDesc:
-        "लेवल 1 से लेवल 3 तक की आपकी संपूर्ण द्विभाषी टेस्ट सीरीज़ (सेट 47–51+) — संतुलित विकल्प शफ़ल, अनुभाग ड्रिल, मिस्टेक नोटबुक, विश्लेषण और सुरक्षित अभ्यर्थी लॉगिन।",
+        "लेवल 1 से लेवल 3 तक की आपकी संपूर्ण द्विभाषी टेस्ट सीरीज़ (सेट 47–55+) — संतुलित विकल्प शफ़ल, फ़्लैशकार्ड, टाइपिंग लैब, टैबलेट स्क्रैचपैड, मिस्टेक नोटबुक और विश्लेषण।",
       startNewBtn: "⚡ मॉक सेट 47 शुरू करें",
       countdownLabel: "परीक्षा उलटी गिनती",
       days: "दिन",
@@ -673,6 +684,10 @@
       { label: hi ? "📓 मिस्टेक नोटबुक" : "📓 Mistake Notebook", hint: "View", run: () => showView("mistakes") },
       { label: hi ? "📊 प्रदर्शन विश्लेषण" : "📊 Analytics & Ledger", hint: "View", run: () => showView("analytics") },
       { label: hi ? "⚖️ परीक्षा ब्लूप्रिंट" : "⚖️ Exam Blueprint", hint: "View", run: () => showView("blueprint") },
+      { label: hi ? "🃏 फ़्लैशकार्ड रिवीज़न" : "🃏 Flashcards Deck", hint: "Lab", run: () => { labTab = "flashcards"; showView("tools"); } },
+      { label: hi ? "⌨ टाइपिंग WPM लैब" : "⌨ Typing WPM Lab", hint: "Lab", run: () => { labTab = "typing"; showView("tools"); } },
+      { label: hi ? "🎯 कमज़ोर विषय ऑटो-क्विज़" : "🎯 Weak-Topic Auto-Quiz", hint: "Drill", run: () => launchWeakTopicQuiz() },
+      { label: hi ? "📜 नियम, गोपनीयता व अस्वीकरण" : "📜 Terms & Legal Notice", hint: "Modal", run: () => { const m = document.getElementById("terms-modal"); if (m) m.classList.remove("hidden"); } },
       { label: hi ? "⚙ सेटिंग्स" : "⚙ Settings & Profile", hint: "Modal", run: () => openSettingsModal() },
     ].forEach((x) => items.push({ group: hi ? "त्वरित क्रियाएँ" : "Quick Actions", label: x.label, hint: x.hint, run: x.run }));
 
@@ -1560,7 +1575,7 @@
     currentView = name;
     document.getElementById("exam-shell").classList.add("hidden");
     document.getElementById("portal-shell").classList.remove("hidden");
-    ["home", "results", "mistakes", "analytics", "blueprint"].forEach((v) => {
+    ["home", "results", "mistakes", "analytics", "tools", "blueprint"].forEach((v) => {
       document.getElementById("view-" + v).classList.toggle("hidden", v !== name);
     });
     document.querySelectorAll(".nav-pill[data-view]").forEach((b) => {
@@ -1577,6 +1592,7 @@
     else if (currentView === "results") renderResults();
     else if (currentView === "mistakes") renderMistakes();
     else if (currentView === "analytics") renderAnalytics();
+    else if (currentView === "tools") renderToolsLab();
     else if (currentView === "blueprint") renderBlueprint();
   }
 
@@ -1969,6 +1985,17 @@
         <h2>⚡ ${settings.lang === "hi" ? "त्वरित अनुभाग-वार अभ्यास" : "Quick Sectional Practice"}</h2>
         <span>${settings.lang === "hi" ? "सभी सक्रिय सेटों से ताज़ा 20 प्रश्नों की ड्रिल" : "20 mixed bilingual questions per subject"}</span>
       </div>
+      <div class="weak-quiz-bar">
+        <div>
+          <strong>🎯 ${settings.lang === "hi" ? "कमज़ोर विषय ऑटो-क्विज़ एवं प्रैक्टिस लैब" : "Weak-Topic Auto-Quiz & Practice Lab"}</strong>
+          <span>${settings.lang === "hi" ? "आपके पिछले स्कोर से सबसे कमज़ोर विषयों के 20 प्रश्न, या 2-मिनट फ़्लैशकार्ड व टाइपिंग WPM अभ्यास।" : "Auto-targets your lowest-accuracy sections (20 Qs), or hop into Flashcards & Typing WPM Lab."}</span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm btn-primary" id="home-weak-quiz-btn">🎯 ${settings.lang === "hi" ? "ऑटो-क्विज़ (20 प्रश्न)" : "Weak-Topic Quiz"}</button>
+          <button type="button" class="btn btn-sm" id="home-fc-btn">🃏 ${settings.lang === "hi" ? "फ़्लैशकार्ड" : "Flashcards"}</button>
+          <button type="button" class="btn btn-sm" id="home-type-btn">⌨ ${settings.lang === "hi" ? "टाइपिंग WPM" : "Typing Lab"}</button>
+        </div>
+      </div>
       <div class="sectional-strip">${secDrillsHtml}</div>
 
       <div class="section-tabs" role="tablist">
@@ -2021,6 +2048,13 @@
     syncAmbientUi();
     if (!qotdCurrent) loadQotdQuestion(qotdOffset);
     else renderQotdBody();
+
+    const wqBtn = document.getElementById("home-weak-quiz-btn");
+    if (wqBtn) wqBtn.addEventListener("click", () => launchWeakTopicQuiz());
+    const hFcBtn = document.getElementById("home-fc-btn");
+    if (hFcBtn) hFcBtn.addEventListener("click", () => { labTab = "flashcards"; showView("tools"); });
+    const hTpBtn = document.getElementById("home-type-btn");
+    if (hTpBtn) hTpBtn.addEventListener("click", () => { labTab = "typing"; showView("tools"); });
 
     const qotdNext = document.getElementById("qotd-next-btn");
     if (qotdNext) {
@@ -2333,6 +2367,10 @@
     document.getElementById("pause-overlay").classList.add("hidden");
     applyFontScale(settings.fontScale);
     closeMobilePalette();
+    const sd = document.getElementById("scratchpad-drawer");
+    if (sd) sd.classList.add("hidden");
+    const stg = document.getElementById("exam-question-stage");
+    if (stg) stg.classList.toggle("exam-anti-copy", settings.antiCopy !== false);
     renderExamHeader();
     renderExamSections();
     renderExamQuestion();
@@ -2345,6 +2383,8 @@
     if (!activeExam) return showView("home");
     persistActiveSession();
     stopExamTick();
+    const sd = document.getElementById("scratchpad-drawer");
+    if (sd) sd.classList.add("hidden");
     activeExam = null;
     showView("home");
     if (settings.motion !== false) startFxCanvas();
@@ -2971,6 +3011,7 @@
           <div class="motiv-banner">${escapeHtml(r.motiv || "Every full mock sharpens your exam-hall calm!")}</div>
           <div class="score-actions">
             ${(r.wrong + r.skipped > 0 && r.items.length) ? `<button class="btn btn-primary" id="res-retake-missed">🎯 ${settings.lang === "hi" ? "गलत व छोड़े पुनः हल करें" : "Drill Wrong & Skipped"} (${r.wrong + r.skipped})</button>` : ""}
+            <button class="btn" id="res-png">🖼 ${settings.lang === "hi" ? "स्कोरकार्ड PNG" : "Save PNG Card"}</button>
             <button class="btn" id="res-print">🖨️ ${settings.lang === "hi" ? "प्रिंट / PDF" : "Print / PDF"}</button>
             <button class="btn" id="res-whatsapp">📲 ${settings.lang === "hi" ? "WhatsApp शेयर" : "Share WhatsApp"}</button>
             <button class="btn" id="res-reattempt">↻ ${t("reattempt")}</button>
@@ -3059,6 +3100,8 @@
     document.getElementById("rev-sec-select").addEventListener("change", (e) => {
       reviewSecFilter = e.target.value; renderResults();
     });
+    const pngBtn = document.getElementById("res-png");
+    if (pngBtn) pngBtn.addEventListener("click", () => downloadScorecardPng(r));
     document.getElementById("res-print").addEventListener("click", () => window.print());
     document.getElementById("res-hub").addEventListener("click", () => showView("home"));
     document.getElementById("res-mistakes").addEventListener("click", () => showView("mistakes"));
@@ -3523,6 +3566,12 @@
     if (mEl) mEl.checked = settings.motion !== false;
     const sEl = document.getElementById("set-sound");
     if (sEl) sEl.checked = settings.sound !== false;
+    const acEl = document.getElementById("set-anticopy");
+    if (acEl) acEl.checked = settings.antiCopy !== false;
+    const sbU = document.getElementById("set-sb-url");
+    if (sbU) sbU.value = settings.sbUrl || "";
+    const sbK = document.getElementById("set-sb-key");
+    if (sbK) sbK.value = settings.sbKey || "";
     document.getElementById("set-webhook-on").checked = !!settings.webhookEnabled;
     document.getElementById("set-webhook-url").value = settings.webhookUrl || DEFAULT_WEBHOOK;
     renderThemeSwatches();
@@ -3546,6 +3595,12 @@
     if (mEl) settings.motion = mEl.checked;
     const sEl = document.getElementById("set-sound");
     if (sEl) settings.sound = sEl.checked;
+    const acEl = document.getElementById("set-anticopy");
+    if (acEl) settings.antiCopy = acEl.checked;
+    const sbU = document.getElementById("set-sb-url");
+    if (sbU) settings.sbUrl = sbU.value.trim();
+    const sbK = document.getElementById("set-sb-key");
+    if (sbK) settings.sbKey = sbK.value.trim();
     settings.webhookEnabled = document.getElementById("set-webhook-on").checked;
     settings.webhookUrl = document.getElementById("set-webhook-url").value.trim();
     saveJson(STORE.settings, settings);
@@ -3666,6 +3721,11 @@
           errEl.textContent = hi ? "दोनों पासवर्ड मेल नहीं खा रहे हैं।" : "Passwords do not match.";
           errEl.classList.remove("hidden"); return;
         }
+        const termsChk = document.getElementById("reg-terms");
+        if (termsChk && !termsChk.checked) {
+          errEl.textContent = hi ? "कृपया आगे बढ़ने से पहले नियम एवं शर्तें स्वीकार करें।" : "Please accept the Terms & Single-User License to continue.";
+          errEl.classList.remove("hidden"); return;
+        }
         if (accounts.some((a) => a.email.toLowerCase() === email)) {
           errEl.textContent = hi ? "यह ईमेल आईडी पहले से पंजीकृत है — लॉगिन टैब चुनें।" : "That email is already registered — please sign in.";
           errEl.classList.remove("hidden"); return;
@@ -3733,6 +3793,8 @@
     window.addEventListener("resize", () => {
       if (window.__MPHC_FX_RESIZE__) window.__MPHC_FX_RESIZE__();
       syncNavGlideBar();
+      const sd = document.getElementById("scratchpad-drawer");
+      if (sd && !sd.classList.contains("hidden")) sizeScratchCanvas();
     });
     // Tactile ink ripple on click/tap & delicate canvas sparkle burst (front page)
     document.addEventListener("pointerdown", (e) => {
@@ -3870,6 +3932,10 @@
         if (cm) cm.classList.add("hidden");
         const gm = document.getElementById("exam-gate-modal");
         if (gm) gm.classList.add("hidden");
+        const tm = document.getElementById("terms-modal");
+        if (tm) tm.classList.add("hidden");
+        const sd = document.getElementById("scratchpad-drawer");
+        if (sd) sd.classList.add("hidden");
         closeMobilePalette();
         return;
       }
@@ -3886,8 +3952,584 @@
       else if (k === "m") { e.preventDefault(); markAndNext(); }
       else if (k === "l") { e.preventDefault(); applyLanguage(settings.lang === "en" ? "hi" : "en"); }
       else if (k === "t") { e.preventDefault(); activeExam.sess.traps = !activeExam.sess.traps; renderExamHeader(); renderExamQuestion(); }
+      else if (k === "s") { e.preventDefault(); toggleScratchpad(); }
     });
   }
+
+  // ─── v12: WEAK-TOPIC AUTO-QUIZ, FLASHCARDS, TYPING LAB, SCRATCHPAD, PNG SCORECARD & PWA ───
+  let labTab = "flashcards"; // flashcards | typing
+  let fcCat = "all";
+  let fcIdx = 0;
+  let fcFlipped = false;
+  let fcKnown = loadJson("mphc_portal_fc_known_v1", {});
+  let typingLang = "en";
+  let typingDurSec = 120;
+  let typingPassageIdx = 0;
+  let typingStartedAt = null;
+  let typingTimerHandle = null;
+  let typingFinished = false;
+  let typingBestWpm = loadJson("mphc_portal_typing_best_v1", { en: 0, hi: 0 });
+  let deferredInstallPrompt = null;
+
+  const FLASHCARDS = [
+    { id: "mp1", cat: "MP GK", frontEn: "Principal Seat & Benches of MP High Court?", frontHi: "म.प्र. उच्च न्यायालय की मुख्य पीठ व खंडपीठ?", backEn: "Principal Seat: Jabalpur (1956) • Benches: Indore & Gwalior (1968).", backHi: "मुख्य पीठ: जबलपुर (1956) • खंडपीठ: इंदौर व ग्वालियर (1968)।" },
+    { id: "mp2", cat: "MP GK", frontEn: "First Chief Justice of MP High Court?", frontHi: "म.प्र. उच्च न्यायालय के प्रथम मुख्य न्यायाधीश?", backEn: "Justice M. Hidayatullah (later CJI & Acting President of India).", backHi: "न्यायमूर्ति एम. हिदायतुल्लाह (बाद में CJI व कार्यवाहक राष्ट्रपति)।" },
+    { id: "mp3", cat: "MP GK", frontEn: "Security Paper Mill vs Bank Note Press?", frontHi: "सिक्योरिटी पेपर मिल बनाम बैंक नोट प्रेस?", backEn: "Paper Mill: Narmadapuram • Bank Note Press: Dewas • Newsprint: Nepanagar.", backHi: "पेपर मिल: नर्मदापुरम • बैंक नोट प्रेस: देवास • अखबारी कागज़: नेपानगर।" },
+    { id: "mp4", cat: "MP GK", frontEn: "MP's 3 UNESCO World Heritage Sites?", frontHi: "म.प्र. के 3 यूनेस्को विश्व धरोहर स्थल?", backEn: "Khajuraho (1986), Sanchi Stupa (1989), Bhimbetka Caves (2003).", backHi: "खजुराहो (1986), साँची स्तूप (1989), भीमबेटका गुफाएँ (2003)।" },
+    { id: "mp5", cat: "MP GK", frontEn: "Narmada & Tapti origins?", frontHi: "नर्मदा और ताप्ती के उद्गम स्थल?", backEn: "Narmada: Amarkantak (Anuppur) • Tapti: Multai (Betul). Both flow West!", backHi: "नर्मदा: अमरकंटक (अनूपपुर) • ताप्ती: मुलताई (बैतूल)। दोनों पश्चिमगामी!" },
+    { id: "mp6", cat: "MP GK", frontEn: "State Bird, Tree & Sport of MP?", frontHi: "म.प्र. का राजकीय पक्षी, वृक्ष एवं खेल?", backEn: "Bird: Dudhraj (Paradise Flycatcher) • Tree: Banyan • Sport: Mallakhamb.", backHi: "पक्षी: दूधराज • वृक्ष: बरगद • खेल: मलखंभ।" },
+    { id: "lm1", cat: "Legal Maxims", frontEn: "Res Judicata", frontHi: "Res Judicata (पूर्व न्याय)", backEn: "A matter already finally decided by a competent court cannot be re-litigated.", backHi: "सक्षम न्यायालय द्वारा निर्णित मामला पुनः विचारित नहीं हो सकता (CPC Sec 11)।" },
+    { id: "lm2", cat: "Legal Maxims", frontEn: "Audi Alteram Partem", frontHi: "Audi Alteram Partem", backEn: "'Hear the other side' — core rule of Natural Justice.", backHi: "'दूसरे पक्ष को भी सुनें' — नैसर्गिक न्याय का मूल सिद्धांत।" },
+    { id: "lm3", cat: "Legal Maxims", frontEn: "Stare Decisis", frontHi: "Stare Decisis", backEn: "Stand by decided precedents (binding ratio of higher courts, Art. 141).", backHi: "पूर्व निर्णयों (नज़ीर) का पालन करना — अनु. 141 से संबंधित।" },
+    { id: "lm4", cat: "Legal Maxims", frontEn: "Ultra Vires", frontHi: "Ultra Vires", backEn: "Beyond the lawful powers or authority granted by law/constitution.", backHi: "विधि या संविधान द्वारा प्रदत्त अधिकार क्षेत्र से बाहर।" },
+    { id: "lm5", cat: "Legal Maxims", frontEn: "Caveat Emptor", frontHi: "Caveat Emptor", backEn: "'Let the buyer beware' — buyer must inspect quality before purchasing.", backHi: "'क्रेता सावधान रहे' — क्रय से पूर्व गुणवत्ता जाँचना खरीदार की ज़िम्मेदारी।" },
+    { id: "lm6", cat: "Legal Maxims", frontEn: "Amicus Curiae", frontHi: "Amicus Curiae", backEn: "'Friend of the court' — impartial advisor assisting the court in a case.", backHi: "'न्यायालय मित्र' — किसी मामले में कोर्ट की सहायता करने वाला निष्पक्ष विशेषज्ञ।" },
+    { id: "hi1", cat: "Hindi", frontEn: "उच्च न्यायालय vs उच्चतम न्यायालय — 'अभिलेख न्यायालय' अनुच्छेद?", frontHi: "'अभिलेख न्यायालय' (Court of Record) अनुच्छेद?", backEn: "SC = Article 129 • High Court = Article 215.", backHi: "उच्चतम न्यायालय = अनु. 129 • उच्च न्यायालय = अनु. 215।" },
+    { id: "hi2", cat: "Hindi", frontEn: "शुद्ध वर्तनी: कवियित्री / कवयित्री?", frontHi: "शुद्ध वर्तनी चुनें: कवियित्री या कवयित्री?", backEn: "शुद्ध: कवयित्री • उज्ज्वल • ज्योत्स्ना • आशीर्वाद • शृंगार", backHi: "कवयित्री (क-व-यि-त्री), उज्ज्वल (दो आधे ज), आशीर्वाद ('व' पर रेफ़)।" },
+    { id: "hi3", cat: "Hindi", frontEn: "उपमा बनाम रूपक अलंकार?", frontHi: "उपमा व रूपक अलंकार में अंतर?", backEn: "उपमा में सा/सी/सम/सरिस जैसे वाचक शब्द होते हैं; रूपक में सीधा आरोप (जैसे: मुख चंद्र है)।", backHi: "उपमा = तुलना ('सा/सम'); रूपक = अभेद आरोप ('चरण-कमल')।" },
+    { id: "hi4", cat: "Hindi", frontEn: "निः + चल = ? (संधि भेद)", frontHi: "निः + चल में कौन-सी संधि है?", backEn: "निश्चल — विसर्ग संधि (निः + च/छ/श → निश्)।", backHi: "विसर्ग संधि: निः + चल = निश्चल; दुः + शासन = दुःशासन।" },
+    { id: "hi5", cat: "Hindi", frontEn: "तत्सम-तद्भव: अक्षि, घृत, कर्पूर?", frontHi: "तद्भव बताएँ: अक्षि, घृत, कर्पूर?", backEn: "अक्षि → आँख • घृत → घी • कर्पूर → कपूर।", backHi: "तत्सम (संस्कृतनिष्ठ) → तद्भव (बदला रूप): आँख, घी, कपूर।" },
+    { id: "hi6", cat: "Hindi", frontEn: "Affidavit, Summons, Stay Order — हिंदी शब्द?", frontHi: "Affidavit, Summons, Stay Order का हिंदी रूप?", backEn: "शपथ-पत्र (Affidavit) • समन/आह्वान-पत्र (Summons) • स्थगन आदेश (Stay Order)।", backHi: "आधिकारिक विधिक शब्दावली — परीक्षा में बार-बार पूछी जाती है।" },
+    { id: "en1", cat: "English", frontEn: "At sixes and sevens", frontHi: "Idiom: At sixes and sevens", backEn: "In a state of total disorder or confusion.", backHi: "पूरी तरह अव्यवस्थित या उलझन में।" },
+    { id: "en2", cat: "English", frontEn: "Hardly had he arrived ___ the phone rang.", frontHi: "Hardly / Scarcely के साथ संयोजक?", backEn: "Hardly / Scarcely → WHEN • No sooner → THAN.", backHi: "Hardly/Scarcely के बाद WHEN और No sooner के बाद THAN आता है।" },
+    { id: "en3", cat: "English", frontEn: "Affect vs Effect", frontHi: "Affect बनाम Effect?", backEn: "Affect = Verb (to influence) • Effect = Noun (result/outcome).", backHi: "Affect = क्रिया (प्रभावित करना) • Effect = संज्ञा (परिणाम/प्रभाव)।" },
+    { id: "en4", cat: "English", frontEn: "One word: Killing of a king / brother / self?", frontHi: "राजा / भाई / स्वयं की हत्या?", backEn: "King: Regicide • Brother: Fratricide • Self: Suicide • Mother: Matricide.", backHi: "Regicide (राजहत्या), Fratricide (भ्रातृहत्या), Matricide (मातृहत्या)।" },
+    { id: "en5", cat: "English", frontEn: "Abstain ___ vs Refrain ___ vs Prevent ___?", frontHi: "Abstain, Refrain, Prevent के साथ preposition?", backEn: "All take FROM + V-ing / noun (e.g., abstain from voting).", backHi: "तीनों के साथ 'from' लगता है।" },
+    { id: "en6", cat: "English", frontEn: "Principal vs Principle", frontHi: "Principal बनाम Principle?", backEn: "Principal = Head of school / main sum • Principle = Moral rule / law.", backHi: "Principal = प्रधानाचार्य/मूलधन • Principle = सिद्धांत।" },
+    { id: "cp1", cat: "Computer", frontEn: "IPv4 vs IPv6 bit length?", frontHi: "IPv4 और IPv6 कितने बिट के होते हैं?", backEn: "IPv4 = 32-bit (4 octets) • IPv6 = 128-bit (hexadecimal).", backHi: "IPv4 = 32 बिट • IPv6 = 128 बिट।" },
+    { id: "cp2", cat: "Computer", frontEn: "SMTP vs IMAP vs POP3?", frontHi: "ईमेल प्रोटोकॉल: SMTP, IMAP, POP3?", backEn: "SMTP = Send mail (Port 25/587) • IMAP/POP3 = Receive mail.", backHi: "SMTP = भेजना • IMAP/POP3 = प्राप्त करना।" },
+    { id: "cp3", cat: "Computer", frontEn: "F5 vs Shift+F5 in PowerPoint?", frontHi: "PowerPoint में F5 बनाम Shift+F5?", backEn: "F5 = Start slideshow from Slide 1 • Shift+F5 = From current slide.", backHi: "F5 = शुरुआत से • Shift+F5 = वर्तमान स्लाइड से।" },
+    { id: "cp4", cat: "Computer", frontEn: "Excel: Relative A1 vs Absolute $A$1?", frontHi: "Excel में $A$1 का अर्थ?", backEn: "$ locks row & column so the reference stays fixed when copied.", backHi: "$ चिह्न सेल को फ़िक्स (लॉक) करता है (Absolute Reference)।" },
+    { id: "cp5", cat: "Computer", frontEn: "Ctrl+Shift+Esc vs Win+L vs F7?", frontHi: "Ctrl+Shift+Esc, Win+L, F7 शॉर्टकट?", backEn: "Task Manager • Lock Screen • Spell & Grammar Check (MS Word).", backHi: "टास्क मैनेजर • स्क्रीन लॉक • स्पेलिंग जाँच।" },
+    { id: "cp6", cat: "Computer", frontEn: "Phishing vs Vishing vs Smishing?", frontHi: "फ़िशिंग, विशिंग, स्मिशिंग में अंतर?", backEn: "Phishing = Email/Web • Vishing = Voice call • Smishing = SMS fraud.", backHi: "Phishing = ईमेल/लिंक • Vishing = कॉल • Smishing = SMS।" },
+  ];
+
+  const TYPING_PASSAGES = {
+    en: [
+      "The High Court of Madhya Pradesh is the apex judicial institution of the state with its principal seat at Jabalpur and permanent benches at Indore and Gwalior. Calm reading, accurate spelling, and steady rhythm matter far more than frantic rushing during district court typing and stenography skill examinations.",
+      "Article 215 of the Constitution of India declares every High Court to be a Court of Record enjoying all powers to punish for contempt of itself. Consistent daily practice improves both keyboard muscle memory and proof-reading focus for administrative and clerical appointments across judicial establishments.",
+      "Good time management inside a computer based examination hall begins with answering familiar questions cleanly and flagging doubtful items for calm review. Never leave easy marks behind, double check negative words like NOT and EXCEPT, and maintain proper posture while typing long legal dictation paragraphs.",
+    ],
+    hi: [
+      "मध्य प्रदेश उच्च न्यायालय राज्य की सर्वोच्च न्यायिक संस्था है। इसकी मुख्य पीठ जबलपुर में स्थित है तथा इंदौर और ग्वालियर में इसकी दो स्थायी खंडपीठ कार्यरत हैं। नियमित अभ्यास से गति और शुद्धता दोनों में निरंतर सुधार होता है।",
+      "न्यायालयीन परीक्षाओं में धैर्य, सटीक वर्तनी और एकाग्रता सफलता की प्रमुख कुंजी हैं। प्रतिदिन कम से कम पंद्रह मिनट शांत मन से टाइपिंग अभ्यास करने से अशुद्धियाँ कम होती हैं और आत्मविश्वास बढ़ता है।",
+    ],
+  };
+
+  async function launchWeakTopicQuiz() {
+    const mocks = getAllMocks();
+    if (!mocks.length) return toast(settings.lang === "hi" ? "कोई मॉक उपलब्ध नहीं" : "No mocks loaded yet");
+    // Score each section's accuracy from candidate history
+    const secTot = [0, 0, 0, 0, 0];
+    const secOk = [0, 0, 0, 0, 0];
+    for (const h of history) {
+      if (Array.isArray(h.secStats)) {
+        h.secStats.forEach((st, i) => {
+          if (i < 5 && st) {
+            secTot[i] += (st.correct || 0) + (st.wrong || 0) + (st.skipped || 0);
+            secOk[i] += st.correct || 0;
+          }
+        });
+      }
+    }
+    const ranked = [0, 1, 2, 3, 4]
+      .map((id) => ({ id, acc: secTot[id] > 0 ? secOk[id] / secTot[id] : 0.5 }))
+      .sort((a, b) => a.acc - b.acc);
+    // Weight 20 questions toward weakest 2–3 sections (or balanced 4 each if no history)
+    const hasHist = secTot.some((n) => n > 0);
+    const quotas = hasHist
+      ? { [ranked[0].id]: 7, [ranked[1].id]: 5, [ranked[2].id]: 4, [ranked[3].id]: 2, [ranked[4].id]: 2 }
+      : { 0: 4, 1: 4, 2: 4, 3: 4, 4: 4 };
+    setLoading(true, settings.lang === "hi" ? "कमज़ोर विषय क्विज़ तैयार हो रहा है…" : "Building Weak-Topic Auto-Quiz…");
+    try {
+      const buckets = [[], [], [], [], []];
+      const seen = new Set();
+      for (const m of mocks) {
+        const payload = await loadMockPayload(m);
+        for (const q of (payload.questions || [])) {
+          const key = (q.en_q || "").trim().toLowerCase();
+          if (seen.has(key)) continue;
+          seen.add(key);
+          if (q.sec >= 0 && q.sec < 5) buckets[q.sec].push(q);
+        }
+      }
+      const picked = [];
+      const rng = mulberry32(Math.floor(Math.random() * 2147483647) || 919);
+      for (let s = 0; s < 5; s++) {
+        const arr = buckets[s];
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(rng() * (i + 1));
+          const tmp = arr[i]; arr[i] = arr[j]; arr[j] = tmp;
+        }
+        picked.push(...arr.slice(0, quotas[s] || 0));
+      }
+      setLoading(false);
+      const focusName = hasHist ? secName(ranked[0].id, true) : (settings.lang === "hi" ? "सभी विषय" : "Mixed");
+      launchDrill(
+        `Weak-Topic Auto-Quiz (Focus: ${focusName})`,
+        `कमज़ोर विषय ऑटो-क्विज़ (फ़ोकस: ${focusName})`,
+        picked.slice(0, 20),
+        null
+      );
+    } catch (err) {
+      setLoading(false);
+      toast("Error: " + err.message, 4000);
+    }
+  }
+
+  function renderToolsLab() {
+    const el = document.getElementById("view-tools");
+    if (!el) return;
+    const hi = settings.lang === "hi";
+    el.innerHTML = `
+      <div class="page-head">
+        <div>
+          <h1>🧪 ${hi ? "प्रैक्टिस लैब — फ़्लैशकार्ड व टाइपिंग WPM" : "Practice Lab — Flashcards & Typing WPM"}</h1>
+          <p>${hi ? "टैबलेट पर 2-मिनट में तेज़ रिवीज़न और AG-3 / स्टेनो टाइपिंग अभ्यास।" : "Fast 2-minute tablet revision cards and court-style typing speed & accuracy drills."}</p>
+        </div>
+      </div>
+      <div class="lab-tabs">
+        <button type="button" class="lab-tab ${labTab === "flashcards" ? "active" : ""}" data-lab-tab="flashcards">🃏 ${hi ? "फ़्लैशकार्ड डेक (30)" : "Flashcards Deck (30)"}</button>
+        <button type="button" class="lab-tab ${labTab === "typing" ? "active" : ""}" data-lab-tab="typing">⌨ ${hi ? "टाइपिंग / WPM लैब" : "Typing / WPM Lab"}</button>
+      </div>
+      <div id="lab-body"></div>
+    `;
+    el.querySelectorAll("[data-lab-tab]").forEach((b) => {
+      b.addEventListener("click", () => {
+        if (typingTimerHandle) { clearInterval(typingTimerHandle); typingTimerHandle = null; }
+        labTab = b.dataset.labTab;
+        playSfx("tap");
+        renderToolsLab();
+      });
+    });
+    if (labTab === "flashcards") renderFlashcardsPane();
+    else renderTypingPane();
+  }
+
+  function renderFlashcardsPane() {
+    const body = document.getElementById("lab-body");
+    if (!body) return;
+    const hi = settings.lang === "hi";
+    const cats = ["all", "MP GK", "Legal Maxims", "Hindi", "English", "Computer"];
+    const deck = fcCat === "all" ? FLASHCARDS : FLASHCARDS.filter((c) => c.cat === fcCat);
+    if (fcIdx >= deck.length) fcIdx = 0;
+    if (fcIdx < 0) fcIdx = deck.length - 1;
+    const card = deck[fcIdx];
+    const knownCount = FLASHCARDS.filter((c) => fcKnown[c.id]).length;
+    const isKnown = !!fcKnown[card.id];
+    body.innerHTML = `
+      <div class="fc-cats">
+        ${cats.map((c) => `<button type="button" class="fc-cat-pill ${fcCat === c ? "active" : ""}" data-fc-cat="${escapeHtml(c)}">${c === "all" ? (hi ? "सभी (30)" : "All (30)") : escapeHtml(c)}</button>`).join("")}
+        <span style="margin-left:auto;align-self:center;font-size:0.8rem;font-weight:700;color:var(--success);">✓ ${knownCount}/${FLASHCARDS.length} ${hi ? "पक्का" : "mastered"}</span>
+      </div>
+      <div class="fc-stage">
+        <div class="fc-card ${fcFlipped ? "flipped" : ""}" id="fc-card-el" tabindex="0" role="button" aria-label="Tap to flip flashcard">
+          <div class="fc-face fc-front">
+            <div class="fc-face-top">
+              <span class="badge badge-lvl2">${escapeHtml(card.cat)}</span>
+              <span style="font-size:0.78rem;color:var(--text-soft);">${fcIdx + 1} / ${deck.length}</span>
+            </div>
+            <div>
+              <div class="fc-main-text">${escapeHtml(hi ? card.frontHi : card.frontEn)}</div>
+              <div class="fc-sub-text">${escapeHtml(hi ? card.frontEn : card.frontHi)}</div>
+            </div>
+            <div class="fc-hint">${hi ? "उत्तर देखने के लिए कार्ड टैप करें" : "Tap card to flip & reveal answer"}</div>
+          </div>
+          <div class="fc-face fc-back">
+            <div class="fc-face-top">
+              <span class="badge badge-lvl1">ANSWER</span>
+              <span style="font-size:0.78rem;color:var(--text-soft);">${isKnown ? "✓ Mastered" : "Review"}</span>
+            </div>
+            <div>
+              <div class="fc-main-text" style="font-size:1.08rem;">${escapeHtml(hi ? card.backHi : card.backEn)}</div>
+              <div class="fc-sub-text">${escapeHtml(hi ? card.backEn : card.backHi)}</div>
+            </div>
+            <div class="fc-hint">${hi ? "वापस प्रश्न देखने हेतु टैप करें" : "Tap again to flip back"}</div>
+          </div>
+        </div>
+      </div>
+      <div class="fc-controls">
+        <button type="button" class="btn" id="fc-prev">← ${hi ? "पिछला" : "Prev"}</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn ${isKnown ? "btn-soft" : "btn-primary"}" id="fc-mark-known">${isKnown ? (hi ? "↺ रिव्यू में डालें" : "↺ Unmark") : (hi ? "✓ याद हो गया" : "✓ Got It")}</button>
+          <button type="button" class="btn" id="fc-shuffle">🔀 ${hi ? "क्रम बदलें" : "Shuffle"}</button>
+        </div>
+        <button type="button" class="btn" id="fc-next">${hi ? "अगला" : "Next"} →</button>
+      </div>
+    `;
+    const flipEl = document.getElementById("fc-card-el");
+    const doFlip = () => { fcFlipped = !fcFlipped; flipEl.classList.toggle("flipped", fcFlipped); playSfx("tap"); };
+    flipEl.addEventListener("click", doFlip);
+    flipEl.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); doFlip(); } });
+    body.querySelectorAll("[data-fc-cat]").forEach((b) => b.addEventListener("click", () => {
+      fcCat = b.dataset.fcCat; fcIdx = 0; fcFlipped = false; renderFlashcardsPane();
+    }));
+    document.getElementById("fc-prev").addEventListener("click", () => { fcIdx--; fcFlipped = false; playSfx("tap"); renderFlashcardsPane(); });
+    document.getElementById("fc-next").addEventListener("click", () => { fcIdx++; fcFlipped = false; playSfx("tap"); renderFlashcardsPane(); });
+    document.getElementById("fc-shuffle").addEventListener("click", () => {
+      fcIdx = Math.floor(Math.random() * deck.length); fcFlipped = false; playSfx("tap"); renderFlashcardsPane();
+    });
+    document.getElementById("fc-mark-known").addEventListener("click", () => {
+      if (fcKnown[card.id]) delete fcKnown[card.id];
+      else { fcKnown[card.id] = 1; playSfx("chime"); fcIdx++; fcFlipped = false; }
+      saveJson("mphc_portal_fc_known_v1", fcKnown);
+      renderFlashcardsPane();
+    });
+  }
+
+  function renderTypingPane() {
+    const body = document.getElementById("lab-body");
+    if (!body) return;
+    const hi = settings.lang === "hi";
+    const list = TYPING_PASSAGES[typingLang] || TYPING_PASSAGES.en;
+    const passage = list[typingPassageIdx % list.length];
+    typingStartedAt = null;
+    typingFinished = false;
+    if (typingTimerHandle) { clearInterval(typingTimerHandle); typingTimerHandle = null; }
+    body.innerHTML = `
+      <div class="kpi-strip typing-kpi-strip" style="margin-bottom:14px;">
+        <div class="kpi-card"><div class="kpi-label">${hi ? "शेष समय" : "Time Left"}</div><div class="kpi-val primary" id="tp-time">${formatClock(typingDurSec)}</div><div class="kpi-sub">${typingDurSec / 60} min drill</div></div>
+        <div class="kpi-card"><div class="kpi-label">Net WPM</div><div class="kpi-val" id="tp-wpm">0</div><div class="kpi-sub">${hi ? "शब्द/मिनट" : "words / min"}</div></div>
+        <div class="kpi-card"><div class="kpi-label">${hi ? "सटीकता" : "Accuracy"}</div><div class="kpi-val success" id="tp-acc">100%</div><div class="kpi-sub" id="tp-err">0 errors</div></div>
+        <div class="kpi-card"><div class="kpi-label">${hi ? "सर्वश्रेष्ठ WPM" : "Best WPM"}</div><div class="kpi-val" id="tp-best">${typingBestWpm[typingLang] || 0}</div><div class="kpi-sub">${typingLang.toUpperCase()}</div></div>
+      </div>
+      <div class="typing-bar">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm ${typingLang === "en" ? "btn-primary" : ""}" data-tp-lang="en">English</button>
+          <button type="button" class="btn btn-sm ${typingLang === "hi" ? "btn-primary" : ""}" data-tp-lang="hi">हिंदी (Unicode)</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          ${[60, 120, 180, 300].map((d) => `<button type="button" class="btn btn-sm ${typingDurSec === d ? "btn-soft" : ""}" data-tp-dur="${d}">${d / 60}m</button>`).join("")}
+          <button type="button" class="btn btn-sm" id="tp-new-btn">↻ ${hi ? "नया अनुच्छेद" : "Next Passage"}</button>
+        </div>
+      </div>
+      <div class="typing-passage" id="tp-passage"></div>
+      <textarea id="tp-input" class="typing-input" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="${hi ? "यहाँ टाइप करना शुरू करें — टाइमर अपने-आप शुरू होगा…" : "Start typing here — timer starts on your first keystroke…"}"></textarea>
+    `;
+    const passEl = document.getElementById("tp-passage");
+    const inpEl = document.getElementById("tp-input");
+    const paintPassage = (typed) => {
+      let html = "";
+      for (let i = 0; i < passage.length; i++) {
+        const ch = escapeHtml(passage[i]);
+        if (i < typed.length) html += typed[i] === passage[i] ? `<span class="tc-ok">${ch}</span>` : `<span class="tc-bad">${ch}</span>`;
+        else if (i === typed.length) html += `<span class="tc-cur">${ch}</span>`;
+        else html += ch;
+      }
+      passEl.innerHTML = html;
+    };
+    const updateMetrics = () => {
+      const typed = inpEl.value;
+      const elapsedSec = typingStartedAt ? Math.max(1, (Date.now() - typingStartedAt) / 1000) : 1;
+      const leftSec = typingStartedAt ? Math.max(0, typingDurSec - Math.floor(elapsedSec)) : typingDurSec;
+      let correct = 0, errors = 0;
+      for (let i = 0; i < typed.length; i++) {
+        if (typed[i] === passage[i]) correct++;
+        else errors++;
+      }
+      const wpm = Math.max(0, Math.round((correct / 5) / (elapsedSec / 60)));
+      const acc = typed.length ? Math.round((correct / typed.length) * 100) : 100;
+      const tEl = document.getElementById("tp-time");
+      if (tEl) tEl.textContent = formatClock(leftSec);
+      const wEl = document.getElementById("tp-wpm");
+      if (wEl) wEl.textContent = String(wpm);
+      const aEl = document.getElementById("tp-acc");
+      if (aEl) aEl.textContent = acc + "%";
+      const eEl = document.getElementById("tp-err");
+      if (eEl) eEl.textContent = `${errors} ${errors === 1 ? "error" : "errors"}`;
+      if ((leftSec === 0 || typed.length >= passage.length) && typingStartedAt && !typingFinished) {
+        typingFinished = true;
+        if (typingTimerHandle) { clearInterval(typingTimerHandle); typingTimerHandle = null; }
+        inpEl.disabled = true;
+        if (wpm > (typingBestWpm[typingLang] || 0)) {
+          typingBestWpm[typingLang] = wpm;
+          saveJson("mphc_portal_typing_best_v1", typingBestWpm);
+          const bEl = document.getElementById("tp-best");
+          if (bEl) bEl.textContent = String(wpm);
+        }
+        playSfx("success");
+        toast(`Typing complete! ${wpm} WPM • ${acc}% accuracy`, 4500);
+      }
+    };
+    paintPassage("");
+    inpEl.addEventListener("input", () => {
+      if (typingFinished) return;
+      if (!typingStartedAt && inpEl.value.length > 0) {
+        typingStartedAt = Date.now();
+        typingTimerHandle = setInterval(updateMetrics, 400);
+      }
+      paintPassage(inpEl.value);
+      updateMetrics();
+    });
+    body.querySelectorAll("[data-tp-lang]").forEach((b) => b.addEventListener("click", () => {
+      typingLang = b.dataset.tpLang; typingPassageIdx = 0; renderTypingPane();
+    }));
+    body.querySelectorAll("[data-tp-dur]").forEach((b) => b.addEventListener("click", () => {
+      typingDurSec = Number(b.dataset.tpDur); renderTypingPane();
+    }));
+    document.getElementById("tp-new-btn").addEventListener("click", () => {
+      typingPassageIdx++; renderTypingPane();
+    });
+  }
+
+  // ─── Tablet Rough-Work Scratchpad (touch / stylus / mouse) ───
+  let spInitDone = false;
+  let spTool = "pen";
+  let spStrokes = [];
+  let spCurStroke = null;
+  function sizeScratchCanvas() {
+    const cvs = document.getElementById("sp-canvas");
+    const wrap = document.getElementById("sp-wrap");
+    if (!cvs || !wrap) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.max(200, wrap.clientWidth);
+    const h = Math.max(150, wrap.clientHeight);
+    cvs.width = Math.floor(w * dpr);
+    cvs.height = Math.floor(h * dpr);
+    const ctx = cvs.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    redrawScratch();
+  }
+  function redrawScratch() {
+    const cvs = document.getElementById("sp-canvas");
+    if (!cvs) return;
+    const ctx = cvs.getContext("2d");
+    ctx.clearRect(0, 0, cvs.width, cvs.height);
+    for (const st of spStrokes) {
+      if (!st.pts.length) continue;
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      if (st.tool === "eraser") {
+        ctx.globalCompositeOperation = "destination-out";
+        ctx.lineWidth = 18;
+        ctx.strokeStyle = "#000";
+      } else if (st.tool === "hl") {
+        ctx.globalAlpha = 0.32;
+        ctx.lineWidth = 14;
+        ctx.strokeStyle = "#facc15";
+      } else if (st.tool === "blue") {
+        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = "#2563eb";
+      } else {
+        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = settings.theme === "slate" ? "#e2e8f0" : "#18261f";
+      }
+      ctx.beginPath();
+      ctx.moveTo(st.pts[0].x, st.pts[0].y);
+      for (let i = 1; i < st.pts.length; i++) ctx.lineTo(st.pts[i].x, st.pts[i].y);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+  function initScratchpad() {
+    if (spInitDone) return;
+    const cvs = document.getElementById("sp-canvas");
+    if (!cvs) return;
+    spInitDone = true;
+    const getPos = (e) => {
+      const r = cvs.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
+    cvs.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      try { cvs.setPointerCapture(e.pointerId); } catch (_) {}
+      spCurStroke = { tool: spTool, pts: [getPos(e)] };
+      spStrokes.push(spCurStroke);
+      redrawScratch();
+    });
+    cvs.addEventListener("pointermove", (e) => {
+      if (!spCurStroke) return;
+      e.preventDefault();
+      spCurStroke.pts.push(getPos(e));
+      redrawScratch();
+    });
+    const endStroke = () => { spCurStroke = null; };
+    cvs.addEventListener("pointerup", endStroke);
+    cvs.addEventListener("pointercancel", endStroke);
+    document.querySelectorAll("[data-sp-tool]").forEach((b) => b.addEventListener("click", () => {
+      spTool = b.dataset.spTool;
+      document.querySelectorAll("[data-sp-tool]").forEach((x) => x.classList.toggle("active", x === b));
+    }));
+    const undoBtn = document.getElementById("sp-undo-btn");
+    if (undoBtn) undoBtn.addEventListener("click", () => { spStrokes.pop(); redrawScratch(); });
+    const clrBtn = document.getElementById("sp-clear-btn");
+    if (clrBtn) clrBtn.addEventListener("click", () => { spStrokes = []; redrawScratch(); });
+    const grdBtn = document.getElementById("sp-grid-btn");
+    if (grdBtn) grdBtn.addEventListener("click", () => {
+      document.getElementById("sp-wrap").classList.toggle("with-grid");
+    });
+    const clsBtn = document.getElementById("sp-close-btn");
+    if (clsBtn) clsBtn.addEventListener("click", () => {
+      document.getElementById("scratchpad-drawer").classList.add("hidden");
+    });
+  }
+  function toggleScratchpad() {
+    const dr = document.getElementById("scratchpad-drawer");
+    if (!dr) return;
+    initScratchpad();
+    dr.classList.toggle("hidden");
+    if (!dr.classList.contains("hidden")) setTimeout(sizeScratchCanvas, 20);
+  }
+
+  // ─── Shareable Scorecard PNG (1080×1350) ───
+  function downloadScorecardPng(r) {
+    try {
+      const cvs = document.createElement("canvas");
+      cvs.width = 1080;
+      cvs.height = 1350;
+      const ctx = cvs.getContext("2d");
+      // Background
+      const bg = ctx.createLinearGradient(0, 0, 1080, 1350);
+      bg.addColorStop(0, "#153d2c");
+      bg.addColorStop(1, "#0d241b");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 1080, 1350);
+      // Outer hairline card
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(64, 72, 952, 1206, 20);
+      else ctx.rect(64, 72, 952, 1206);
+      ctx.fill();
+      // Header bar
+      ctx.fillStyle = "#256b4d";
+      ctx.fillRect(64, 72, 952, 180);
+      ctx.fillStyle = "#f5d98a";
+      ctx.font = "700 22px system-ui, -apple-system, sans-serif";
+      ctx.fillText("MPHC DISTRICT COURT AG-3 / STENO PRELIMS CBT", 112, 134);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "800 38px system-ui, -apple-system, sans-serif";
+      ctx.fillText(String(r.title || "Mock Scorecard").slice(0, 42), 112, 192);
+      ctx.fillStyle = "#d7ebe0";
+      ctx.font = "600 22px system-ui, -apple-system, sans-serif";
+      ctx.fillText(`Candidate: ${settings.candidateName || "Candidate"}${settings.candidateUsername ? ` (@${settings.candidateUsername})` : ""}`, 112, 228);
+      // Score badge
+      ctx.fillStyle = "#16261f";
+      ctx.font = "800 108px system-ui, -apple-system, sans-serif";
+      ctx.fillText(`${Number(r.pct || 0).toFixed(1)}%`, 112, 396);
+      ctx.fillStyle = "#4b6356";
+      ctx.font = "600 28px system-ui, -apple-system, sans-serif";
+      ctx.fillText(`Score: ${r.score} / ${r.total}  •  Accuracy: ${Number(r.accuracy || 0).toFixed(1)}%`, 112, 444);
+      ctx.fillStyle = "#e7f0eb";
+      ctx.fillRect(112, 480, 856, 2);
+      // KPI Pills
+      const kpis = [
+        ["CORRECT", String(r.correct || 0), "#1b7a4a"],
+        ["WRONG", String(r.wrong || 0), "#b83232"],
+        ["SKIPPED", String(r.skipped || 0), "#b45309"],
+        ["TIME", formatClock(r.timeSpent || 0), "#256b4d"],
+      ];
+      kpis.forEach((k, i) => {
+        const x = 112 + i * 218;
+        ctx.fillStyle = "#f4f8f5";
+        ctx.fillRect(x, 514, 196, 118);
+        ctx.fillStyle = k[2];
+        ctx.font = "800 44px system-ui, -apple-system, sans-serif";
+        ctx.fillText(k[1], x + 22, 582);
+        ctx.fillStyle = "#6c8276";
+        ctx.font = "700 17px system-ui, -apple-system, sans-serif";
+        ctx.fillText(k[0], x + 22, 614);
+      });
+      // Section bars
+      ctx.fillStyle = "#16261f";
+      ctx.font = "700 24px system-ui, -apple-system, sans-serif";
+      ctx.fillText("SECTION-WISE PERFORMANCE", 112, 704);
+      const secArr = Array.isArray(r.secStats) ? r.secStats : [];
+      SECTIONS.forEach((s, i) => {
+        const st = secArr[i] || { correct: 0, wrong: 0, skipped: 0 };
+        const tot = Math.max(1, (st.correct || 0) + (st.wrong || 0) + (st.skipped || 0));
+        const pct = Math.round(((st.correct || 0) / tot) * 100);
+        const y = 762 + i * 74;
+        ctx.fillStyle = "#16261f";
+        ctx.font = "600 22px system-ui, -apple-system, sans-serif";
+        ctx.fillText(s.shortEn, 112, y);
+        ctx.fillStyle = "#e7f0eb";
+        ctx.fillRect(320, y - 20, 520, 26);
+        ctx.fillStyle = pct >= 75 ? "#1b7a4a" : pct >= 50 ? "#256b4d" : "#b45309";
+        ctx.fillRect(320, y - 20, Math.round((pct / 100) * 520), 26);
+        ctx.fillStyle = "#16261f";
+        ctx.font = "700 22px system-ui, -apple-system, sans-serif";
+        ctx.fillText(`${st.correct || 0}/${tot} (${pct}%)`, 860, y);
+      });
+      // Footer
+      ctx.fillStyle = "#e7f0eb";
+      ctx.fillRect(112, 1148, 856, 2);
+      ctx.fillStyle = "#4b6356";
+      ctx.font = "600 20px system-ui, -apple-system, sans-serif";
+      ctx.fillText(`Generated: ${new Date().toLocaleDateString()} • Independent Practice Portal`, 112, 1204);
+      ctx.fillStyle = "#256b4d";
+      ctx.font = "800 20px system-ui, -apple-system, sans-serif";
+      ctx.fillText("GloomyTech by Pulak", 760, 1204);
+      cvs.toBlob((blob) => {
+        if (!blob) return toast("Could not generate PNG");
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `mphc-scorecard-set${r.setNumber || "mock"}.png`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        playSfx("chime");
+        toast(settings.lang === "hi" ? "स्कोरकार्ड PNG डाउनलोड हो गया!" : "Scorecard PNG saved!");
+      }, "image/png");
+    } catch (err) {
+      toast("PNG export failed: " + err.message, 4000);
+    }
+  }
+
+  // ─── Wire v12 Controls & PWA Service Worker ───
+  function wireV12Features() {
+    const scBtn = document.getElementById("exam-scratch-btn");
+    if (scBtn) scBtn.addEventListener("click", toggleScratchpad);
+    const openTerms = () => { const m = document.getElementById("terms-modal"); if (m) m.classList.remove("hidden"); };
+    ["open-terms-btn", "login-open-terms", "reg-open-terms"].forEach((id) => {
+      const b = document.getElementById(id);
+      if (b) b.addEventListener("click", openTerms);
+    });
+    // Soft anti-copy deterrent inside active exam question stage ONLY (never affects inputs/portal pages)
+    const stage = document.getElementById("exam-question-stage");
+    if (stage) {
+      stage.addEventListener("copy", (e) => {
+        if (activeExam && settings.antiCopy !== false) {
+          e.preventDefault();
+          toast(settings.lang === "hi" ? "परीक्षा के दौरान प्रश्न कॉपी करना प्रतिबंधित है।" : "Copying questions during an exam is disabled.", 2200);
+        }
+      });
+      stage.addEventListener("contextmenu", (e) => {
+        if (activeExam && settings.antiCopy !== false) e.preventDefault();
+      });
+    }
+    // PWA install prompt
+    const showInstallBtns = () => {
+      ["pwa-install-btn", "settings-install-btn"].forEach((id) => {
+        const b = document.getElementById(id);
+        if (b) b.classList.remove("hidden");
+      });
+    };
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      showInstallBtns();
+    });
+    ["pwa-install-btn", "settings-install-btn"].forEach((id) => {
+      const b = document.getElementById(id);
+      if (!b) return;
+      b.addEventListener("click", async () => {
+        if (!deferredInstallPrompt) return toast("Use browser menu → Add to Home Screen");
+        deferredInstallPrompt.prompt();
+        try { await deferredInstallPrompt.userChoice; } catch (_) {}
+        deferredInstallPrompt = null;
+        ["pwa-install-btn", "settings-install-btn"].forEach((k) => {
+          const el = document.getElementById(k);
+          if (el) el.classList.add("hidden");
+        });
+      });
+    });
+    // Service worker only on http(s) origins (skip file://)
+    if ("serviceWorker" in navigator && /^https?:$/i.test(location.protocol)) {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
+  }
+  wireV12Features();
 
   // ─── Boot ───
   applyTheme(settings.theme);

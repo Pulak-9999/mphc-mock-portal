@@ -6,7 +6,7 @@ All previous uploaded mock files are kept purely as design/pattern references an
 
 ---
 
-## Active Test Series (Sets 47–51 • 5 Mocks • 500 Bilingual Questions)
+## Active Test Series (Sets 47–55 • 9 Mocks • 900 Bilingual Questions)
 
 Strictly organized into **3 levels**: **Level 1 (Foundation)**, **Level 2 (Exam Standard)**, and **Level 3 (Challenger)**.
 
@@ -17,6 +17,10 @@ Strictly organized into **3 levels**: **Level 1 (Foundation)**, **Level 2 (Exam 
 | **Set 49** | Level 3 (Challenger) | Challenger Mastery | 100 | 120 min |
 | **Set 50** | Level 2 (Exam Standard) | Milestone Full Simulation | 100 | 120 min |
 | **Set 51** | Level 3 (Challenger) | High Court Supreme Drill | 100 | 120 min |
+| **Set 52** | Level 1 (Foundation) | Foundation Plus Drill | 100 | 120 min |
+| **Set 53** | Level 2 (Exam Standard) | MP Court Standard | 100 | 120 min |
+| **Set 54** | Level 2 (Exam Standard) | Speed & Accuracy Simulation | 100 | 120 min |
+| **Set 55** | Level 3 (Challenger) | Grand Finale Challenger | 100 | 120 min |
 
 Every set contains **20 × 5 balanced sections** (`GK / MP GK`, `Maths & Reasoning`, `General Hindi`, `General English`, `Computer Knowledge`) and exact **25 A / 25 B / 25 C / 25 D** balanced answer keys.
 
@@ -36,7 +40,7 @@ Every set contains **20 × 5 balanced sections** (`GK / MP GK`, `Maths & Reasoni
 - **Quick Sectional Practice** (`20 Qs • 24 min` mixed bilingual drills per subject).
 - **Full CBT Exam Engine**: balanced option shuffling, live countdown & pause/resume, per-question stopwatch (`>90s` Slow alert), **Question Bookmarks (`⭐`)**, **Text Size (`A− / A / A+`)**, **Fullscreen Focus Mode (`⛶`)**, trap-word highlighter, toggleable marking scheme (`MPHC +1/0` or `SSC +1/−0.25`), and keyboard shortcuts.
 - **Diagnostic Scorecard & Printable PDF Report** with section-wise SVG charts, filterable review (`All`, `Wrong`, `Skipped`, `Marked`, `Starred ⭐`, `>90s Slow`, `Correct`), Drill Wrong & Skipped, and WhatsApp share.
-- **Cross-Mock Mistake Notebook**, **Analytics & History Ledger**, and optional **Google Sheets Webhook Sync**.
+- **Cross-Mock Mistake Notebook**, **Analytics & History Ledger**, **Weak-Topic Auto-Quiz**, **Practice Lab (30 Bilingual Flashcards & English/Hindi Typing WPM Lab)**, **Tablet Rough-Work Scratchpad**, **Shareable PNG Scorecards**, **Installable Offline PWA (`manifest.webmanifest` + `sw.js`)**, **Terms / Unofficial Disclaimer / Soft Anti-Copy Toggle**, and optional **Google Sheets / Supabase** sync slots.
 
 ---
 

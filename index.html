@@ -8,12 +8,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="MPHC CBT" />
+  <link rel="manifest" href="manifest.webmanifest?v=20261231h" />
+  <link rel="apple-touch-icon" href="assets/icon-192.png" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <meta name="description" content="Bilingual (English | Hindi) Institute CBT Test Series Portal for Madhya Pradesh High Court (MPHC) District Court AG-3 & Stenographer Prelims Exam — Levels 1 to 3 (Sets 47–51+), Sectional Drills, 6 Themes, Mistake Notebook, and Performance Analytics." />
+  <meta name="description" content="Bilingual (English | Hindi) Institute CBT Test Series Portal for Madhya Pradesh High Court (MPHC) District Court AG-3 & Stenographer Prelims Exam — Levels 1 to 3 (Sets 47–55+), Flashcards, Typing Lab, Scratchpad, 6 Themes, Mistake Notebook, and Performance Analytics." />
   <title>MPHC AG-3 / Steno Prelims — Candidate Login &amp; CBT Portal</title>
-  <link rel="stylesheet" href="styles.css?v=20261231g" />
+  <link rel="stylesheet" href="styles.css?v=20261231h" />
 </head>
 <body>
   <!-- Portal Shell (strictly hidden & locked until candidate signs in) -->
@@ -37,6 +39,7 @@
           <button class="nav-pill active" data-view="home"><span data-i18n="navMocks">Mocks</span> <span class="nav-badge" id="nav-mock-count">0</span></button>
           <button class="nav-pill" data-view="mistakes"><span data-i18n="navMistakes">Mistakes</span> <span class="nav-badge" id="nav-mistake-count">0</span></button>
           <button class="nav-pill" data-view="analytics"><span data-i18n="navAnalytics">Analytics</span></button>
+          <button class="nav-pill" data-view="tools"><span data-i18n="navTools">Lab</span></button>
           <button class="nav-pill" data-view="blueprint"><span data-i18n="navBlueprint">Blueprint</span></button>
         </nav>
 
@@ -60,6 +63,7 @@
               <span class="cc-user" id="cc-username">@portal</span>
             </span>
           </button>
+          <button class="btn btn-sm btn-soft hidden" id="pwa-install-btn" title="Install as Tablet / Desktop App">📲 Install</button>
           <button class="btn btn-sm btn-icon" id="cmdk-open-btn" title="Quick Jump (Ctrl/Cmd + K)" aria-label="Quick Jump">⌘</button>
           <button class="btn btn-sm btn-icon" id="sound-toggle-btn" title="Toggle UI sound effects" aria-label="Toggle sound">🔊</button>
           <button class="btn btn-sm btn-icon" id="open-settings-btn" title="Settings" aria-label="Settings">⚙</button>
@@ -79,6 +83,9 @@
 
       <!-- View: Analytics & History Ledger -->
       <section id="view-analytics" class="hidden"></section>
+
+      <!-- View: Practice Lab (Flashcards & Typing WPM) -->
+      <section id="view-tools" class="hidden"></section>
 
       <!-- View: PYQ Exam Blueprint -->
       <section id="view-blueprint" class="hidden"></section>
@@ -121,6 +128,7 @@
         </div>
         <button class="btn btn-sm" id="exam-marking-btn" title="Toggle marking scheme">MPHC +1/0</button>
         <button class="btn btn-sm" id="exam-traps-btn" title="Toggle trap word highlights (T)">🛡️ Traps</button>
+        <button class="btn btn-sm" id="exam-scratch-btn" title="Toggle Tablet Rough-Work Scratchpad (S)">✏ Rough</button>
         <button class="btn btn-sm" id="exam-font-btn" title="Cycle question text size">A±</button>
         <button class="btn btn-sm" id="exam-fs-btn" title="Toggle fullscreen focus mode">⛶</button>
         <select class="theme-select" id="exam-theme-select" aria-label="Theme">
@@ -156,6 +164,27 @@
     </div>
 
     <div class="palette-backdrop hidden" id="palette-backdrop"></div>
+
+    <!-- Collapsible Tablet / Stylus Rough-Work Scratchpad Drawer -->
+    <div id="scratchpad-drawer" class="scratch-drawer hidden" role="dialog" aria-label="Rough Work Scratchpad">
+      <div class="scratch-head">
+        <strong>✏ <span data-i18n="scratchTitle">Rough Work Scratchpad</span></strong>
+        <div class="scratch-tools">
+          <button type="button" class="btn btn-sm active" data-sp-tool="pen" title="Pen">🖊</button>
+          <button type="button" class="btn btn-sm" data-sp-tool="blue" title="Blue ink">🔵</button>
+          <button type="button" class="btn btn-sm" data-sp-tool="hl" title="Highlighter">🖍</button>
+          <button type="button" class="btn btn-sm" data-sp-tool="eraser" title="Eraser">⌫</button>
+          <button type="button" class="btn btn-sm" id="sp-grid-btn" title="Toggle grid">⊞</button>
+          <button type="button" class="btn btn-sm" id="sp-undo-btn" title="Undo last stroke">↩</button>
+          <button type="button" class="btn btn-sm btn-danger" id="sp-clear-btn" title="Clear board">Clear</button>
+          <button type="button" class="btn btn-sm btn-icon" id="sp-close-btn" title="Hide scratchpad">✕</button>
+        </div>
+      </div>
+      <div class="scratch-canvas-wrap" id="sp-wrap">
+        <canvas id="sp-canvas"></canvas>
+      </div>
+      <div class="scratch-foot">Finger, stylus &amp; mouse friendly • Stays locally during this exam session</div>
+    </div>
 
     <div class="exam-dock">
       <div class="dock-inner">
@@ -255,6 +284,14 @@
 
       <div class="toggle-row">
         <div>
+          <strong data-i18n="antiCopyToggle">Exam Anti-Copy Deterrent</strong>
+          <small data-i18n="antiCopySub">Blocks casual text selection, copy, and right-click on active exam questions.</small>
+        </div>
+        <input id="set-anticopy" type="checkbox" style="width:18px;height:18px;" />
+      </div>
+
+      <div class="toggle-row">
+        <div>
           <strong data-i18n="webhookToggle">Sync Results to Google Sheets</strong>
           <small data-i18n="webhookSub">Sends summary scorecard on submit (optional webhook).</small>
         </div>
@@ -266,9 +303,23 @@
         <input id="set-webhook-url" type="url" placeholder="https://script.google.com/macros/s/..." />
       </div>
 
-      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border-subtle);display:flex;gap:8px;flex-wrap:wrap;">
+      <div class="cloud-sync-box">
+        <div class="cloud-sync-head">
+          <strong>☁ Optional Cloud Backend (Supabase)</strong>
+          <span class="badge badge-lvl2">Blank = Local Browser</span>
+        </div>
+        <small>To enable cross-device logins, paid access control, and protected question delivery, add your own Supabase project URL and public anon key (never paste a service_role key).</small>
+        <div class="form-grid" style="margin-top:8px;margin-bottom:0;">
+          <div class="field"><label for="set-sb-url">Project URL</label><input id="set-sb-url" type="url" placeholder="https://xxxx.supabase.co" /></div>
+          <div class="field"><label for="set-sb-key">Anon Public Key</label><input id="set-sb-key" type="password" placeholder="Optional anon key" /></div>
+        </div>
+      </div>
+
+      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border-subtle);display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
         <button class="btn btn-sm" id="backup-export-btn">⬇ <span data-i18n="exportBackup">Export Backup JSON</span></button>
         <label class="btn btn-sm" style="cursor:pointer;">⬆ <span data-i18n="importBackup">Import Backup JSON</span><input id="backup-import-input" type="file" accept=".json" class="hidden" /></label>
+        <button class="btn btn-sm btn-soft" id="open-terms-btn">📜 Terms &amp; Legal</button>
+        <button class="btn btn-sm btn-primary hidden" id="settings-install-btn">📲 Install App</button>
       </div>
 
       <div class="modal-foot">
@@ -294,7 +345,7 @@
           </div>
           <div class="login-art-caption">
             <h2 id="login-art-title">Calm Focus. Smart Practice.</h2>
-            <p id="login-art-sub">Bilingual District Court Prelims CBT • Levels 1 to 3 • Sets&nbsp;47–50</p>
+            <p id="login-art-sub">Bilingual District Court Prelims CBT • Levels 1–3 • Sets&nbsp;47–55</p>
           </div>
         </div>
       </div>
@@ -356,12 +407,19 @@
               <input id="reg-pass2" type="password" minlength="6" placeholder="Re-enter password" required />
             </div>
           </div>
+          <label class="terms-check">
+            <input id="reg-terms" type="checkbox" required />
+            <span id="lbl-reg-terms">I accept the <button type="button" class="link-btn" id="reg-open-terms">Terms, Privacy &amp; Single-User License</button> (no copying or sharing of mocks).</span>
+          </label>
           <div id="reg-error" class="auth-error hidden"></div>
           <button type="submit" class="btn btn-primary btn-lg btn-shine" id="auth-reg-submit">Create Account &amp; Sign In →</button>
         </form>
 
         <div class="saved-accounts-wrap" id="saved-accounts-wrap"></div>
         <div class="login-note" id="login-note">Passwords are hashed (SHA-256) and stored locally in this browser. For cross-device logins, a cloud backend (e.g. Supabase) can be connected later.</div>
+        <div class="login-legal-links">
+          <button type="button" class="link-btn" id="login-open-terms">Unofficial Practice Disclaimer • Terms • Privacy &amp; Refund Policy</button>
+        </div>
         <div class="login-wm-card" aria-label="Watermark: GloomyTech by Pulak">
           <img class="login-wm-avatar" src="assets/gloomytech-mark.jpg?v=20261231g" alt="Silver-haired anime character signature emblem" />
           <div class="login-wm-text">
@@ -460,8 +518,40 @@
   <!-- Toasts -->
   <div class="toast-wrap" id="toast-wrap" aria-live="polite"></div>
 
+  <!-- Terms, Privacy, Refund & Unofficial Disclaimer Modal -->
+  <div class="modal-overlay hidden" id="terms-modal" role="dialog" aria-modal="true" aria-labelledby="terms-title">
+    <div class="modal-box" style="max-width:620px;">
+      <div class="modal-head">
+        <h2 id="terms-title">📜 Terms, Privacy &amp; Legal Disclaimer</h2>
+        <button class="btn btn-sm btn-icon" data-close-modal="terms-modal">✕</button>
+      </div>
+      <div class="terms-body">
+        <div class="terms-block">
+          <h3>1. Independent Unofficial Practice Portal</h3>
+          <p>This test series (<strong>GloomyTech by Pulak</strong>) is an <strong>independent educational practice portal</strong> and is <strong>not affiliated with, endorsed by, or connected to the High Court of Madhya Pradesh (MPHC)</strong>, District Courts, or any government body. Official exam notices, dates, and syllabus rules are governed solely by MPHC.</p>
+        </div>
+        <div class="terms-block">
+          <h3>2. Single-User License &amp; Content Protection</h3>
+          <p>All mock questions, explanations, tricks, flashcards, UI design, and original artwork are provided under a <strong>personal, non-transferable, single-user license</strong> for exam preparation only. Copying, scraping, reselling, forwarding PDFs/screenshots, or sharing login credentials is prohibited.</p>
+        </div>
+        <div class="terms-block">
+          <h3>3. Privacy &amp; Data Handling (DPDP Notice)</h3>
+          <p>In offline/browser mode, account credentials (stored as salted SHA-256 password hashes), attempt history, mistakes, bookmarks, and notes stay strictly inside this browser's local storage. No data is sold to third parties. If optional Google Sheets or Supabase sync is enabled by the portal owner, only summary attempt records are synced to that configured workspace.</p>
+        </div>
+        <div class="terms-block">
+          <h3>4. Accuracy, Validity &amp; Refund Policy (Template for Paid Plans)</h3>
+          <p>Questions are carefully reviewed for accuracy, though occasional typos may be corrected without notice; no guarantee of exam rank or selection is implied. For paid enrollments: access validity is clearly listed at purchase, digital test access is generally non-refundable once unlocked (except verified duplicate payments within 48 hours). Update your contact email &amp; GST/billing details before collecting live payments.</p>
+        </div>
+        <p class="terms-foot">Notice: General checklist template only — not formal legal or tax advice. Consult a qualified lawyer/CA before commercial launch.</p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-primary btn-sm" data-close-modal="terms-modal">Understood</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Manifest loaded as JS so double-click file:// works without CORS -->
-  <script src="mocks/manifest.js?v=20261231g"></script>
-  <script src="app.js?v=20261231g"></script>
+  <script src="mocks/manifest.js?v=20261231h"></script>
+  <script src="app.js?v=20261231h"></script>
 </body>
 </html>

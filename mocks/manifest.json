@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-31T09:16:14+00:00",
-  "totalMocks": 5,
-  "totalQuestions": 500,
+  "generatedAt": "2026-12-31T10:09:47+00:00",
+  "totalMocks": 9,
+  "totalQuestions": 900,
   "sections": [
     {
       "id": 0,
@@ -80,6 +80,46 @@
       "addedAt": "2026-12-30",
       "fingerprint": "9d0798702969",
       "path": "mocks/sets/l1-set47-pyq-foundation.js"
+    },
+    {
+      "id": "l1-set52-foundation-plus",
+      "title": "Level 1 — Set 52 (Foundation Plus Drill)",
+      "titleHi": "लेवल 1 — सेट 52 (फाउंडेशन प्लस ड्रिल)",
+      "subtitle": "MPHC District Court AG-3 / Steno Prelims CBT • Official Test Series",
+      "level": 1,
+      "setNumber": 52,
+      "edition": "Foundation Plus Drill",
+      "series": "PYQ 2027 Series",
+      "tags": [
+        "Level 1",
+        "Bilingual",
+        "100 Qs",
+        "Foundation",
+        "New"
+      ],
+      "questionCount": 100,
+      "durationMin": 120,
+      "sectionCounts": [
+        20,
+        20,
+        20,
+        20,
+        20
+      ],
+      "topics": [
+        "File Extensions",
+        "Indian Geography",
+        "MP National Parks",
+        "MS Word Shortcuts",
+        "Articles",
+        "Computer Generations"
+      ],
+      "isNew": true,
+      "isPyqCalibrated": true,
+      "motiv": "Strong fundamentals turn every prelim paper into a calm, confident victory — build your base in Set 52 and keep rising!",
+      "addedAt": "2026-12-31",
+      "fingerprint": "c1294801e8ba",
+      "path": "mocks/sets/l1-set52-foundation-plus.js"
     },
     {
       "id": "l2-set48-pyq-district",
@@ -162,6 +202,86 @@
       "path": "mocks/sets/l2-set50-pyq-milestone.js"
     },
     {
+      "id": "l2-set53-mp-court-standard",
+      "title": "Level 2 — Set 53 (MP Court Standard)",
+      "titleHi": "लेवल 2 — सेट 53 (म.प्र. कोर्ट मानक)",
+      "subtitle": "MPHC District Court AG-3 / Steno Prelims CBT • Official Test Series",
+      "level": 2,
+      "setNumber": 53,
+      "edition": "MP Court Standard",
+      "series": "PYQ 2027 Series",
+      "tags": [
+        "Level 2",
+        "Bilingual",
+        "100 Qs",
+        "Exam Standard",
+        "New"
+      ],
+      "questionCount": 100,
+      "durationMin": 120,
+      "sectionCounts": [
+        20,
+        20,
+        20,
+        20,
+        20
+      ],
+      "topics": [
+        "Network Topologies",
+        "Active / Passive Voice",
+        "Direct / Indirect Narration",
+        "MS Excel Formulas",
+        "MS Excel Functions",
+        "Phrasal Verbs"
+      ],
+      "isNew": true,
+      "isPyqCalibrated": true,
+      "motiv": "Steady command over MP culture, economy, Hindi alankars, active grammar, and Excel-networking turns Set 53 into a rank-builder!",
+      "addedAt": "2026-12-31",
+      "fingerprint": "7fe1001d1fc7",
+      "path": "mocks/sets/l2-set53-mp-court-standard.js"
+    },
+    {
+      "id": "l2-set54-speed-accuracy",
+      "title": "Level 2 — Set 54 (Speed & Accuracy Simulation)",
+      "titleHi": "लेवल 2 — सेट 54 (स्पीड एवं सटीकता सिमुलेशन)",
+      "subtitle": "MPHC District Court AG-3 / Steno Prelims CBT • Official Test Series",
+      "level": 2,
+      "setNumber": 54,
+      "edition": "Speed & Accuracy Simulation",
+      "series": "PYQ 2027 Series",
+      "tags": [
+        "Level 2",
+        "Bilingual",
+        "100 Qs",
+        "Simulation",
+        "New"
+      ],
+      "questionCount": 100,
+      "durationMin": 120,
+      "sectionCounts": [
+        20,
+        20,
+        20,
+        20,
+        20
+      ],
+      "topics": [
+        "Indian History",
+        "General Science",
+        "Hardware Ports",
+        "Memory Hierarchy",
+        "संधि",
+        "समास"
+      ],
+      "isNew": true,
+      "isPyqCalibrated": true,
+      "motiv": "Build brisk exam-hall rhythm with Set 54 — crisp history, speed maths, Hindi grammar, conditionals, and DBMS/port fundamentals power your selection!",
+      "addedAt": "2026-12-31",
+      "fingerprint": "cba59aab0402",
+      "path": "mocks/sets/l2-set54-speed-accuracy.js"
+    },
+    {
       "id": "l3-set49-pyq-challenger",
       "title": "Level 3 — Set 49 (Challenger Mastery)",
       "titleHi": "लेवल 3 — सेट 49 (चैलेंजर मास्टरी)",
@@ -240,6 +360,46 @@
       "addedAt": "2026-12-31",
       "fingerprint": "5bed90082d33",
       "path": "mocks/sets/l3-set51-high-court-supreme.js"
+    },
+    {
+      "id": "l3-set55-grand-finale",
+      "title": "Level 3 — Set 55 (Grand Finale Challenger)",
+      "titleHi": "लेवल 3 — सेट 55 (ग्रैंड फ़िनाले चैलेंजर)",
+      "subtitle": "MPHC District Court AG-3 / Steno Prelims CBT • Official Test Series",
+      "level": 3,
+      "setNumber": 55,
+      "edition": "Grand Finale Challenger",
+      "series": "PYQ 2027 Series",
+      "tags": [
+        "Level 3",
+        "Bilingual",
+        "100 Qs",
+        "Challenger",
+        "New"
+      ],
+      "questionCount": 100,
+      "durationMin": 120,
+      "sectionCounts": [
+        20,
+        20,
+        20,
+        20,
+        20
+      ],
+      "topics": [
+        "Legal Maxim",
+        "Landmark Judgments",
+        "Legal Vocabulary",
+        "Constitutional Judiciary",
+        "कठिन वर्तनी",
+        "Grammar (Inversion)"
+      ],
+      "isNew": true,
+      "isPyqCalibrated": true,
+      "motiv": "Conquering Set 55 proves you can handle the toughest constitutional rulings, multi-step maths, legal maxims, advanced Hindi, and IT Act twists — walk into the exam hall calm and ready!",
+      "addedAt": "2026-12-31",
+      "fingerprint": "07c8e0d9b609",
+      "path": "mocks/sets/l3-set55-grand-finale.js"
     }
   ]
 }
