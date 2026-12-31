@@ -3970,6 +3970,59 @@ html[data-motion="off"] .reveal-on-scroll {
   .sectional-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 html[data-motion="off"] .portal-fx-canvas { display: none !important; }
+
+/* ─── GLOBAL PORTAL WATERMARK (GloomyTech by Pulak — visible for every candidate) ─── */
+.portal-watermark {
+  position: fixed;
+  inset: 0;
+  z-index: 320;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background-repeat: repeat;
+  background-size: 320px 200px;
+  background-position: 0 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='200' viewBox='0 0 320 200'%3E%3Cg transform='rotate(-26 160 100)' font-family='system-ui,-apple-system,sans-serif' font-weight='700' text-anchor='middle' fill='%2316261f' fill-opacity='0.055'%3E%3Ctext x='160' y='96' font-size='15' letter-spacing='2.4'%3EGLOOMYTECH%3C/text%3E%3Ctext x='160' y='114' font-size='10.5' letter-spacing='1.8'%3Eby Pulak%3C/text%3E%3C/g%3E%3C/svg%3E");
+}
+[data-theme="slate"] .portal-watermark {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='200' viewBox='0 0 320 200'%3E%3Cg transform='rotate(-26 160 100)' font-family='system-ui,-apple-system,sans-serif' font-weight='700' text-anchor='middle' fill='%23e7eff9' fill-opacity='0.06'%3E%3Ctext x='160' y='96' font-size='15' letter-spacing='2.4'%3EGLOOMYTECH%3C/text%3E%3Ctext x='160' y='114' font-size='10.5' letter-spacing='1.8'%3Eby Pulak%3C/text%3E%3C/g%3E%3C/svg%3E");
+}
+/* Even gentler during active CBT exam so questions stay effortlessly legible */
+body:has(#exam-shell:not(.hidden)) .portal-watermark {
+  opacity: 0.62;
+}
+.login-wm-mark {
+  margin-top: 10px;
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-soft);
+  opacity: 0.85;
+}
+.login-wm-mark span {
+  color: var(--primary);
+  font-weight: 800;
+}
+.id-pass-wm {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border-subtle);
+  text-align: center;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-soft);
+}
 @media print {
   .portal-fx-canvas, .interactive-deck, .amb-track-row, .hero-float-chips { display: none !important; }
+  .portal-watermark {
+    display: block !important;
+    opacity: 1 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='200' viewBox='0 0 320 200'%3E%3Cg transform='rotate(-26 160 100)' font-family='system-ui,-apple-system,sans-serif' font-weight='700' text-anchor='middle' fill='%2316261f' fill-opacity='0.085'%3E%3Ctext x='160' y='96' font-size='15' letter-spacing='2.4'%3EGLOOMYTECH%3C/text%3E%3Ctext x='160' y='114' font-size='10.5' letter-spacing='1.8'%3Eby Pulak%3C/text%3E%3C/g%3E%3C/svg%3E") !important;
+  }
 }

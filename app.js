@@ -139,7 +139,7 @@
       noMocksSub: "Try clearing the search query or switching to All Mocks.",
       clearFilters: "Clear Filters",
       footerLeft: "MPHC District Court AG-3 / Stenographer Prelims CBT • Bilingual Practice Portal",
-      footerRight: "Institute Test Series • Bilingual Candidate Portal",
+      footerRight: "GloomyTech by Pulak • Institute Test Series",
     },
     hi: {
       brandName: "MPHC स्टेनो एवं AG-3 हब",
@@ -218,7 +218,7 @@
       noMocksSub: "खोज शब्द हटाएँ या 'सभी मॉक' टैब चुनें।",
       clearFilters: "फ़िल्टर साफ़ करें",
       footerLeft: "म.प्र. जिला न्यायालय AG-3 / स्टेनोग्राफर प्रारंभिक CBT • द्विभाषी अभ्यास पोर्टल",
-      footerRight: "संस्थान टेस्ट सीरीज़ • द्विभाषी अभ्यर्थी पोर्टल",
+      footerRight: "GloomyTech by Pulak • संस्थान टेस्ट सीरीज़",
     },
   };
 
@@ -1415,7 +1415,8 @@
       <div class="id-pass-foot">
         <span>${hi ? `अंतिम लॉगिन: ${activeUser && activeUser.lastLoginAt ? new Date(activeUser.lastLoginAt).toLocaleString() : "—"}` : `Last login: ${activeUser && activeUser.lastLoginAt ? new Date(activeUser.lastLoginAt).toLocaleString() : "—"}`}</span>
         <span>${stats.attemptCount} ${hi ? "सहेजे प्रयास" : "saved attempts"}</span>
-      </div>`;
+      </div>
+      <div class="id-pass-wm">GloomyTech by Pulak</div>`;
     playSfx("tap");
     document.getElementById("id-card-modal").classList.remove("hidden");
   }
