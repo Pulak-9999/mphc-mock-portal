@@ -921,6 +921,20 @@
         }
         ctx.restore();
       }
+      for (let i = burstParticles.length - 1; i >= 0; i--) {
+        const b = burstParticles[i];
+        b.x += b.vx; b.y += b.vy;
+        b.vx *= 0.96; b.vy *= 0.96;
+        b.life -= 0.032;
+        if (b.life <= 0) { burstParticles.splice(i, 1); continue; }
+        ctx.save();
+        ctx.globalAlpha = b.life * 0.85;
+        ctx.fillStyle = pal.glow;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r * b.life, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
       fxRaf = window.requestAnimationFrame(frame);
     };
     fxRaf = window.requestAnimationFrame(frame);
@@ -1490,9 +1504,97 @@
     document.getElementById("id-card-modal").classList.remove("hidden");
   }
 
+  const THEME_META_COLOR = {
+    sage: "#14533c", royal: "#183153", ocean: "#0b5ed7",
+    warm: "#9a4e1c", lavender: "#5e43a8", slate: "#0b111a",
+  };
+  let lastQSlideDir = ""; // "" | "next" | "prev"
+  let revealObserver = null;
+  let burstParticles = [];
+  function syncNavGlideBar() {
+    const nav = document.querySelector(".portal-nav");
+    if (!nav) return;
+    let bar = nav.querySelector(".nav-glide-bar");
+    if (!bar) {
+      bar = document.createElement("span");
+      bar.className = "nav-glide-bar";
+      nav.appendChild(bar);
+    }
+    const active = nav.querySelector(".nav-pill.active");
+    if (!active) { bar.style.width = "0"; return; }
+    nav.classList.add("has-glide");
+    const nr = nav.getBoundingClientRect();
+    const ar = active.getBoundingClientRect();
+    if (!ar.width) return;
+    bar.style.width = Math.round(ar.width) + "px";
+    bar.style.transform = `translateX(${Math.round(ar.left - nr.left + nav.scrollLeft)}px)`;
+  }
+  function spawnRipple(target, clientX, clientY) {
+    if (settings.motion === false || !target || !target.getBoundingClientRect) return;
+    const rect = target.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const size = Math.max(rect.width, rect.height) * 0.55;
+    const r = document.createElement("span");
+    r.className = "tap-ripple";
+    r.style.width = size + "px";
+    r.style.height = size + "px";
+    r.style.left = (clientX - rect.left - size / 2) + "px";
+    r.style.top = (clientY - rect.top - size / 2) + "px";
+    target.appendChild(r);
+    setTimeout(() => { try { r.remove(); } catch (_) {} }, 580);
+  }
+  function burstFxAt(x, y) {
+    if (settings.motion === false || activeExam || !fxParticles.length) return;
+    for (let i = 0; i < 6; i++) {
+      const ang = (Math.PI * 2 * i) / 6 + Math.random() * 0.5;
+      const spd = 1.1 + Math.random() * 1.9;
+      burstParticles.push({
+        x, y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        life: 1,
+        r: 2.5 + Math.random() * 2.5,
+      });
+    }
+    if (burstParticles.length > 48) burstParticles = burstParticles.slice(-48);
+  }
+  function observeReveals(root) {
+    const scope = root || document;
+    const targets = scope.querySelectorAll(".kpi-strip, .studio-grid-3, .interactive-deck, .live-theme-strip, .level-track-grid, .sectional-strip, .mock-row");
+    if (!targets.length) return;
+    if (settings.motion === false || typeof IntersectionObserver !== "function") {
+      targets.forEach((el) => { el.classList.remove("reveal-on-scroll"); el.classList.add("is-visible"); });
+      return;
+    }
+    if (!revealObserver) {
+      revealObserver = new IntersectionObserver((entries) => {
+        entries.forEach((en) => {
+          if (en.isIntersecting) {
+            en.target.classList.add("is-visible");
+            revealObserver.unobserve(en.target);
+          }
+        });
+      }, { threshold: 0.08, rootMargin: "0px 0px -24px 0px" });
+    }
+    targets.forEach((el, i) => {
+      el.classList.add("reveal-on-scroll");
+      el.style.transitionDelay = Math.min(i * 35, 160) + "ms";
+      revealObserver.observe(el);
+    });
+    // Guarantee above-the-fold items never stay hidden
+    setTimeout(() => {
+      targets.forEach((el) => {
+        const r = el.getBoundingClientRect ? el.getBoundingClientRect() : { top: 0 };
+        if (r.top < (window.innerHeight || 900) + 120) el.classList.add("is-visible");
+      });
+    }, 120);
+  }
+
   function applyTheme(theme) {
     const valid = THEMES.some((th) => th.id === theme) ? theme : "sage";
     document.documentElement.setAttribute("data-theme", valid);
+    const metaTc = document.querySelector && document.querySelector('meta[name="theme-color"]');
+    if (metaTc) metaTc.setAttribute("content", THEME_META_COLOR[valid] || "#14533c");
     ["theme-select", "exam-theme-select", "set-theme"].forEach((id) => {
       const sel = document.getElementById(id);
       if (sel) sel.value = valid;
@@ -1521,6 +1623,7 @@
     });
     updateNavCounts();
     updateBuddyMessage(false);
+    setTimeout(syncNavGlideBar, 20);
     if (activeExam) {
       renderExamHeader();
       renderExamSections();
@@ -1549,6 +1652,8 @@
     });
     updateNavCounts();
     renderActiveView();
+    setTimeout(syncNavGlideBar, 20);
+    setTimeout(() => observeReveals(document.getElementById("view-" + name)), 30);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
   function renderActiveView() {
@@ -2167,7 +2272,7 @@
         : `<button class="btn btn-primary btn-sm" data-start-mock="${escapeHtml(m.id)}">${t("startMock")} →</button>`;
 
     return `
-      <article class="mock-card mock-row lvl-${levelKey(m.level)} ${m.isNew ? "is-new" : ""} ${sess ? "in-progress" : ""}">
+      <article class="mock-card mock-row spotlight-card lvl-${levelKey(m.level)} ${m.isNew ? "is-new" : ""} ${sess ? "in-progress" : ""}">
         <div class="mr-main">
           <div class="mr-top">
             <span class="mr-lvl-tag lvl-${levelKey(m.level)}">L${levelKey(m.level)}</span>
@@ -2444,8 +2549,10 @@
 
     const stage = document.getElementById("exam-question-stage");
     const starred = isBookmarked(q);
+    const slideCls = lastQSlideDir === "next" ? "q-slide-next" : lastQSlideDir === "prev" ? "q-slide-prev" : "";
+    lastQSlideDir = "";
     stage.innerHTML = `
-      <div class="question-card">
+      <div class="question-card ${slideCls}">
         <div class="q-meta-row">
           <div class="q-meta-left">
             <span class="q-num-badge">Q${idx + 1} / ${questions.length}</span>
@@ -2479,6 +2586,7 @@
           <span><kbd class="kbd">L</kbd> EN/हिं</span>
           <span><kbd class="kbd">T</kbd> Traps</span>
         </div>
+        <div class="exam-swipe-hint">${settings.lang === "hi" ? "💡 टैबलेट टिप: अगला/पिछला प्रश्न देखने के लिए बाएँ या दाएँ स्वाइप करें" : "💡 Tablet tip: swipe left or right to switch questions"}</div>
       </div>
     `;
 
@@ -2530,7 +2638,10 @@
 
   function goToQuestion(idx) {
     if (!activeExam) return;
+    const prev = activeExam.sess.currentIdx;
     const clamped = Math.max(0, Math.min(activeExam.questions.length - 1, idx));
+    if (clamped > prev) lastQSlideDir = "next";
+    else if (clamped < prev) lastQSlideDir = "prev";
     activeExam.sess.currentIdx = clamped;
     renderExamSections();
     renderExamQuestion();
@@ -4068,7 +4179,39 @@
       card.style.setProperty("--mx", (e.clientX - rect.left).toFixed(0) + "px");
       card.style.setProperty("--my", (e.clientY - rect.top).toFixed(0) + "px");
     }, { passive: true });
-    window.addEventListener("resize", () => { if (window.__MPHC_FX_RESIZE__) window.__MPHC_FX_RESIZE__(); });
+    window.addEventListener("resize", () => {
+      if (window.__MPHC_FX_RESIZE__) window.__MPHC_FX_RESIZE__();
+      syncNavGlideBar();
+    });
+    // Tactile ink ripple on click/tap & delicate canvas sparkle burst (front page)
+    document.addEventListener("pointerdown", (e) => {
+      if (settings.motion === false) return;
+      const hit = e.target && e.target.closest ? e.target.closest(".btn, .mock-row, .level-track-card, .sec-drill-card, .qotd-opt, .amb-btn, .lts-pill") : null;
+      if (hit) spawnRipple(hit, e.clientX, e.clientY);
+      if (!activeExam && e.target && !e.target.closest("input, select, textarea, .modal-box")) {
+        burstFxAt(e.clientX, e.clientY);
+      }
+    }, { passive: true });
+    // Tablet touch-swipe Left/Right inside Exam CBT question stage
+    let swipeX = null, swipeY = null;
+    const qStage = document.getElementById("exam-question-stage");
+    if (qStage) {
+      qStage.addEventListener("touchstart", (e) => {
+        if (!activeExam || activeExam.paused || !e.touches || !e.touches[0]) return;
+        swipeX = e.touches[0].clientX;
+        swipeY = e.touches[0].clientY;
+      }, { passive: true });
+      qStage.addEventListener("touchend", (e) => {
+        if (swipeX === null || !activeExam || activeExam.paused || !e.changedTouches || !e.changedTouches[0]) return;
+        const dx = e.changedTouches[0].clientX - swipeX;
+        const dy = e.changedTouches[0].clientY - swipeY;
+        swipeX = null; swipeY = null;
+        if (Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          if (dx < 0) goToQuestion(activeExam.sess.currentIdx + 1);
+          else goToQuestion(activeExam.sess.currentIdx - 1);
+        }
+      }, { passive: true });
+    }
     const gSsc = document.getElementById("gate-ssc");
     if (gSsc) gSsc.addEventListener("change", () => {
       document.getElementById("gate-mark").textContent = gSsc.checked ? "+1 / −0.25" : "+1 / 0";

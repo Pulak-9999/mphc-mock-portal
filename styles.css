@@ -3694,6 +3694,281 @@ html[data-motion="off"] *::after {
   .kpi-card:nth-child(-n+4) { border-bottom: 1px solid var(--border-subtle) !important; }
   .nav-pill { padding: 9px 10px !important; }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   INTERACTIVE MOTION LAYER + TABLET / TOUCH ERGONOMICS
+   Sharp Linear/Testbook geometry + silky 60fps tactile feedback everywhere.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Remove mobile/tablet 300ms tap delay & blue flash */
+button, a, select, input, .level-track-card, .sec-drill-card, .mock-card, .qotd-opt, .opt-btn, .pal-btn {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Interactive gliding nav underline */
+.portal-nav {
+  position: relative;
+}
+.nav-glide-bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  width: 0;
+  background: var(--primary);
+  border-radius: 2px 2px 0 0;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+  z-index: 2;
+}
+.portal-nav.has-glide .nav-pill.active {
+  border-bottom-color: transparent !important;
+}
+
+/* Refined interactive hover & spotlight sheen (works on sharp editorial surfaces!) */
+.portal-fx-canvas { opacity: 0.62 !important; }
+.ambient-petal { opacity: 0.42 !important; }
+.spotlight-card {
+  position: relative;
+  overflow: hidden;
+}
+.spotlight-card::after {
+  content: "" !important;
+  display: block !important;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.24s ease;
+  background: radial-gradient(
+    240px circle at var(--mx, 50%) var(--my, 50%),
+    color-mix(in srgb, var(--primary) 10%, transparent),
+    transparent 68%
+  );
+  z-index: 0;
+}
+.spotlight-card:hover::after { opacity: 1; }
+.spotlight-card > * { position: relative; z-index: 1; }
+
+/* Subtle arrow slide & border emphasis on every interactive element */
+.btn {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease !important;
+}
+.btn:active { transform: scale(0.97) !important; }
+.btn-primary.btn-shine::after {
+  display: block !important;
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 48%;
+  height: 100%;
+  background: linear-gradient(110deg, transparent, rgba(255, 255, 255, 0.24), transparent);
+  animation: btnShimmer 4.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* Tactile ink ripple on click / tablet tap */
+.tap-ripple {
+  position: absolute;
+  border-radius: 50%;
+  transform: scale(0);
+  background: color-mix(in srgb, var(--primary) 28%, transparent);
+  animation: rippleExpand 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  pointer-events: none;
+  z-index: 5;
+}
+.btn-primary .tap-ripple {
+  background: rgba(255, 255, 255, 0.38);
+}
+@keyframes rippleExpand {
+  to { transform: scale(3.2); opacity: 0; }
+}
+
+/* Smooth mock row micro-interactions */
+.mock-card.mock-row {
+  position: relative;
+  overflow: hidden;
+  transition: background 0.18s ease, border-left-width 0.18s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+.mock-card.mock-row:hover {
+  background: var(--surface-elev) !important;
+  border-left-width: 5px !important;
+  transform: translateX(2px) !important;
+}
+.mock-card.mock-row:active {
+  background: var(--primary-soft) !important;
+}
+.mock-card.mock-row .btn-primary {
+  transition: transform 0.18s ease, background 0.16s ease !important;
+}
+.mock-card.mock-row:hover .btn-primary {
+  transform: translateX(2px) !important;
+}
+
+/* Sharp interactive Studio, Track & Sectional cards */
+.level-track-card, .sec-drill-card, .studio-card, .deck-card {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, background 0.18s ease, box-shadow 0.2s ease !important;
+}
+.level-track-card:hover, .sec-drill-card:hover {
+  transform: translateY(-2px) !important;
+  box-shadow: var(--shadow-sm) !important;
+  border-color: var(--primary) !important;
+}
+.level-track-card:active, .sec-drill-card:active, .qotd-opt:active {
+  transform: scale(0.985) !important;
+}
+.lt-fill {
+  transition: width 0.85s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+.ready-ring-wrap circle:last-child {
+  transition: stroke-dashoffset 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Refined Hero Desk Plate interactive hover + gentle breathing sheen */
+.hero-art-frame {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.22s ease !important;
+}
+.hero-art-frame:hover {
+  border-color: var(--primary) !important;
+  box-shadow: var(--shadow-md) !important;
+}
+.hero-art-frame .hero-art-sheen {
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.hero-art-frame:hover .hero-art-sheen { opacity: 0.9; }
+.badge-new::after {
+  display: block !important;
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 25%, rgba(255, 255, 255, 0.4) 50%, transparent 75%);
+  transform: translateX(-120%);
+  animation: badgeSheen 3.6s infinite;
+}
+
+/* Subtle alive Study Buddy pulse ring */
+.buddy-avatar-btn {
+  animation: buddyFloatSoft 4.2s ease-in-out infinite !important;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease !important;
+}
+.buddy-avatar-btn:hover { transform: scale(1.08) !important; box-shadow: var(--shadow-md) !important; }
+@keyframes buddyFloatSoft {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+/* Scroll-triggered section reveal (progressive — stays legible right at the fold) */
+.reveal-on-scroll {
+  opacity: 0.72;
+  transform: translateY(10px);
+  transition: opacity 0.38s cubic-bezier(0.22, 1, 0.36, 1), transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.reveal-on-scroll.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+html[data-motion="off"] .reveal-on-scroll {
+  opacity: 1 !important;
+  transform: none !important;
+  transition: none !important;
+}
+
+/* Smooth modal entry transitions */
+.modal-overlay:not(.hidden) {
+  animation: modalFade 0.18s ease both;
+}
+.modal-overlay:not(.hidden) .modal-box,
+.modal-overlay:not(.hidden) .cmdk-box {
+  animation: modalSlide 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes modalFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes modalSlide {
+  from { opacity: 0; transform: translateY(12px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Smooth CBT question slide transition on Next / Prev / Swipe */
+.q-slide-next { animation: qSlideNext 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.q-slide-prev { animation: qSlidePrev 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes qSlideNext {
+  from { opacity: 0.45; transform: translateX(18px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes qSlidePrev {
+  from { opacity: 0.45; transform: translateX(-18px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+/* Exam option tactile touch response */
+.opt-btn {
+  transition: border-color 0.14s ease, background 0.14s ease, transform 0.12s ease !important;
+}
+.opt-btn:active { transform: scale(0.992); }
+.exam-swipe-hint {
+  display: none;
+  font-size: 0.72rem;
+  color: var(--text-soft);
+  text-align: center;
+  margin-top: 8px;
+}
+
+/* ─── FIRST-CLASS TABLET / iPAD / ANDROID TAB OPTIMIZATION ─── */
+@media (min-width: 641px) and (max-width: 1180px) {
+  .portal-main { padding: 18px 20px 84px; }
+  .hero-card { grid-template-columns: minmax(0, 1.08fr) minmax(260px, 0.92fr) !important; gap: 20px; }
+  .hero-art-frame { max-height: 255px; }
+  .kpi-strip { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+  .kpi-card:nth-child(3n) { border-right: none !important; }
+  .kpi-card:nth-child(-n+3) { border-bottom: 1px solid var(--border-subtle) !important; }
+  .studio-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .studio-grid-3 .ambient-card { grid-column: 1 / -1; }
+  .interactive-deck { grid-template-columns: 1fr; }
+  .sectional-strip { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+  .sec-drill-card { padding: 12px 10px; }
+  .mock-card.mock-row { grid-template-columns: minmax(0, 1.5fr) minmax(135px, 0.65fr) auto; gap: 14px; padding: 15px 16px; }
+  .btn, .nav-pill, .sec-filter-tab, .qotd-opt, .amb-btn, .lts-pill { min-height: 40px; }
+  .opt-btn { min-height: 52px; padding: 13px 16px; }
+  .pal-btn { min-width: 40px; min-height: 40px; font-size: 0.85rem; }
+  .exam-dock { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  .exam-swipe-hint { display: block; }
+}
+
+@media (pointer: coarse) {
+  .btn-sm { min-height: 38px; padding: 7px 12px; }
+  .opt-btn { min-height: 50px; }
+  .qotd-opt { min-height: 46px; }
+  .planner-row input[type="range"],
+  .amb-vol-row input[type="range"] { height: 28px; }
+  .sec-filter-tab { min-height: 40px; }
+  .exam-swipe-hint { display: block; }
+  .study-buddy { bottom: calc(18px + env(safe-area-inset-bottom)); right: calc(16px + env(safe-area-inset-right)); }
+}
+
+/* Safe-area padding for notched iPads / phones */
+.portal-header {
+  padding-top: env(safe-area-inset-top);
+}
+.exam-topbar {
+  padding-top: calc(8px + env(safe-area-inset-top));
+}
+.exam-dock {
+  padding-bottom: calc(10px + env(safe-area-inset-bottom));
+}
+
+/* Landscape tablet portrait exam polish */
+@media (max-width: 820px) and (min-width: 641px) {
+  .hero-card { grid-template-columns: 1fr !important; }
+  .sectional-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 html[data-motion="off"] .portal-fx-canvas { display: none !important; }
 @media print {
   .portal-fx-canvas, .interactive-deck, .amb-track-row, .hero-float-chips { display: none !important; }
