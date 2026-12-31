@@ -3160,9 +3160,8 @@ html[data-motion="off"] *::after {
   display: grid;
   place-items: center;
   padding: 18px;
-  background: color-mix(in srgb, var(--bg) 78%, rgba(12, 22, 18, 0.35));
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background-color: var(--bg);
+  background-image: var(--bg-accent);
   overflow-y: auto;
 }
 .login-card {

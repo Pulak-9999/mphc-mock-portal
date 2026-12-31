@@ -3,13 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
   <meta name="description" content="Bilingual (English | Hindi) Institute CBT Test Series Portal for Madhya Pradesh High Court (MPHC) District Court AG-3 & Stenographer Prelims Exam — Levels 1 to 3 (Sets 47–50+), Sectional Drills, 6 Themes, Mistake Notebook, and Performance Analytics." />
-  <title>MPHC AG-3 / Steno Prelims — Bilingual Mock Portal</title>
-  <link rel="stylesheet" href="styles.css" />
+  <title>MPHC AG-3 / Steno Prelims — Candidate Login &amp; CBT Portal</title>
+  <link rel="stylesheet" href="styles.css?v=20261231b" />
 </head>
 <body>
-  <!-- Portal Shell (Home / Mistake Notebook / Analytics / Import / Blueprint / Results) -->
-  <div id="portal-shell">
+  <!-- Portal Shell (strictly hidden & locked until candidate signs in) -->
+  <div id="portal-shell" class="hidden">
     <!-- Ambient live background (strictly portal pages only; never during exams) -->
     <div id="portal-ambient" class="portal-ambient" aria-hidden="true">
       <canvas id="portal-fx-canvas" class="portal-fx-canvas"></canvas>
@@ -274,8 +277,8 @@
     </div>
   </div>
 
-  <!-- Candidate Login / Credential Gate (front-end browser-side profiles) -->
-  <div id="login-gate" class="login-gate hidden" role="dialog" aria-modal="true" aria-labelledby="login-heading">
+  <!-- Candidate Login / Credential Gate (visible by default; portal stays locked until login) -->
+  <div id="login-gate" class="login-gate" role="dialog" aria-modal="true" aria-labelledby="login-heading">
     <div class="login-card">
       <div class="login-art">
         <img src="assets/study-hero.jpg" alt="Sunlit anime study desk with books and scales of justice" />
@@ -312,15 +315,19 @@
 
         <form id="auth-signin-form" class="login-form" autocomplete="on">
           <div class="field">
-            <label for="auth-email" id="lbl-auth-email">Email ID or Username</label>
-            <input id="auth-email" type="text" placeholder="e.g. you@example.com or @username" autocomplete="username" required />
+            <label for="auth-email" id="lbl-auth-email">Email ID</label>
+            <input id="auth-email" type="email" placeholder="e.g. you@example.com" autocomplete="email" required />
+          </div>
+          <div class="field">
+            <label for="auth-username" id="lbl-auth-username">Username <small style="font-weight:500;color:var(--text-soft);">(shown on front desk)</small></label>
+            <input id="auth-username" type="text" placeholder="e.g. your_username" maxlength="24" autocomplete="username" required />
           </div>
           <div class="field">
             <label for="auth-pass" id="lbl-auth-pass">Password</label>
             <input id="auth-pass" type="password" placeholder="Enter your password" autocomplete="current-password" required />
           </div>
           <div id="auth-error" class="auth-error hidden"></div>
-          <button type="submit" class="btn btn-primary btn-lg btn-shine" id="auth-signin-submit">Sign In to Portal →</button>
+          <button type="submit" class="btn btn-primary btn-lg btn-shine" id="auth-signin-submit">Sign In &amp; Unlock Portal →</button>
         </form>
 
         <form id="auth-register-form" class="login-form hidden" autocomplete="off">
@@ -446,7 +453,7 @@
   <div class="toast-wrap" id="toast-wrap" aria-live="polite"></div>
 
   <!-- Manifest loaded as JS so double-click file:// works without CORS -->
-  <script src="mocks/manifest.js"></script>
-  <script src="app.js"></script>
+  <script src="mocks/manifest.js?v=20261231b"></script>
+  <script src="app.js?v=20261231b"></script>
 </body>
 </html>

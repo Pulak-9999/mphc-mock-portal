@@ -791,7 +791,8 @@
   }
   function getTimeGreetingHtml() {
     const h = new Date().getHours();
-    const nameHtml = `<span class="name-glow">${escapeHtml(settings.candidateName || "Candidate")}</span>`;
+    const display = (activeUser && activeUser.username) || settings.candidateUsername || settings.candidateName || "Candidate";
+    const nameHtml = `<span class="name-glow">${escapeHtml(display)}</span>`;
     if (settings.lang === "hi") {
       if (h < 12) return `शुभ प्रभात, ${nameHtml}! 15 जनवरी के लिए तैयार हैं?`;
       if (h < 17) return `शुभ दोपहर, ${nameHtml}! 15 जनवरी के लिए तैयार हैं?`;
@@ -1336,12 +1337,13 @@
     const hi = settings.lang === "hi";
     const setTxt = (id, en, hiTxt) => { const e = document.getElementById(id); if (e) e.textContent = hi ? hiTxt : en; };
     setTxt("login-heading", "Candidate Sign In", "अभ्यर्थी लॉगिन");
-    setTxt("login-sub", "Sign in with your email/username and password, or create a new candidate account.", "अपने ईमेल/यूज़रनेम व पासवर्ड से लॉगिन करें या नया अभ्यर्थी खाता बनाएँ।");
+    setTxt("login-sub", "Every new tab asks for your Email, Username, and Password before unlocking mocks — your saved scores & history stay safe.", "हर नए टैब पर मॉक खुलने से पहले आपका ईमेल, यूज़रनेम और पासवर्ड पूछा जाएगा — आपका इतिहास व स्कोर सुरक्षित रहते हैं।");
     setTxt("auth-tab-signin", "Sign In", "लॉगिन");
     setTxt("auth-tab-register", "Create Account", "नया खाता");
-    setTxt("lbl-auth-email", "Email ID or Username", "ईमेल आईडी या यूज़रनेम");
+    setTxt("lbl-auth-email", "Email ID", "ईमेल आईडी");
+    setTxt("lbl-auth-username", "Username (shown on front desk)", "यूज़रनेम (फ़्रंट डेस्क पर दिखेगा)");
     setTxt("lbl-auth-pass", "Password", "पासवर्ड");
-    setTxt("auth-signin-submit", "Sign In to Portal →", "पोर्टल में प्रवेश करें →");
+    setTxt("auth-signin-submit", "Sign In & Unlock Portal →", "लॉगिन करें व पोर्टल खोलें →");
     setTxt("lbl-reg-name", "Full Name", "पूरा नाम");
     setTxt("lbl-reg-username", "Username", "यूज़रनेम");
     setTxt("lbl-reg-email", "Email ID", "ईमेल आईडी");
@@ -1349,7 +1351,7 @@
     setTxt("lbl-reg-pass2", "Confirm Password", "पासवर्ड की पुष्टि");
     setTxt("auth-reg-submit", "Create Account & Sign In →", "खाता बनाएँ व लॉगिन करें →");
     setTxt("login-art-title", "Calm Focus. Smart Practice.", "शांत एकाग्रता। स्मार्ट अभ्यास।");
-    setTxt("login-art-sub", "Bilingual District Court Prelims CBT • Levels 1 to 3 • Sets 47–50", "द्विभाषी जिला न्यायालय प्रारंभिक CBT • लेवल 1–3 • सेट 47–50");
+    setTxt("login-art-sub", "Bilingual District Court Prelims CBT • Levels 1–3", "द्विभाषी जिला न्यायालय प्रारंभिक CBT • लेवल 1–3");
     setTxt("login-note",
       "Passwords are hashed (SHA-256) and stored locally in this browser. For cross-device logins, a cloud backend can be added later.",
       "पासवर्ड SHA-256 द्वारा सुरक्षित रूप से इसी ब्राउज़र में सहेजे जाते हैं। सभी डिवाइस पर सिंक हेतु बाद में क्लाउड बैकएंड जोड़ा जा सकता है।");
@@ -1363,9 +1365,9 @@
       <div class="saved-acc-label">${hi ? "इस ब्राउज़र में सहेजे गए खाते (पासवर्ड आवश्यक)" : "Saved on this browser (password required)"}</div>
       <div class="saved-acc-row">
         ${accounts.slice(0, 5).map((acc) => `
-          <button type="button" class="saved-acc-chip" data-prefill-acc="${escapeHtml(acc.email)}">
-            <span class="cc-avatar" style="width:20px;height:20px;font-size:0.65rem;">${escapeHtml((acc.name || "C").charAt(0).toUpperCase())}</span>
-            <span>${escapeHtml(acc.name)} <small style="color:var(--primary);">@${escapeHtml(acc.username)}</small></span>
+          <button type="button" class="saved-acc-chip" data-prefill-acc="${escapeHtml(acc.email)}" data-prefill-user="${escapeHtml(acc.username || "")}">
+            <span class="cc-avatar" style="width:20px;height:20px;font-size:0.65rem;">${escapeHtml((acc.username || acc.name || "C").charAt(0).toUpperCase())}</span>
+            <span>${escapeHtml(acc.username || acc.name)} <small style="color:var(--text-soft);">${escapeHtml(acc.email)}</small></span>
           </button>
         `).join("")}
       </div>`;
@@ -1373,8 +1375,10 @@
       btn.addEventListener("click", () => {
         switchAuthTab("signin");
         const inp = document.getElementById("auth-email");
+        const un = document.getElementById("auth-username");
         const pw = document.getElementById("auth-pass");
         if (inp) inp.value = btn.dataset.prefillAcc;
+        if (un) un.value = btn.dataset.prefillUser || "";
         if (pw) { pw.value = ""; pw.focus(); }
       });
     });
@@ -1392,12 +1396,22 @@
   function showLoginGate() {
     syncAuthLanguage();
     renderSavedAccountChips();
+    const ps = document.getElementById("portal-shell");
+    if (ps) ps.classList.add("hidden");
+    const es = document.getElementById("exam-shell");
+    if (es) es.classList.add("hidden");
+    stopFxCanvas();
     const gate = document.getElementById("login-gate");
     if (gate) gate.classList.remove("hidden");
   }
   function finishSignIn(acc, isNew) {
     activeUser = acc;
-    try { localStorage.setItem(STORE.activeUserId, acc.id); } catch (_) {}
+    activeUser.lastLoginAt = new Date().toISOString();
+    const aIdx = accounts.findIndex((a) => a.id === acc.id);
+    if (aIdx >= 0) { accounts[aIdx] = activeUser; saveJson(STORE.accounts, accounts); }
+    // sessionStorage keeps the user signed in on tab refresh (F5),
+    // while ANY new browser tab or reopened window requires login again!
+    try { sessionStorage.setItem(STORE.activeUserId, acc.id); } catch (_) {}
     settings.candidateName = acc.name;
     settings.candidateId = acc.rollId;
     settings.candidateUsername = acc.username;
@@ -1405,27 +1419,32 @@
     loadActiveUserData(acc.id);
     const gate = document.getElementById("login-gate");
     if (gate) gate.classList.add("hidden");
+    const ps = document.getElementById("portal-shell");
+    if (ps) ps.classList.remove("hidden");
     syncProfileHeader();
     applyLanguage(settings.lang);
     showView("home");
+    if (settings.motion !== false) startFxCanvas();
     playSfx(isNew ? "success" : "chime");
     if (isNew) {
       launchConfetti();
       openIdCardModal();
       toast(settings.lang === "hi"
-        ? `स्वागत है, ${acc.name} (@${acc.username})! आपका रोल आईडी तैयार है।`
-        : `Welcome, ${acc.name} (@${acc.username})! Your Roll ID pass is ready.`, 4500);
+        ? `स्वागत है, ${acc.username}! आपका रोल आईडी पास तैयार है।`
+        : `Welcome, ${acc.username}! Your Roll ID pass is ready.`, 4500);
     } else {
       toast(settings.lang === "hi"
-        ? `पुनः स्वागत है, ${acc.name}!`
-        : `Welcome back, ${acc.name} (@${acc.username})!`);
+        ? `पुनः स्वागत है, ${acc.username}! आपका इतिहास लोड हो गया।`
+        : `Welcome back, ${acc.username}! Your history is safely loaded.`);
     }
   }
   function signOutUser() {
-    saveCurrentUserAllData();
     stopAmbientSound();
     activeUser = null;
-    try { localStorage.removeItem(STORE.activeUserId); } catch (_) {}
+    try {
+      sessionStorage.removeItem(STORE.activeUserId);
+      localStorage.removeItem(STORE.activeUserId);
+    } catch (_) {}
     document.getElementById("id-card-modal").classList.add("hidden");
     const pw = document.getElementById("auth-pass");
     if (pw) pw.value = "";
@@ -1464,8 +1483,8 @@
         <div class="id-meta-cell"><span>${hi ? "सर्वश्रेष्ठ स्कोर" : "Best Score"}</span><strong>${stats.bestPct !== null ? stats.bestPct.toFixed(1) + "%" : "—"}</strong></div>
       </div>
       <div class="id-pass-foot">
-        <span>${hi ? "प्रवेश स्थिति: सत्यापित (लोकल)" : "Status: Active Candidate"}</span>
-        <span>${hi ? "द्विभाषी EN | हिंदी" : "Bilingual EN | HI"}</span>
+        <span>${hi ? `अंतिम लॉगिन: ${activeUser && activeUser.lastLoginAt ? new Date(activeUser.lastLoginAt).toLocaleString() : "—"}` : `Last login: ${activeUser && activeUser.lastLoginAt ? new Date(activeUser.lastLoginAt).toLocaleString() : "—"}`}</span>
+        <span>${stats.attemptCount} ${hi ? "सहेजे प्रयास" : "saved attempts"}</span>
       </div>`;
     playSfx("tap");
     document.getElementById("id-card-modal").classList.remove("hidden");
@@ -3904,12 +3923,33 @@
         const hi = settings.lang === "hi";
         const errEl = document.getElementById("auth-error");
         errEl.classList.add("hidden");
-        const ident = document.getElementById("auth-email").value.trim().toLowerCase().replace(/^@/, "");
+        const email = document.getElementById("auth-email").value.trim().toLowerCase();
+        const typedUser = document.getElementById("auth-username").value.trim().toLowerCase().replace(/^@/, "");
         const pass = document.getElementById("auth-pass").value;
-        const acc = accounts.find((a) => (a.email || "").toLowerCase() === ident || (a.username || "").toLowerCase() === ident);
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          errEl.textContent = hi ? "कृपया सही ईमेल आईडी लिखें।" : "Please enter a valid Email ID.";
+          errEl.classList.remove("hidden"); return;
+        }
+        if (!/^[a-z0-9_.-]{2,24}$/.test(typedUser)) {
+          errEl.textContent = hi ? "कृपया 2–24 अक्षरों का यूज़रनेम लिखें (अक्षरों, अंकों, _, ., - में)।" : "Please enter a valid Username (2–24 letters, digits, _, ., -).";
+          errEl.classList.remove("hidden"); return;
+        }
+        const acc = accounts.find((a) => (a.email || "").toLowerCase() === email);
         if (!acc) {
-          errEl.textContent = hi ? "इस ईमेल या यूज़रनेम से कोई खाता नहीं मिला। 'नया खाता' टैब चुनें।" : "No account found with that email or username. Switch to Create Account.";
-          errEl.classList.remove("hidden");
+          // Guide to Create Account cleanly with Email & Username prefilled!
+          switchAuthTab("register");
+          document.getElementById("reg-email").value = email;
+          document.getElementById("reg-username").value = typedUser;
+          document.getElementById("reg-pass").value = pass;
+          document.getElementById("reg-pass2").value = "";
+          const re = document.getElementById("reg-error");
+          if (re) {
+            re.textContent = hi
+              ? "यह ईमेल नया है — बस अपना नाम व पासवर्ड पुष्टि करें और खाता बन जाएगा!"
+              : "New email detected — confirm your name & password below to create your saved account.";
+            re.classList.remove("hidden");
+          }
+          document.getElementById("reg-name").focus();
           return;
         }
         const computed = await hashPassword(pass, acc.salt || "v2");
@@ -3917,6 +3957,10 @@
           errEl.textContent = hi ? "पासवर्ड गलत है। कृपया पुनः प्रयास करें।" : "Incorrect password. Please try again.";
           errEl.classList.remove("hidden");
           return;
+        }
+        // Update front-desk username if the candidate updated it on login
+        if (typedUser && acc.username !== typedUser && !accounts.some((x) => x.id !== acc.id && x.username === typedUser)) {
+          acc.username = typedUser;
         }
         finishSignIn(acc, false);
       });
@@ -4149,17 +4193,26 @@
   applyMotion(settings.motion);
   updateSoundBtn();
   initEvents();
-  const savedUid = (() => { try { return localStorage.getItem(STORE.activeUserId); } catch (_) { return null; } })();
+  // Session unlock lives in sessionStorage: F5 keeps you logged in within this tab,
+  // while opening ANY new tab/window strictly locks the portal and asks for login again!
+  // Saved accounts, SHA-256 password hashes, history, mistakes & bookmarks stay safe in localStorage.
+  try { localStorage.removeItem(STORE.activeUserId); } catch (_) {}
+  const savedUid = (() => { try { return sessionStorage.getItem(STORE.activeUserId); } catch (_) { return null; } })();
   const matchedAcc = savedUid ? accounts.find((a) => a.id === savedUid) : null;
+  applyLanguage(settings.lang);
+  startCountdownTick();
   if (matchedAcc) {
     activeUser = matchedAcc;
     settings.candidateName = matchedAcc.name;
     settings.candidateId = matchedAcc.rollId;
     settings.candidateUsername = matchedAcc.username;
     loadActiveUserData(matchedAcc.id);
+    document.getElementById("login-gate").classList.add("hidden");
+    document.getElementById("portal-shell").classList.remove("hidden");
+    syncProfileHeader();
+    showView("home");
+    if (settings.motion !== false) startFxCanvas();
+  } else {
+    showLoginGate();
   }
-  applyLanguage(settings.lang);
-  startCountdownTick();
-  showView("home");
-  if (!activeUser) showLoginGate();
 })();
