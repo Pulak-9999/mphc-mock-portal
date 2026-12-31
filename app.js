@@ -113,7 +113,7 @@
       heroEyebrow: "MPHC District Court • Candidate Prelims CBT Portal",
       heroTitle: "Ready for 15 January, {name}?",
       heroDesc:
-        "Your complete Level 1 to Level 3 bilingual test series (Sets 47–50+) — with balanced option shuffling, sectional mini-drills, bookmarks, trap highlighter, Mistake Notebook, and 6 eye-comfort themes.",
+        "Your complete Level 1 to Level 3 bilingual test series (Sets 47–51+) — balanced option shuffling, sectional drills, Mistake Notebook, analytics, and strict candidate login.",
       startNewBtn: "⚡ Start Mock Set 47",
       importBtn: "+ Import Practice Paper",
       countdownLabel: "Exam Countdown",
@@ -195,7 +195,7 @@
       heroEyebrow: "म.प्र. उच्च न्यायालय जिला कोर्ट • अभ्यर्थी प्रारंभिक CBT पोर्टल",
       heroTitle: "15 जनवरी के लिए तैयार हैं, {name}?",
       heroDesc:
-        "लेवल 1 से लेवल 3 तक की आपकी संपूर्ण द्विभाषी टेस्ट सीरीज़ (सेट 47–50+) — संतुलित विकल्प शफ़ल, अनुभाग-वार मिनी ड्रिल, बुकमार्क, ट्रैप हाइलाइटर, मिस्टेक नोटबुक और 6 थीम सहित।",
+        "लेवल 1 से लेवल 3 तक की आपकी संपूर्ण द्विभाषी टेस्ट सीरीज़ (सेट 47–51+) — संतुलित विकल्प शफ़ल, अनुभाग ड्रिल, मिस्टेक नोटबुक, विश्लेषण और सुरक्षित अभ्यर्थी लॉगिन।",
       startNewBtn: "⚡ मॉक सेट 47 शुरू करें",
       importBtn: "+ अभ्यास पेपर जोड़ें",
       countdownLabel: "परीक्षा उलटी गिनती",
@@ -1478,7 +1478,7 @@
       </div>
       <div class="id-pass-meta">
         <div class="id-meta-cell"><span>${hi ? "लक्ष्य परीक्षा" : "Target Exam"}</span><strong>${escapeHtml(settings.examDate)}</strong></div>
-        <div class="id-meta-cell"><span>${hi ? "सक्रिय सीरीज़" : "Active Series"}</span><strong>Sets 47–50 (L1–3)</strong></div>
+        <div class="id-meta-cell"><span>${hi ? "सक्रिय सीरीज़" : "Active Series"}</span><strong>Sets 47–51 (L1–3)</strong></div>
         <div class="id-meta-cell"><span>${hi ? "पूर्ण मॉक" : "Completed"}</span><strong>${stats.completedCount} / ${stats.totalMocks}</strong></div>
         <div class="id-meta-cell"><span>${hi ? "सर्वश्रेष्ठ स्कोर" : "Best Score"}</span><strong>${stats.bestPct !== null ? stats.bestPct.toFixed(1) + "%" : "—"}</strong></div>
       </div>
@@ -1766,9 +1766,11 @@
 
     const savedBookmarkCount = Object.keys(bookmarks || {}).length;
 
+    const setNums = mocks.map((m) => m.setNumber).filter((n) => n != null).sort((a, b) => a - b);
+    const setRangeTxt = setNums.length ? `${setNums[0]}–${setNums[setNums.length - 1]}` : "47+";
     const mentorMsg = settings.lang === "hi"
-      ? `अभी कुल ${stats.totalMocks} मॉक टेस्ट उपलब्ध हैं (सेट 47–50)। इन्हें पूरा करते ही मुझे बता देना — मैं आपके लिए और नए मॉक तुरंत तैयार कर दूँगा!`
-      : `There are currently ${stats.totalMocks} full mocks available (Sets 47–50). Once you finish them, just let me know and I'll create more for you right away!`;
+      ? `अभी कुल ${stats.totalMocks} मॉक टेस्ट उपलब्ध हैं (सेट ${setRangeTxt})। इन्हें पूरा करते ही मुझे बता देना — मैं आपके लिए और नए मॉक तुरंत तैयार कर दूँगा!`
+      : `There are currently ${stats.totalMocks} full mocks available (Sets ${setRangeTxt}). Once you finish them, just let me know and I'll create more for you right away!`;
 
     const tipText = getBuddyTips()[buddyTipIdx % getBuddyTips().length];
 
@@ -1949,7 +1951,7 @@
 
       <div class="section-heading-row">
         <h2>⚡ ${settings.lang === "hi" ? "त्वरित अनुभाग-वार अभ्यास" : "Quick Sectional Practice"}</h2>
-        <span>${settings.lang === "hi" ? "सेट 47–50 से ताज़ा 20 प्रश्नों की ड्रिल" : "20 mixed bilingual questions per subject"}</span>
+        <span>${settings.lang === "hi" ? "सभी सक्रिय सेटों से ताज़ा 20 प्रश्नों की ड्रिल" : "20 mixed bilingual questions per subject"}</span>
       </div>
       <div class="sectional-strip">${secDrillsHtml}</div>
 
@@ -2165,28 +2167,33 @@
         : `<button class="btn btn-primary btn-sm" data-start-mock="${escapeHtml(m.id)}">${t("startMock")} →</button>`;
 
     return `
-      <article class="mock-card spotlight-card ${m.isNew ? "is-new" : ""} ${sess ? "in-progress" : ""}">
-        <div class="card-badges">
-          <span class="badge ${lv.cls}">${escapeHtml(settings.lang === "hi" ? lv.hi : lv.en)}</span>
-          ${m.setNumber != null ? `<span class="badge" style="background:var(--surface-alt);color:var(--text-muted);">Set ${escapeHtml(m.setNumber)}</span>` : ""}
-          ${m.isNew ? `<span class="badge badge-new">NEW</span>` : ""}
-          ${m.isCustom ? `<span class="badge badge-custom">LOCAL</span>` : ""}
-          ${sess ? `<span class="badge badge-prog">${settings.lang === "hi" ? "जारी" : "LIVE"}</span>` : ""}
-          ${!sess && best ? `<span class="badge badge-done">✓ ${best.pct.toFixed(0)}%</span>` : ""}
+      <article class="mock-card mock-row lvl-${levelKey(m.level)} ${m.isNew ? "is-new" : ""} ${sess ? "in-progress" : ""}">
+        <div class="mr-main">
+          <div class="mr-top">
+            <span class="mr-lvl-tag lvl-${levelKey(m.level)}">L${levelKey(m.level)}</span>
+            ${m.setNumber != null ? `<span class="mr-set-tag">SET ${escapeHtml(m.setNumber)}</span>` : ""}
+            ${m.isNew ? `<span class="mr-new-tag">NEW</span>` : ""}
+            ${m.isCustom ? `<span class="mr-set-tag">LOCAL</span>` : ""}
+            ${sess ? `<span class="mr-live-tag">${settings.lang === "hi" ? "जारी" : "IN PROGRESS"}</span>` : ""}
+            ${!sess && best ? `<span class="mr-done-tag">✓ ${best.pct.toFixed(0)}%</span>` : ""}
+          </div>
+          <h3 class="mock-card-title">${escapeHtml(title)}</h3>
+          <div class="mr-meta">
+            <span>${m.questionCount} Qs</span>
+            <span class="mr-dot">•</span>
+            <span>${m.durationMin} min</span>
+            <span class="mr-dot">•</span>
+            <span>EN / हिंदी</span>
+            ${topics.length ? `<span class="mr-dot">•</span><span class="mr-topics">${topics.map((tp) => escapeHtml(tp)).join(", ")}</span>` : ""}
+          </div>
         </div>
-        <h3 class="mock-card-title">${escapeHtml(title)}</h3>
-        <div class="mock-card-sub" title="${escapeHtml(m.subtitle || m.series || "")}">${escapeHtml(m.series || m.subtitle || "")}</div>
-        <div class="meta-chips">
-          <span class="chip">📝 ${m.questionCount} Qs</span>
-          <span class="chip">⏱ ${m.durationMin}m</span>
-          <span class="chip">🌐 EN | हिं</span>
+        <div class="mr-status">
+          ${statusRow}
+          <div class="mini-sec-bar" title="Sections: GK ${sc[0]}, Maths ${sc[1]}, Hindi ${sc[2]}, Eng ${sc[3]}, Comp ${sc[4]}">
+            ${sc.map((v) => `<span class="mini-sec-seg" style="opacity:${(0.35 + 0.65 * (v / maxSc)).toFixed(2)}"></span>`).join("")}
+          </div>
         </div>
-        <div class="mini-sec-bar" title="Sections: GK ${sc[0]}, Maths ${sc[1]}, Hindi ${sc[2]}, Eng ${sc[3]}, Comp ${sc[4]}">
-          ${sc.map((v) => `<span class="mini-sec-seg" style="opacity:${(0.3 + 0.7 * (v / maxSc)).toFixed(2)}"></span>`).join("")}
-        </div>
-        ${topics.length ? `<div class="topic-row">${topics.map((tp) => `<span class="topic-tag">${escapeHtml(tp)}</span>`).join("")}</div>` : ""}
-        ${statusRow}
-        <div class="card-actions">
+        <div class="card-actions mr-actions">
           ${actions}
           ${m.isCustom ? `<button class="btn btn-sm btn-danger" data-delete-custom="${escapeHtml(m.id)}" title="Delete">🗑</button>` : ""}
         </div>

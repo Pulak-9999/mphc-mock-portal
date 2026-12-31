@@ -6,7 +6,7 @@ All previous uploaded mock files are kept purely as design/pattern references an
 
 ---
 
-## Active Test Series (Sets 47–50 • 4 Mocks • 400 Bilingual Questions)
+## Active Test Series (Sets 47–51 • 5 Mocks • 500 Bilingual Questions)
 
 Strictly organized into **3 levels**: **Level 1 (Foundation)**, **Level 2 (Exam Standard)**, and **Level 3 (Challenger)**.
 
@@ -16,6 +16,7 @@ Strictly organized into **3 levels**: **Level 1 (Foundation)**, **Level 2 (Exam 
 | **Set 48** | Level 2 (Exam Standard) | District Court Standard | 100 | 120 min |
 | **Set 49** | Level 3 (Challenger) | Challenger Mastery | 100 | 120 min |
 | **Set 50** | Level 2 (Exam Standard) | Milestone Full Simulation | 100 | 120 min |
+| **Set 51** | Level 3 (Challenger) | High Court Supreme Drill | 100 | 120 min |
 
 Every set contains **20 × 5 balanced sections** (`GK / MP GK`, `Maths & Reasoning`, `General Hindi`, `General English`, `Computer Knowledge`) and exact **25 A / 25 B / 25 C / 25 D** balanced answer keys.
 

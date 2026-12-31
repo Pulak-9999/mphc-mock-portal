@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-31T08:52:49+00:00",
-  "totalMocks": 4,
-  "totalQuestions": 400,
+  "generatedAt": "2026-12-31T09:16:14+00:00",
+  "totalMocks": 5,
+  "totalQuestions": 500,
   "sections": [
     {
       "id": 0,
@@ -200,6 +200,46 @@
       "addedAt": "2026-12-30",
       "fingerprint": "99736d3c0e12",
       "path": "mocks/sets/l3-set49-pyq-challenger.js"
+    },
+    {
+      "id": "l3-set51-high-court-supreme",
+      "title": "Level 3 — Set 51 (High Court Supreme Drill)",
+      "titleHi": "लेवल 3 — सेट 51 (उच्च न्यायालय सुप्रीम ड्रिल)",
+      "subtitle": "MPHC District Court AG-3 / Steno Prelims CBT • Official Test Series",
+      "level": 3,
+      "setNumber": 51,
+      "edition": "High Court Supreme Drill",
+      "series": "PYQ 2027 Series",
+      "tags": [
+        "Level 3",
+        "Bilingual",
+        "100 Qs",
+        "Supreme Drill",
+        "New"
+      ],
+      "questionCount": 100,
+      "durationMin": 120,
+      "sectionCounts": [
+        20,
+        20,
+        20,
+        20,
+        20
+      ],
+      "topics": [
+        "General Science",
+        "Constitutional Law",
+        "Legal Maxim",
+        "Antonyms",
+        "Cyber Security",
+        "Fixed Prepositions"
+      ],
+      "isNew": true,
+      "isPyqCalibrated": true,
+      "motiv": "Completing Set 51 sharpens your toughest judiciary, legal maxim, and grammar instincts — steady accuracy wins the seat!",
+      "addedAt": "2026-12-31",
+      "fingerprint": "5bed90082d33",
+      "path": "mocks/sets/l3-set51-high-court-supreme.js"
     }
   ]
 }
