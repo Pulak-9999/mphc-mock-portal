@@ -3073,7 +3073,7 @@ html[data-motion="off"] *::after {
   .gate-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
-  html, body { max-width: 100%; overflow-x: hidden; }
+  html, body { max-width: 100%; overflow-x: clip; }
   .header-inner { padding: 8px 10px; gap: 7px; flex-wrap: wrap; max-width: 100vw; }
   .header-controls { width: 100%; flex-wrap: wrap; justify-content: space-between; gap: 5px; }
   .header-controls .theme-select { flex: 1 1 92px; max-width: 120px; font-size: 0.74rem; padding: 4px 6px; }
@@ -5820,9 +5820,20 @@ h1, h2, h3, .brand-name, .brand-emblem, .hero-greet-main, .hero-greet-eyebrow, .
 
 /* Crisp Editorial Masthead Header (underline active state instead of pill soup) */
 .portal-header {
-  border-top: 3px solid var(--accent) !important;
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 120 !important;
+  border-top: none !important;
   border-bottom: 1px solid var(--border) !important;
   background: var(--surface) !important;
+}
+.scroll-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 3px;
+  z-index: 260 !important;
+  pointer-events: none;
 }
 .portal-nav {
   background: transparent !important;
@@ -6046,14 +6057,10 @@ h1, h2, h3, .brand-name, .brand-emblem, .hero-greet-main, .hero-greet-eyebrow, .
 :is([data-theme="obsidian"], [data-theme="midnight"], [data-theme="cyber"], [data-theme="espresso"], [data-theme="slate"]) .portal-header .nav-pill.active {
   border-bottom-color: var(--primary) !important;
 }
-:is([data-theme="obsidian"], [data-theme="midnight"], [data-theme="cyber"], [data-theme="espresso"], [data-theme="slate"]) .portal-header {
-  border-top-color: var(--primary) !important;
-}
 /* Subtle responsive broadsheet tweaks for tablets & phones */
 @media (max-width: 760px) {
   .hero-card.hero-card-minimal { padding: 18px 16px !important; }
   .hero-greet-main { font-size: 1.72rem !important; }
-  .portal-header { border-top-width: 2.5px !important; }
 }
 
 /* ─── v19: Restored Sans Polish, Section Accent Bars, Zen Mode, Compare & Print ─── */

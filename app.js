@@ -2318,6 +2318,8 @@
     });
     updateNavCounts();
     renderActiveView();
+    const spBar = document.getElementById("scroll-progress");
+    if (spBar) spBar.style.width = "0%";
     setTimeout(syncNavGlideBar, 20);
     setTimeout(() => observeReveals(document.getElementById("view-" + name)), 30);
     window.scrollTo({ top: 0, behavior: "smooth" });
