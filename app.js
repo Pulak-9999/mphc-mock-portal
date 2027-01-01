@@ -446,11 +446,21 @@
     }, ms || 2800);
   }
   function openConfirm(title, htmlBody, okLabel, onOk) {
+    const bp = document.getElementById("buddy-agent-panel");
+    if (bp) bp.classList.add("hidden");
+    buddyPanelOpen = false;
     document.getElementById("confirm-title").textContent = title;
     document.getElementById("confirm-body").innerHTML = htmlBody;
     document.getElementById("confirm-ok-btn").textContent = okLabel || "Confirm";
     confirmCallback = onOk;
-    document.getElementById("confirm-modal").classList.remove("hidden");
+    const cm = document.getElementById("confirm-modal");
+    cm.classList.remove("hidden");
+    const box = cm.querySelector(".modal-box");
+    if (box) box.scrollTop = 0;
+    const okBtn = document.getElementById("confirm-ok-btn");
+    if (okBtn && typeof okBtn.focus === "function") {
+      setTimeout(() => { try { okBtn.focus(); } catch (_) {} }, 15);
+    }
   }
   function setLoading(show, label) {
     const ov = document.getElementById("loading-overlay");
@@ -1197,103 +1207,8 @@
       ctx.clearRect(0, 0, w, h);
       const pal = getFxPalette(settings.theme);
       const tNow = Date.now() * 0.002;
-      const scrollY = window.scrollY || 0;
-      const targetYaw = ((fxPointer.x > 0 ? fxPointer.x : w * 0.5) / Math.max(1, w) - 0.5) * 0.35;
-      const targetPitch = ((fxPointer.y > 0 ? fxPointer.y : h * 0.5) / Math.max(1, h) - 0.5) * 0.12;
-      if (typeof window.__MPHC_CAM__ !== "object") window.__MPHC_CAM__ = { yaw: 0, pitch: 0, sy: scrollY };
-      const cam = window.__MPHC_CAM__;
-      cam.yaw += (targetYaw - cam.yaw) * 0.08;
-      cam.pitch += (targetPitch - cam.pitch) * 0.08;
-      cam.sy += (scrollY - cam.sy) * 0.12;
-      const camYaw = cam.yaw;
-      const camPitch = cam.pitch;
-      const smoothScroll = cam.sy;
-      const isDarkTheme = ["slate", "obsidian", "midnight", "cyber", "espresso"].includes(settings.theme);
 
-      // 1) Scroll-driven 3D Perspective Topographic Road / Grid (lerped silk physics)
-      ctx.save();
-      const horizonY = h * (0.58 + camPitch * 0.28);
-      const vanishX = w * 0.5 + camYaw * w * 0.24;
-      const fov = 340;
-      const zFlow = (smoothScroll * 0.55 + tNow * 14) % 90;
-      ctx.strokeStyle = isDarkTheme ? "rgba(148, 163, 184, 0.12)" : "rgba(17, 24, 39, 0.065)";
-      ctx.lineWidth = 1;
-      for (let gx = -9; gx <= 9; gx++) {
-        const xWorld = gx * 140;
-        const pNear = fov / (fov + 40);
-        const pFar = fov / (fov + 1200);
-        const x1 = vanishX + (xWorld - camYaw * 360) * pNear;
-        const y1 = horizonY + 185 * pNear;
-        const x2 = vanishX + (xWorld * 0.8 - camYaw * 80) * pFar;
-        const y2 = horizonY + 185 * pFar;
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
-      }
-      for (let gz = 0; gz < 12; gz++) {
-        const z = 55 + gz * 90 - zFlow;
-        if (z < 20) continue;
-        const scale = fov / (fov + z);
-        const y = horizonY + 185 * scale;
-        const halfW = 1260 * scale;
-        const shiftX = -camYaw * 240 * scale;
-        ctx.globalAlpha = Math.max(0.05, Math.min(0.65, 1 - z / 1200));
-        ctx.beginPath();
-        ctx.moveTo(vanishX + shiftX - halfW, y);
-        ctx.lineTo(vanishX + shiftX + halfW, y);
-        ctx.stroke();
-      }
-      ctx.restore();
-
-      // 2) Floating interactive 3D wireframe polyhedra & 3D cube (Birkar.me engineering-as-art vibe)
-      const drawWireMesh = (cx, cy, size, rx, ry, strokeClr, isCube) => {
-        const verts = isCube
-          ? [[-0.85,-0.85,-0.85],[0.85,-0.85,-0.85],[0.85,0.85,-0.85],[-0.85,0.85,-0.85],[-0.85,-0.85,0.85],[0.85,-0.85,0.85],[0.85,0.85,0.85],[-0.85,0.85,0.85]]
-          : [[0, -1.25, 0], [1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1], [0, 1.25, 0]];
-        const edges = isCube
-          ? [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]]
-          : [[0, 1], [0, 2], [0, 3], [0, 4], [5, 1], [5, 2], [5, 3], [5, 4], [1, 2], [2, 3], [3, 4], [4, 1]];
-        const cosX = Math.cos(rx), sinX = Math.sin(rx);
-        const cosY = Math.cos(ry), sinY = Math.sin(ry);
-        const pts = verts.map(([vx, vy, vz]) => {
-          const x1 = vx * cosY - vz * sinY;
-          const z1 = vx * sinY + vz * cosY;
-          const y2 = vy * cosX - z1 * sinX;
-          const z2 = vy * sinX + z1 * cosX;
-          const p = 3.6 / (3.6 + z2);
-          return [cx + x1 * size * p, cy + y2 * size * p];
-        });
-        ctx.save();
-        ctx.strokeStyle = strokeClr;
-        ctx.lineWidth = 1.15;
-        ctx.beginPath();
-        edges.forEach(([a, b]) => {
-          ctx.moveTo(pts[a][0], pts[a][1]);
-          ctx.lineTo(pts[b][0], pts[b][1]);
-        });
-        ctx.stroke();
-        ctx.restore();
-      };
-      if (w > 760) {
-        const solidClr = isDarkTheme ? "rgba(248, 250, 252, 0.14)" : "rgba(185, 28, 28, 0.14)";
-        const scrollAngle = smoothScroll * 0.0022;
-        drawWireMesh(w * 0.06, h * 0.34, 46, tNow * 0.35 + scrollAngle + camPitch, tNow * 0.48 + camYaw, solidClr, false);
-        drawWireMesh(w * 0.94, h * 0.62, 48, -tNow * 0.28 + scrollAngle, tNow * 0.42 - camYaw, solidClr, true);
-        // Subtle 3D gyroscopic ring floating softly
-        ctx.save();
-        ctx.translate(w * 0.08, h * 0.72);
-        ctx.rotate(tNow * 0.22 + scrollAngle);
-        ctx.scale(1, 0.38 + Math.sin(tNow * 0.3) * 0.12);
-        ctx.strokeStyle = solidClr;
-        ctx.lineWidth = 1.15;
-        ctx.beginPath();
-        ctx.arc(0, 0, 34, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // Draw ambient soft particles
+      // Subtle ambient stars and gentle background particles (no cluttered 3D wireframes)
       for (let i = 0; i < fxParticles.length; i++) {
         const p = fxParticles[i];
         const dx = p.x - fxPointer.x;
@@ -1685,7 +1600,7 @@
         playSfx(slot === q.ans ? "chime" : "tap");
         renderQotdBody();
         if (typeof buddyReact === "function") {
-          buddyReact(slot === q.ans ? "correct_answer" : "wrong_answer", { q, force: true, manual: true });
+          buddyReact(slot === q.ans ? "correct_answer" : "wrong_answer", { q, source: "qotd", force: true, manual: true });
         }
       });
     });
@@ -1750,15 +1665,15 @@
     document.getElementById("gate-traps-lbl").textContent = hi ? "🛡️ ट्रैप शब्द हाइलाइट करें" : "🛡️ Highlight Trap Words";
     document.getElementById("gate-ssc-lbl").textContent = hi ? "−0.25 नेगेटिव अभ्यास" : "−0.25 Negative Practice";
     const gcLbl = document.getElementById("gate-coach-lbl");
-    if (gcLbl) gcLbl.textContent = hi ? "🎧 कोच PULAK लाइव गाइड" : "🎧 Coach PULAK Voice Feedback";
+    if (gcLbl) gcLbl.textContent = hi ? "⏱ कोच PULAK समय अलर्ट" : "⏱ Coach PULAK Pacing Alerts";
     document.getElementById("gate-fs-lbl").textContent = hi ? "⛶ फ़ुलस्क्रीन मोड" : "⛶ Enter Fullscreen";
     document.getElementById("gate-cancel-btn").textContent = hi ? "रद्द करें" : "Cancel";
     document.getElementById("gate-enter-btn").textContent = hi ? "परीक्षा हॉल में प्रवेश करें →" : "Enter Exam Hall →";
     document.getElementById("gate-rules").innerHTML = hi
-      ? `<li>एकाग्र परीक्षा हॉल: होम पेज की पृष्ठभूमि एनीमेशन रुक जाती हैं, जबकि कोच PULAK ऊपर-दाएँ कोने में लाइव मार्गदर्शन देते हैं।</li>
+      ? `<li>एकाग्र परीक्षा हॉल: मॉक के दौरान सही/गलत उत्तर कभी नहीं बताए जाते (लाइव उत्तर कोचिंग केवल Question of the Day में चलती है); PULAK केवल समय-प्रबंधन अलर्ट देते हैं।</li>
          <li>विकल्प संतुलित रूप से शफ़ल होते हैं (25 A / 25 B / 25 C / 25 D) और हर क्लिक पर स्वतः सेव होते हैं।</li>
          <li>शॉर्टकट: 1–4 / A–D उत्तर, ← / → आगे-पीछे, M चिह्नित करें, P रोकें, L भाषा बदलें।</li>`
-      : `<li>Focused hall mode: front-page background animations pause while your 3D Hoodie Study Buddy stays in the corner as an optional voice mentor.</li>
+      : `<li>Focused hall mode: live mock selections stay 100% spoiler-free (right/wrong voice hints run in Question of the Day only); Coach PULAK only tracks exam pacing &amp; timers.</li>
          <li>Options are balanced-shuffled (25 A / 25 B / 25 C / 25 D) and auto-saved after every action.</li>
          <li>Keyboard shortcuts: 1–4 / A–D select, ← / → navigate, M mark, P pause, L switch language.</li>`;
     playSfx("tap");
@@ -2028,7 +1943,7 @@
     if (typeof syncBuddyUi === "function") syncBuddyUi();
     syncProfileHeader();
     applyLanguage(settings.lang);
-    showView("home");
+    showView("home", true);
     if (settings.motion !== false) startFxCanvas();
     playSfx(isNew ? "success" : "chime");
     if (isNew) {
@@ -2375,8 +2290,22 @@
         ? "Light Yagami inspired male student focused at study desk"
         : "Mikasa Ackerman crimson-scarf study buddy at night desk";
     }
-    document.querySelectorAll("[data-avatar-pick]").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.avatarPick === pick);
+    const hImg = document.getElementById("hero-study-buddy-img");
+    if (hImg) {
+      hImg.src = avatarHeroSrc(pick);
+      hImg.alt = pick === "male"
+        ? "Light Yagami inspired Study Buddy at study desk"
+        : "Mikasa Ackerman Study Buddy at night desk";
+    }
+    const hTag = document.getElementById("hero-buddy-tag");
+    if (hTag) {
+      hTag.textContent = pick === "male"
+        ? (settings.lang === "hi" ? "Study Buddy • Light (Male)" : "Study Buddy • Light Yagami")
+        : (settings.lang === "hi" ? "Study Buddy • Mikasa (Female)" : "Study Buddy • Mikasa");
+    }
+    document.querySelectorAll("[data-avatar-pick], [data-hero-avatar]").forEach((btn) => {
+      const val = btn.dataset.avatarPick || btn.dataset.heroAvatar;
+      btn.classList.toggle("active", val === pick);
     });
     const sel = document.getElementById("set-avatar");
     if (sel) sel.value = pick;
@@ -2432,11 +2361,37 @@
     document.getElementById("nav-mistake-count").textContent = String(openMistakes);
   }
 
+  function syncStickyOffsets() {
+    try {
+      const root = document.documentElement;
+      const inExam = document.body.classList.contains("in-exam");
+      if (!inExam) {
+        const ph = document.querySelector(".portal-header");
+        if (ph && ph.getBoundingClientRect) {
+          const r = ph.getBoundingClientRect();
+          if (r && r.height > 20) root.style.setProperty("--coach-top", Math.round(r.bottom + 8) + "px");
+        }
+      } else {
+        const eb = document.querySelector(".exam-topbar");
+        if (eb && eb.getBoundingClientRect) {
+          const r = eb.getBoundingClientRect();
+          if (r && r.height > 20) {
+            root.style.setProperty("--exam-bar-h", Math.round(r.height) + "px");
+            root.style.setProperty("--exam-coach-top", Math.round(r.bottom + 6) + "px");
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
   // ─── View Router ───
-  function showView(name) {
+  function showView(name, immediate) {
     currentView = name;
     document.getElementById("exam-shell").classList.add("hidden");
     document.getElementById("portal-shell").classList.remove("hidden");
+    const bp = document.getElementById("buddy-agent-panel");
+    if (bp) bp.classList.add("hidden");
+    buddyPanelOpen = false;
     ["home", "results", "mistakes", "analytics", "tools", "blueprint"].forEach((v) => {
       document.getElementById("view-" + v).classList.toggle("hidden", v !== name);
     });
@@ -2451,8 +2406,26 @@
     const spBar = document.getElementById("scroll-progress");
     if (spBar) spBar.style.width = "0%";
     setTimeout(syncNavGlideBar, 20);
+    setTimeout(syncStickyOffsets, 25);
     setTimeout(() => observeReveals(document.getElementById("view-" + name)), 30);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (immediate) {
+      try {
+        window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+        document.documentElement.scrollTop = 0;
+        document.body.scrollTop = 0;
+      } catch (_) {}
+      if (typeof window.requestAnimationFrame === "function") {
+        window.requestAnimationFrame(() => {
+          try {
+            window.scrollTo(0, 0);
+            document.documentElement.scrollTop = 0;
+            document.body.scrollTop = 0;
+          } catch (_) {}
+        });
+      }
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   }
   function renderActiveView() {
     if (currentView === "home") renderHome();
@@ -2554,157 +2527,22 @@
         </div>
       </div>`;
 
-    const SCENE_MAP = {
-      court_facade: {
-        src: "assets/real-courthouse.jpg?v=20270102m",
-        alt: "Heritage Indian High Court building at golden hour",
-        en: "High Court & Judicial Campus",
-        hi: "उच्च न्यायालय परिसर",
-      },
-      law_library: {
-        src: "assets/real-law-library.jpg?v=20270102m",
-        alt: "Classical oak heritage law library hall",
-        en: "Heritage Law Library",
-        hi: "विधि संदर्भ पुस्तकालय",
-      },
-      typing_studio: {
-        src: "assets/real-typing-hall.jpg?v=20270102m",
-        alt: "Hands typing on mechanical keyboard at study desk",
-        en: "Typing & Steno Skill Hall",
-        hi: "टाइपिंग एवं स्टेनो हॉल",
-      },
-      cbt_center: {
-        src: "assets/real-cbt-exam-center.jpg?v=20270102m",
-        alt: "Modern Indian CBT online examination hall",
-        en: "Online CBT Test Center",
-        hi: "ऑनलाइन CBT परीक्षा केंद्र",
-      },
-      banking_desk: {
-        src: "assets/real-banking-prep.jpg?v=20270102m",
-        alt: "Banking, finance and quantitative aptitude study desk",
-        en: "Banking & Finance Analytics Desk",
-        hi: "बैंकिंग एवं वित्तीय अध्ययन डेस्क",
-      },
-      railways_desk: {
-        src: "assets/real-railways-prep.jpg?v=20270102m",
-        alt: "Technical engineering and railways study workspace",
-        en: "Railways & Technical Prep Desk",
-        hi: "रेलवे एवं तकनीकी अभ्यास डेस्क",
-      },
-      upsc_desk: {
-        src: "assets/real-upsc-study-desk.jpg?v=20270102m",
-        alt: "Late-night Civil Services and PSC study desk with Indian atlas",
-        en: "Civil Services & GS Study Desk",
-        hi: "सिविल सेवा एवं GS अध्ययन डेस्क",
-      },
-      university_hall: {
-        src: "assets/real-university-hall.jpg?v=20270102m",
-        alt: "Sunlit grand academy and university examination atrium",
-        en: "National Academy & Exam Atrium",
-        hi: "राष्ट्रीय अकादमी एवं परीक्षा हॉल",
-      },
-      classic_desk: {
-        src: "assets/real-study-desk.jpg?v=20270102m",
-        alt: "Sunlit wooden study desk with reference volumes",
-        en: "Focused Study Chambers",
-        hi: "एकाग्र अध्ययन कक्ष",
-      },
-    };
-    const getExamCategoryScenes = (meta) => {
-      const cat = meta.cat || "court";
-      const id = meta.id || "";
-      if (cat === "court") {
-        if (id === "mp-civil-judge") return [SCENE_MAP.court_facade, SCENE_MAP.law_library];
-        return [SCENE_MAP.court_facade, SCENE_MAP.law_library, SCENE_MAP.typing_studio];
-      }
-      if (cat === "banking") return [SCENE_MAP.banking_desk, SCENE_MAP.cbt_center];
-      if (cat === "railways") return [SCENE_MAP.railways_desk, SCENE_MAP.cbt_center];
-      if (cat === "ssc") {
-        return /steno|chsl|sel/.test(id)
-          ? [SCENE_MAP.cbt_center, SCENE_MAP.typing_studio]
-          : [SCENE_MAP.cbt_center, SCENE_MAP.classic_desk];
-      }
-      if (cat === "upsc_def") return [SCENE_MAP.upsc_desk, SCENE_MAP.university_hall];
-      if (cat === "state") return [SCENE_MAP.upsc_desk, SCENE_MAP.cbt_center];
-      if (cat === "teaching") return [SCENE_MAP.university_hall, SCENE_MAP.classic_desk];
-      if (cat === "entrance") {
-        if (id === "clat") return [SCENE_MAP.law_library, SCENE_MAP.court_facade];
-        if (id === "cat") return [SCENE_MAP.banking_desk, SCENE_MAP.university_hall];
-        return [SCENE_MAP.university_hall, SCENE_MAP.cbt_center];
-      }
-      if (/isro-drdo/.test(id)) return [SCENE_MAP.railways_desk, SCENE_MAP.cbt_center];
-      if (/epfo|esic/.test(id)) return [SCENE_MAP.cbt_center, SCENE_MAP.typing_studio];
-      return [SCENE_MAP.cbt_center, SCENE_MAP.classic_desk];
-    };
-    const prioritizedScenes = getExamCategoryScenes(activeMeta);
-    const buildExamReelHtml = (chipsHtml) => `
-      <div class="hero-art-frame hero-reel-frame" id="hero-art-tilt" data-tilt3d="1">
-        <div class="reel-slides" id="hero-reel-slides">
-          ${prioritizedScenes.map((sc, i) => `
-            <img class="reel-slide ${i === 0 ? "active" : ""}" src="${sc.src}" alt="${escapeHtml(sc.alt)}" data-reel-idx="${i}" data-cap="${escapeHtml(hi ? sc.hi : sc.en)}" />
-          `).join("")}
-        </div>
+    const isMale = settings.avatar === "male";
+    const buddyTag = isMale
+      ? (hi ? "Study Buddy • Light (Male)" : "Study Buddy • Light Yagami")
+      : (hi ? "Study Buddy • Mikasa (Female)" : "Study Buddy • Mikasa");
+    const buildStudyBuddyHeroHtml = (chipsHtml) => `
+      <div class="hero-art-frame" id="hero-art-tilt" data-tilt3d="1">
+        <img id="hero-study-buddy-img" src="${avatarHeroSrc(settings.avatar)}" alt="${isMale ? "Light Yagami inspired Study Buddy at study desk" : "Mikasa Ackerman Study Buddy at night desk"}" />
         <div class="hero-art-glow"></div>
         <div class="hero-art-sheen"></div>
-        <span class="hero-art-badge"><span class="live-dot"></span> <span id="hero-reel-caption">${escapeHtml(hi ? prioritizedScenes[0].hi : prioritizedScenes[0].en)}</span></span>
-        <div class="reel-controls">
-          <button type="button" class="reel-arrow-btn" id="hero-reel-prev" title="Previous scene" aria-label="Previous scene">‹</button>
-          <button type="button" class="reel-play-btn" id="hero-reel-toggle" title="Pause / Play film reel" aria-label="Pause or play reel">❚❚</button>
-          <div class="reel-dots" id="hero-reel-dots">
-            ${prioritizedScenes.map((sc, i) => `<button type="button" class="reel-dot ${i === 0 ? "active" : ""}" data-reel-go="${i}" title="${escapeHtml(sc.en)}"></button>`).join("")}
-          </div>
-          <button type="button" class="reel-arrow-btn" id="hero-reel-next" title="Next scene" aria-label="Next scene">›</button>
+        <span class="hero-art-badge"><span class="live-dot"></span> <span id="hero-buddy-tag">${escapeHtml(buddyTag)}</span></span>
+        <div class="hero-buddy-switch" role="group" aria-label="Study Buddy character">
+          <button type="button" class="hero-buddy-btn ${isMale ? "active" : ""}" data-hero-avatar="male">${hi ? "Light (Male)" : "Light (M)"}</button>
+          <button type="button" class="hero-buddy-btn ${!isMale ? "active" : ""}" data-hero-avatar="female">${hi ? "Mikasa (Female)" : "Mikasa (F)"}</button>
         </div>
-        <div class="reel-progress-bar"><div class="reel-progress-fill" id="hero-reel-progress"></div></div>
         <div class="hero-float-chips">${chipsHtml}</div>
       </div>`;
-    const buildJourneyRealmsHtml = (isLiveTrack) => {
-      const cat = activeMeta.cat || "court";
-      const s0 = prioritizedScenes[0] || SCENE_MAP.cbt_center;
-      const s1 = prioritizedScenes[1] || s0;
-      const s2 = prioritizedScenes[2] || (cat === "court" ? SCENE_MAP.classic_desk : s0);
-      const s3 = SCENE_MAP.typing_studio;
-      const catTitle = hi ? (activeMeta.hi || activeMeta.name) : activeMeta.name;
-      return `
-      <div class="section-heading-row editorial-heading">
-        <h2><span class="sec-idx">00</span>${escapeHtml(catTitle)} — ${hi ? "3D परीक्षा चरण" : "Interactive 3D Exam Track"}</h2>
-        <span>${hi ? "चयनित परीक्षा के अनुसार दृश्य" : "Curated for selected exam"}</span>
-      </div>
-      <div class="journey-grid">
-        <button type="button" class="journey-card reveal-on-scroll" data-tilt3d="1" data-journey-action="${isLiveTrack ? "lvl-1" : "quick10"}">
-          <div class="journey-media"><img src="${s0.src}" alt="${escapeHtml(s0.alt)}" /></div>
-          <div class="journey-overlay">
-            <span class="journey-tag">${isLiveTrack ? "STAGE 01 • LEVEL 1" : "STAGE 01 • WARM-UP"}</span>
-            <strong>${escapeHtml(hi ? s0.hi : s0.en)}</strong>
-            <span>${hi ? (isLiveTrack ? "लेवल 1 • मूल गति व सटीकता" : "10-प्रश्न त्वरित स्प्रिंट") : (isLiveTrack ? "Mocks 1 & 6 • Core Speed" : "Launch 10-Q CBT Sprint")} →</span>
-          </div>
-        </button>
-        <button type="button" class="journey-card reveal-on-scroll" data-tilt3d="1" data-journey-action="${isLiveTrack ? "lvl-2" : "flashcards"}">
-          <div class="journey-media"><img src="${s1.src}" alt="${escapeHtml(s1.alt)}" /></div>
-          <div class="journey-overlay">
-            <span class="journey-tag">${isLiveTrack ? "STAGE 02 • LEVEL 2" : "STAGE 02 • REVISION"}</span>
-            <strong>${escapeHtml(hi ? s1.hi : s1.en)}</strong>
-            <span>${hi ? (isLiveTrack ? "लेवल 2 • मानक अभ्यास सेट" : "30 फ़्लैशकार्ड दोहराएँ") : (isLiveTrack ? "Mocks 2, 4, 7, 8, 10" : "Spaced-Repetition Deck")} →</span>
-          </div>
-        </button>
-        <button type="button" class="journey-card reveal-on-scroll" data-tilt3d="1" data-journey-action="${isLiveTrack ? "lvl-3" : "blueprint"}">
-          <div class="journey-media"><img src="${s2.src}" alt="${escapeHtml(s2.alt)}" /></div>
-          <div class="journey-overlay">
-            <span class="journey-tag">${isLiveTrack ? "STAGE 03 • LEVEL 3" : "STAGE 03 • BLUEPRINT"}</span>
-            <strong>${escapeHtml(hi ? s2.hi : s2.en)}</strong>
-            <span>${hi ? (isLiveTrack ? "लेवल 3 • चैलेंजर रैंक सेट" : "परीक्षा पैटर्न व रणनीति") : (isLiveTrack ? "Mocks 3, 5 & 9 • Challenger" : "Exam Strategy & Pattern")} →</span>
-          </div>
-        </button>
-        <button type="button" class="journey-card reveal-on-scroll" data-tilt3d="1" data-journey-action="typing">
-          <div class="journey-media"><img src="${s3.src}" alt="${escapeHtml(s3.alt)}" /></div>
-          <div class="journey-overlay">
-            <span class="journey-tag">STAGE 04 • SKILL STUDIO</span>
-            <strong>${escapeHtml(hi ? s3.hi : s3.en)}</strong>
-            <span>${hi ? "लाइव WPM एवं ऑडियो अभ्यास" : "Live WPM & Audio Dictation"} →</span>
-          </div>
-        </button>
-      </div>`;
-    };
 
     // Strictly hide MPHC mocks whenever a different exam is selected
     if (!activeMeta.live) {
@@ -2732,7 +2570,7 @@
             <button type="button" class="btn btn-sm btn-soft" id="ue-switch-mphc" style="align-self:flex-start;margin-top:10px;">← ${hi ? `लाइव MPHC मॉक खोलें (${getAllMocks().length})` : `Open Live MPHC Series (${getAllMocks().length} Mocks)`}</button>
           </div>
           <div class="hero-visual">
-            ${buildExamReelHtml(`<span class="hero-float-chip">${escapeHtml(activeMeta.name)}</span><span class="hero-float-chip">${hi ? "सभी परीक्षा अनुभव" : "Multi-Exam Hub"}</span><span class="hero-float-chip">EN | हिं</span>`)}
+            ${buildStudyBuddyHeroHtml(`<span class="hero-float-chip">${escapeHtml(activeMeta.name)}</span><span class="hero-float-chip">EN | हिं</span>`)}
             <div class="countdown-panel">
               <div class="cd-label"><span class="live-dot"></span> ${escapeHtml(t("countdownLabel"))}</div>
               <div class="cd-grid-4" id="hero-cd-grid">${cdHtml}</div>
@@ -2740,11 +2578,10 @@
             </div>
           </div>
         </div>
-        ${buildJourneyRealmsHtml(false)}
         <div class="live-theme-strip">
           <span class="lts-label">${hi ? "थीम प्रीव्यू:" : "Theme:"}</span>
           <div class="lts-pills">
-            ${THEMES.map((th) => `<button type="button" class="lts-pill ${settings.theme === th.id ? "active" : ""}" data-quick-theme="${th.id}"><span class="lts-dot" style="background:${th.dots[1]}"></span>${escapeHtml(hi ? th.hi : th.en)}</button>`).join("")}
+            ${THEMES.map((th) => `<button type="button" class="lts-pill ${settings.theme === th.id ? "active" : ""}" data-live-theme="${th.id}"><span class="lts-dot" style="background:${th.dots[1]}"></span>${escapeHtml(hi ? th.hi : th.en)}</button>`).join("")}
           </div>
         </div>
         <div class="gt-watermark-banner" aria-label="GloomyTech by Pulak">
@@ -2759,15 +2596,11 @@
           <span class="gt-wm-tag">OFFICIAL PORTAL</span>
         </div>
       `;
-      initHeroReel();
-      container.querySelectorAll("[data-journey-action]").forEach((btn) => {
+      container.querySelectorAll("[data-hero-avatar]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          const act = btn.dataset.journeyAction;
           playSfx("tap");
-          if (act === "typing") { labTab = "typing"; showView("tools"); }
-          else if (act === "flashcards") { labTab = "flashcards"; showView("tools"); }
-          else if (act === "blueprint") { showView("blueprint"); }
-          else { launchQuick10Sprint(); }
+          applyAvatarArt(btn.dataset.heroAvatar);
+          saveJson(STORE.settings, settings);
         });
       });
       const q10Ue = document.getElementById("ue-quick10-btn");
@@ -2786,12 +2619,12 @@
       });
       const ul = document.getElementById("ue-open-lab");
       if (ul) ul.addEventListener("click", () => showView("tools"));
-      container.querySelectorAll("[data-quick-theme]").forEach((btn) => {
+      container.querySelectorAll("[data-live-theme]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          settings.theme = btn.dataset.quickTheme;
+          settings.theme = btn.dataset.liveTheme;
           saveJson(STORE.settings, settings);
           applyTheme(settings.theme);
-          container.querySelectorAll("[data-quick-theme]").forEach((x) => x.classList.toggle("active", x === btn));
+          playSfx("chime");
         });
       });
       return;
@@ -2982,7 +2815,7 @@
         </div>
 
         <div class="hero-visual">
-          ${buildExamReelHtml(`<span class="hero-float-chip">100 MCQs</span><span class="hero-float-chip">${hi ? "शून्य नेगेटिव" : "0 Negative"}</span><span class="hero-float-chip">EN | हिं</span>`)}
+          ${buildStudyBuddyHeroHtml(`<span class="hero-float-chip">100 MCQs</span><span class="hero-float-chip">${hi ? "शून्य नेगेटिव" : "0 Negative"}</span><span class="hero-float-chip">EN | हिं</span>`)}
           <div class="countdown-panel">
             <div class="cd-label"><span class="live-dot"></span> ${escapeHtml(t("countdownLabel"))}</div>
             <div class="cd-grid-4" id="hero-cd-grid">${cdHtml}</div>
@@ -3001,8 +2834,6 @@
         <div class="kpi-card"><div class="kpi-label">${t("kpiBest")}</div><div class="kpi-val review">${stats.bestPct !== null ? stats.bestPct.toFixed(1) + "%" : "—"}</div><div class="kpi-sub">${savedBookmarkCount} ${settings.lang === "hi" ? "बुकमार्क ⭐" : "starred ⭐"}</div></div>
         <div class="kpi-card"><div class="kpi-label">${t("kpiAcc")}</div><div class="kpi-val">${stats.acc !== null ? stats.acc.toFixed(1) + "%" : "—"}</div><div class="kpi-sub">${settings.lang === "hi" ? "सही / प्रयासित" : "correct / attempted"}</div></div>
       </div>
-
-      ${buildJourneyRealmsHtml(true)}
 
       ${(() => {
         const readyPct = stats.totalMocks ? Math.round((stats.completedCount / stats.totalMocks) * 100) : 0;
@@ -3214,19 +3045,12 @@
     if (hTpBtn) hTpBtn.addEventListener("click", () => { labTab = "typing"; showView("tools"); });
     const q10Btn = document.getElementById("hero-quick10-btn");
     if (q10Btn) q10Btn.addEventListener("click", () => launchQuick10Sprint());
-    // Bind Cinematic Hero Reel & 3D Journey Chapters
-    initHeroReel();
-    container.querySelectorAll("[data-journey-action]").forEach((btn) => {
+    // Bind inline Study Buddy switcher on front desk hero card
+    container.querySelectorAll("[data-hero-avatar]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const act = btn.dataset.journeyAction;
         playSfx("tap");
-        if (act === "typing") { labTab = "typing"; showView("tools"); return; }
-        homeTab = act;
-        renderHome();
-        setTimeout(() => {
-          const tabEl = document.querySelector(".section-tabs");
-          if (tabEl && tabEl.scrollIntoView) tabEl.scrollIntoView({ behavior: "smooth", block: "start" });
-        }, 60);
+        applyAvatarArt(btn.dataset.heroAvatar);
+        saveJson(STORE.settings, settings);
       });
     });
     const tipCycleBtn = document.getElementById("hero-tip-cycle");
@@ -3598,6 +3422,8 @@
     renderExamPalette();
     startExamTick();
     window.scrollTo(0, 0);
+    syncStickyOffsets();
+    setTimeout(syncStickyOffsets, 40);
     if (typeof syncBuddyUi === "function") syncBuddyUi();
     setTimeout(() => {
       if (activeExam && typeof buddyReact === "function") buddyReact("exam_start", { force: true });
@@ -3615,7 +3441,7 @@
     if (pw) pw.remove();
     activeExam = null;
     try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch (_) {}
-    showView("home");
+    showView("home", true);
     if (settings.motion !== false) startFxCanvas();
     if (typeof syncBuddyUi === "function") syncBuddyUi();
     toast(settings.lang === "hi" ? "प्रगति सेव की गई — आप कभी भी जारी रख सकते हैं।" : "Progress saved — resume anytime from the hub.");
@@ -3709,10 +3535,11 @@
     const ebBtn = document.getElementById("exam-buddy-toggle-btn");
     if (ebBtn) {
       const coachOn = sess.coach !== false;
-      ebBtn.textContent = coachOn ? "🎧 PULAK ON" : "🎧 Strict";
+      ebBtn.textContent = coachOn ? "⏱ PULAK ON" : "🤫 Strict";
       ebBtn.classList.toggle("btn-soft", coachOn);
     }
     updateExamTimerDom();
+    syncStickyOffsets();
   }
 
   function renderExamSections() {
@@ -3957,7 +3784,6 @@
   function selectOption(slot) {
     if (!activeExam || activeExam.paused) return;
     const idx = activeExam.sess.currentIdx;
-    const prevSlot = activeExam.sess.answers[idx];
     if (!activeExam.sess.firstAnswers) activeExam.sess.firstAnswers = {};
     if (activeExam.sess.firstAnswers[idx] === undefined) activeExam.sess.firstAnswers[idx] = slot;
     activeExam.sess.answers[idx] = slot;
@@ -3965,30 +3791,7 @@
     renderExamQuestion();
     renderExamPalette();
     persistActiveSession();
-    if (activeExam.sess.coach !== false && typeof buddyReact === "function") {
-      const shuf = activeExam.shuffles[idx];
-      const q = activeExam.questions[idx];
-      if (shuf && slot !== shuf.ans) {
-        buddyWrongStreak++;
-        buddyRightStreak = 0;
-        buddyReact("wrong_answer", {
-          idx,
-          q,
-          flippedFromRight: prevSlot !== undefined && prevSlot === shuf.ans,
-          streak: buddyWrongStreak,
-          force: true,
-        });
-      } else if (shuf && slot === shuf.ans) {
-        buddyWrongStreak = 0;
-        buddyRightStreak++;
-        if (buddyRightStreak === 1 || buddyRightStreak % 3 === 0) {
-          buddyReact("correct_answer", { idx, q, streak: buddyRightStreak });
-        } else {
-          buddyMood = "happy";
-          buddyMoodUntil = Date.now() + 2200;
-        }
-      }
-    }
+    // Never leak right/wrong feedback during active mock exams or drills (live answer feedback is strictly QotD-only)
   }
   function clearOption() {
     if (!activeExam || activeExam.paused) return;
@@ -4231,11 +4034,22 @@
       sendWebhook(resultRecord);
     }
 
+    const cm = document.getElementById("confirm-modal");
+    if (cm) cm.classList.add("hidden");
+    const po = document.getElementById("pause-overlay");
+    if (po) po.classList.add("hidden");
+    const sd = document.getElementById("scratchpad-drawer");
+    if (sd) sd.classList.add("hidden");
+    const pw = document.getElementById("sec-pace-wrap");
+    if (pw) pw.remove();
+    closeMobilePalette();
     document.body.classList.remove("in-exam");
     activeExam = null;
+    try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch (_) {}
     reviewFilter = "all";
     reviewSecFilter = "all";
-    showView("results");
+    showView("results", true);
+    if (settings.motion !== false) startFxCanvas();
     if (typeof syncBuddyUi === "function") syncBuddyUi();
     setTimeout(() => {
       if (typeof buddyReact === "function") buddyReact("exam_submit", { pct, wrong, slowCount, force: true });
@@ -4301,13 +4115,13 @@
         lastResult = Object.assign({}, snap.record, { motiv: entry.motiv || "", items, entry });
         reviewFilter = "all";
         reviewSecFilter = "all";
-        return showView("results");
+        return showView("results", true);
       } catch (_) { /* fall through */ }
     }
     const rec = getMockHistory(mockId)[0];
     if (rec) {
       lastResult = Object.assign({}, rec, { motiv: entry.motiv || "", items: [], entry });
-      return showView("results");
+      return showView("results", true);
     }
     toast("No completed attempt found yet");
   }
@@ -5056,15 +4870,6 @@
         </div>
       </div>
 
-      <div class="view-photo-banner reveal-on-scroll">
-        <img src="assets/real-university-hall.jpg?v=20270102k" alt="National competitive academy and judicial atrium" />
-        <div class="vpb-scrim"></div>
-        <div class="vpb-copy">
-          <span class="journey-tag">ALL-INDIA CBT BLUEPRINT • PATTERN &amp; PYQs</span>
-          <strong>${hi ? "100 वस्तुनिष्ठ प्रश्न • 120 मिनट • अनुभाग-वार रणनीति" : "100 Bilingual MCQs • 120 Minutes • High-Yield Blueprint"}</strong>
-        </div>
-      </div>
-
       <div class="kpi-strip">
         <div class="kpi-card"><div class="kpi-label">${hi ? "कुल प्रश्न" : "Total MCQs"}</div><div class="kpi-val primary">100</div><div class="kpi-sub">${hi ? "वस्तुनिष्ठ CBT" : "Objective CBT"}</div></div>
         <div class="kpi-card"><div class="kpi-label">${hi ? "समय" : "Duration"}</div><div class="kpi-val">120m</div><div class="kpi-sub">${hi ? "2 घंटे" : "2 Hours"}</div></div>
@@ -5520,6 +5325,7 @@
     window.addEventListener("resize", () => {
       if (window.__MPHC_FX_RESIZE__) window.__MPHC_FX_RESIZE__();
       syncNavGlideBar();
+      syncStickyOffsets();
       const sd = document.getElementById("scratchpad-drawer");
       if (sd && !sd.classList.contains("hidden")) sizeScratchCanvas();
     });
@@ -5597,9 +5403,19 @@
       }
     });
 
-    // Modals
+    // Modals (close buttons + safe backdrop click dismiss)
     document.querySelectorAll("[data-close-modal]").forEach((btn) => {
-      btn.addEventListener("click", () => document.getElementById(btn.dataset.closeModal).classList.add("hidden"));
+      btn.addEventListener("click", () => {
+        if (btn.dataset.closeModal === "confirm-modal") confirmCallback = null;
+        document.getElementById(btn.dataset.closeModal).classList.add("hidden");
+      });
+    });
+    document.querySelectorAll(".modal-overlay").forEach((ov) => {
+      ov.addEventListener("click", (e) => {
+        if (e.target !== ov) return;
+        if (ov.id === "confirm-modal") confirmCallback = null;
+        ov.classList.add("hidden");
+      });
     });
     document.getElementById("confirm-ok-btn").addEventListener("click", () => {
       document.getElementById("confirm-modal").classList.add("hidden");
@@ -5632,8 +5448,8 @@
       if (typeof syncBuddyUi === "function") syncBuddyUi();
       playSfx("tap");
       toast(activeExam.sess.coach
-        ? (settings.lang === "hi" ? "🎧 कोच PULAK लाइव गाइड चालू" : "🎧 Coach PULAK Live Feedback ON")
-        : (settings.lang === "hi" ? "🤫 स्ट्रिक्ट साइलेंट मोड (केवल समय अलर्ट)" : "🤫 Strict Mode (Timer alerts only)"));
+        ? (settings.lang === "hi" ? "⏱ कोच PULAK समय अलर्ट चालू (नो स्पॉइलर)" : "⏱ Coach PULAK Pacing Alerts ON (spoiler-free)")
+        : (settings.lang === "hi" ? "🤫 स्ट्रिक्ट साइलेंट मोड" : "🤫 Strict Silent Mode ON"));
     });
     document.getElementById("exam-font-btn").addEventListener("click", () => {
       const order = ["sm", "md", "lg"];
@@ -5952,55 +5768,6 @@
     }
   }
 
-  let heroReelTimer = null;
-  let heroReelPlaying = true;
-  let heroReelIdx = 0;
-  function initHeroReel() {
-    if (heroReelTimer) { clearInterval(heroReelTimer); heroReelTimer = null; }
-    const slides = Array.from(document.querySelectorAll("#hero-reel-slides .reel-slide"));
-    const dots = Array.from(document.querySelectorAll("#hero-reel-dots .reel-dot"));
-    const cap = document.getElementById("hero-reel-caption");
-    const tog = document.getElementById("hero-reel-toggle");
-    const prevBtn = document.getElementById("hero-reel-prev");
-    const nextBtn = document.getElementById("hero-reel-next");
-    const progEl = document.getElementById("hero-reel-progress");
-    if (!slides.length) return;
-    const showSlide = (idx) => {
-      heroReelIdx = ((idx % slides.length) + slides.length) % slides.length;
-      slides.forEach((s, i) => s.classList.toggle("active", i === heroReelIdx));
-      dots.forEach((d, i) => d.classList.toggle("active", i === heroReelIdx));
-      const activeSlide = slides[heroReelIdx];
-      if (cap && activeSlide) cap.textContent = activeSlide.dataset.cap || activeSlide.alt || "";
-      if (progEl) progEl.style.width = (((heroReelIdx + 1) / slides.length) * 100).toFixed(1) + "%";
-    };
-    showSlide(heroReelIdx);
-    const startLoop = () => {
-      if (heroReelTimer) clearInterval(heroReelTimer);
-      if (!heroReelPlaying || settings.motion === false) return;
-      heroReelTimer = setInterval(() => {
-        if (!activeExam && currentView === "home") showSlide(heroReelIdx + 1);
-      }, 4800);
-    };
-    startLoop();
-    dots.forEach((d) => d.addEventListener("click", () => {
-      showSlide(Number(d.dataset.reelGo));
-      startLoop();
-      playSfx("tap");
-    }));
-    if (prevBtn) prevBtn.addEventListener("click", () => { showSlide(heroReelIdx - 1); startLoop(); playSfx("tap"); });
-    if (nextBtn) nextBtn.addEventListener("click", () => { showSlide(heroReelIdx + 1); startLoop(); playSfx("tap"); });
-    if (tog) {
-      tog.textContent = heroReelPlaying ? "❚❚" : "▶";
-      tog.addEventListener("click", () => {
-        heroReelPlaying = !heroReelPlaying;
-        tog.textContent = heroReelPlaying ? "❚❚" : "▶";
-        if (heroReelPlaying) startLoop();
-        else if (heroReelTimer) { clearInterval(heroReelTimer); heroReelTimer = null; }
-        playSfx("tap");
-      });
-    }
-  }
-
   function renderToolsLab() {
     const el = document.getElementById("view-tools");
     if (!el) return;
@@ -6010,14 +5777,6 @@
         <div>
           <h1>🧪 ${hi ? "प्रैक्टिस लैब — फ़्लैशकार्ड व टाइपिंग WPM" : "Practice Lab — Flashcards & Typing WPM"}</h1>
           <p>${hi ? "सभी परीक्षाओं के लिए 2-मिनट फ़्लैशकार्ड रिवीज़न और कंप्यूटर टाइपिंग व डिक्टेशन अभ्यास।" : "Fast spaced-repetition flashcards and typing speed, dictation & coding-key accuracy drills for all exams."}</p>
-        </div>
-      </div>
-      <div class="view-photo-banner">
-        <img src="assets/real-cbt-exam-center.jpg?v=20270102k" alt="Modern Indian CBT examination hall with desktop workstations" />
-        <div class="vpb-scrim"></div>
-        <div class="vpb-copy">
-          <span class="journey-tag">ALL-EXAM PRACTICE &amp; SKILL STUDIO</span>
-          <strong>${hi ? "स्पेस्ड रिपीटिशन फ़्लैशकार्ड • ऑडियो डिक्टेशन • लाइव WPM लैब" : "Spaced Repetition Flashcards • Audio Dictation • Live WPM Studio"}</strong>
         </div>
       </div>
       <div class="lab-tabs">
@@ -6049,7 +5808,6 @@
     if (rating === "again") {
       reps = 0; interval = 0; ease = Math.max(1.3, ease - 0.2); due = now + 60000;
       delete fcKnown[cardId];
-      if (typeof buddyReact === "function") buddyReact("wrong_answer", { quietThreshold: true, force: true });
     } else if (rating === "hard") {
       reps = reps + 1; interval = Math.max(1, Math.round((interval || 1) * 1.2)); ease = Math.max(1.3, ease - 0.15); due = now + interval * DAY;
       fcKnown[cardId] = 1;
@@ -6504,7 +6262,7 @@
       ctx.fillStyle = "#16261f";
       ctx.font = "700 24px system-ui, -apple-system, sans-serif";
       ctx.fillText("SECTION-WISE PERFORMANCE", 112, 704);
-      const secArr = Array.isArray(r.secStats) ? r.secStats : [];
+      const secArr = Array.isArray(r.secSummary) ? r.secSummary : (Array.isArray(r.secStats) ? r.secStats : []);
       SECTIONS.forEach((s, i) => {
         const st = secArr[i] || { correct: 0, wrong: 0, skipped: 0 };
         const tot = Math.max(1, (st.correct || 0) + (st.wrong || 0) + (st.skipped || 0));
@@ -7090,6 +6848,8 @@
     };
 
     if (eventType === "wrong_answer") {
+      // Strictly restricted to Question of the Day (never reveal wrong/right answers in mocks or flashcards)
+      if (c.source !== "qotd") return;
       if (c.flippedFromRight) {
         const msg = pickMsg([{
           bubbleHi: "अरे! पहले वाला ही सही था, बदल के गलत कर दिया — रिवाइज करो!",
@@ -7098,7 +6858,7 @@
           en: "Careful! Your first pick was right—revise before switching!",
           ttsEn: "Careful! Your first pick was actually right. Revise it properly!",
         }]);
-        buddySpeak(msg.bubble, msg.tts, lang, "scolding", { logChat: true, silent: !!c.quietThreshold });
+        buddySpeak(msg.bubble, msg.tts, lang, "scolding", { logChat: true, silent: !!c.quietThreshold, manual: !!c.manual });
         return;
       }
       const msg = pickMsg([
@@ -7124,11 +6884,12 @@
           ttsEn: "Don't rush! Double check the options and revise it.",
         },
       ]);
-      buddySpeak(msg.bubble, msg.tts, lang, "scolding", { logChat: true, silent: !!c.quietThreshold });
+      buddySpeak(msg.bubble, msg.tts, lang, "scolding", { logChat: true, silent: !!c.quietThreshold, manual: !!c.manual });
       return;
     }
 
     if (eventType === "slow_question") {
+      if (activeExam && activeExam.sess.coach === false) return;
       const msg = pickMsg(c.urgent ? [
         {
           bubbleHi: "वक्त जा रहा है, जल्दी करो यार! इसे मार्क करके आगे बढ़ो!",
@@ -7158,6 +6919,7 @@
     }
 
     if (eventType === "exam_time_low") {
+      if (activeExam && activeExam.sess.coach === false) return;
       const mins = Math.max(1, Math.round((c.leftSec || 300) / 60));
       const msg = {
         bubbleHi: c.urgent ? "वक्त जा रहा है! आखिरी 1 मिनट बचा है — जल्दी करो यार!" : `वक्त जा रहा है, बस ${mins} मिनट बाकी हैं — जल्दी करो यार!`,
@@ -7174,6 +6936,8 @@
     }
 
     if (eventType === "correct_answer") {
+      // Strictly restricted to Question of the Day (never spoil answers during mocks)
+      if (c.source !== "qotd") return;
       const msg = pickMsg([
         {
           bubbleHi: "शाबाश यार! बिल्कुल सही जा रहे हो, यही स्पीड रखो!",
@@ -7190,7 +6954,7 @@
           ttsEn: "Spot on! Keep reading cleanly like that.",
         },
       ]);
-      buddySpeak(msg.bubble, msg.tts, lang, "happy");
+      buddySpeak(msg.bubble, msg.tts, lang, "happy", { manual: !!c.manual });
       return;
     }
 
@@ -7339,9 +7103,9 @@
       replyEn = "Listen—top rankers aren't superhuman, they just refuse to repeat old mistakes. Stay calm, stay ruthless, finish strong!";
       mood = "happy";
     } else {
-      replyHi = "मैं यहीं हूँ दोस्त! गलत उत्तर पर टोकूँगा, धीमी गति पर याद दिलाऊँगा। मुझसे पूछो: 'मेरी कमज़ोरी क्या है?', 'रिवाइज?', या 'ट्रिक बताओ'।";
-      replyHinglish = "Main yahin hoon yaar! Galat pe tokunga, slow pe bolunga. Puchho: 'weak areas', 'revise', 'trick', ya 'motivate'!";
-      replyEn = "Right beside you! Ask me about 'weak areas', 'what to revise', 'give a trick', 'focus timer', or 'motivate me'!";
+      replyHi = "मैं यहीं हूँ दोस्त! Question of the Day पर उत्तर बताऊँगा और मॉक में समय-प्रबंधन गाइड करूँगा। मुझसे पूछो: 'मेरी कमज़ोरी क्या है?', 'रिवाइज?', या 'ट्रिक बताओ'।";
+      replyHinglish = "Main yahin hoon yaar! Daily Quiz me answer bataunga aur mock me time track karunga. Puchho: 'weak areas', 'revise', 'trick', ya 'motivate'!";
+      replyEn = "Right beside you! I give live right/wrong coaching in Question of the Day and keep mocks spoiler-free (timer alerts only). Ask me anything!";
       mood = "speaking";
     }
 
@@ -7370,7 +7134,7 @@
     const coachOn = activeExam ? (activeExam.sess.coach !== false) : (settings.buddyCoach !== false);
     if (cBtn) {
       cBtn.classList.toggle("active", coachOn);
-      cBtn.textContent = coachOn ? "⚡ Coach ON" : "🤫 Strict";
+      cBtn.textContent = coachOn ? "⏱ Timer Hints ON" : "🤫 Strict Silent";
     }
     const bl = settings.buddyLang || "auto";
     document.querySelectorAll("[data-buddy-lang]").forEach((b) => b.classList.toggle("active", b.dataset.buddyLang === bl));
@@ -7417,8 +7181,8 @@
       if (buddyPanelOpen && !buddyChatLog.length) {
         const hi = resolveBuddyLang() === "hi";
         appendBuddyChat("buddy", hi
-          ? "नमस्ते! मैं PULAK हूँ — परीक्षा के दौरान गलत उत्तर और समय पर लाइव गाइड करूँगा। अभी कोई सवाल पूछो!"
-          : "Hey! I'm PULAK, your 3D Hoodie Coach. I stay quiet here and coach live during mocks — ask me anything anytime!");
+          ? "नमस्ते! मैं PULAK हूँ — Question of the Day पर लाइव उत्तर व मॉक परीक्षा में समय प्रबंधन में मदद करूँगा। अभी कोई सवाल पूछो!"
+          : "Hey! I'm PULAK, your 3D Hoodie Coach. I give live answer feedback in Question of the Day and spoiler-free timer pacing during mocks!");
       }
       syncBuddyUi();
       playSfx("tap");
@@ -7462,7 +7226,7 @@
       saveJson(STORE.settings, settings);
       syncBuddyUi();
       playSfx("tap");
-      toast(next ? "Live answer feedback ON ⚡" : "Strict silent exam coach (timer only) 🤫");
+      toast(next ? "Pacing timer alerts ON ⏱" : "Strict silent exam mode 🤫");
     });
 
     if (minBtn) minBtn.addEventListener("click", () => {
@@ -8212,7 +7976,7 @@
     if (sb) sb.classList.remove("hidden");
     syncBuddyUi();
     syncProfileHeader();
-    showView("home");
+    showView("home", true);
     if (settings.motion !== false) startFxCanvas();
     if (sbSession && matchedAcc.isCloud) sbPullCloudUser(matchedAcc.id);
   } else {

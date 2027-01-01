@@ -8,14 +8,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="MPHC CBT" />
-  <link rel="manifest" href="manifest.webmanifest?v=20270102m" />
+  <link rel="manifest" href="manifest.webmanifest?v=20270102n" />
   <link rel="apple-touch-icon" href="assets/icon-192.png" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <meta name="description" content="Bilingual (English | Hindi) All-India Competitive &amp; MPHC District Court CBT Test Series Portal — 10 Full Mock Sets, Flashcards with Spaced Repetition, Typing &amp; Dictation Lab, 3D Hoodie Study Buddy Voice Agent, Scratchpad, 10 Themes, Custom Test Builder, Mistake Notebook, and Performance Analytics." />
   <title>Competitive &amp; MPHC CBT — Candidate Portal &amp; Study Buddy</title>
-  <link rel="stylesheet" href="styles.css?v=20270102m" />
+  <link rel="stylesheet" href="styles.css?v=20270102n" />
 </head>
 <body>
   <!-- Portal Shell (strictly hidden & locked until candidate signs in) -->
@@ -307,7 +307,7 @@
           <button type="button" data-buddy-lang="hi">हिंदी</button>
           <button type="button" data-buddy-lang="en">EN</button>
         </div>
-        <button type="button" class="bp-pill active" id="buddy-coach-toggle" title="Live answer reaction during mocks vs silent timer-only mode">⚡ Coach ON</button>
+        <button type="button" class="bp-pill active" id="buddy-coach-toggle" title="Toggle pacing timer reminders in mocks (answer right/wrong hints are QotD-only)">⚡ Timer Hints ON</button>
       </div>
 
       <div class="bp-style-row">
@@ -405,16 +405,16 @@
 
       <div class="toggle-row">
         <div>
-          <strong>🎧 Coach PULAK Voice During Mocks</strong>
-          <small>Speaks live friendly guidance on wrong answers &amp; slow exam timers (silent on login/refresh).</small>
+          <strong>🎧 Coach PULAK Voice (Mocks &amp; Question of the Day)</strong>
+          <small>Speaks right/wrong coaching on Question of the Day and pacing reminders in mocks (quiet on login/refresh).</small>
         </div>
         <input id="set-buddy-voice" type="checkbox" style="width:18px;height:18px;" />
       </div>
 
       <div class="toggle-row">
         <div>
-          <strong>⚡ Coach PULAK Live Answer Coaching</strong>
-          <small>Alerts you immediately on wrong selections in practice &amp; mocks (turn off for strict silent mode).</small>
+          <strong>⏱ Coach PULAK Exam Timer &amp; Pace Alerts</strong>
+          <small>Friendly time-running-out reminders during live mocks (zero right/wrong answer hints during tests).</small>
         </div>
         <input id="set-buddy-coach" type="checkbox" style="width:18px;height:18px;" />
       </div>
@@ -662,12 +662,12 @@
       <div class="gate-toggles">
         <label class="gate-toggle-chip"><input type="checkbox" id="gate-traps" checked /> <span id="gate-traps-lbl">🛡️ Highlight Trap Words</span></label>
         <label class="gate-toggle-chip"><input type="checkbox" id="gate-ssc" /> <span id="gate-ssc-lbl">−0.25 Negative Practice</span></label>
-        <label class="gate-toggle-chip"><input type="checkbox" id="gate-coach" checked /> <span id="gate-coach-lbl">🎧 Coach PULAK Voice Feedback</span></label>
+        <label class="gate-toggle-chip"><input type="checkbox" id="gate-coach" checked /> <span id="gate-coach-lbl">⏱ Coach PULAK Pacing Alerts</span></label>
         <label class="gate-toggle-chip"><input type="checkbox" id="gate-fs" /> <span id="gate-fs-lbl">⛶ Enter Fullscreen</span></label>
         <label class="gate-toggle-chip"><input type="checkbox" id="gate-strict" /> <span id="gate-strict-lbl">🔒 Strict Tab-Switch Alert</span></label>
       </div>
       <ul class="gate-rules" id="gate-rules">
-        <li>Focused hall mode: front-page background animations pause while your 3D Hoodie Study Buddy stays in the corner as an optional voice mentor.</li>
+        <li>Focused hall mode: front-page animations pause and live mock answers are never spoiled during tests (right/wrong voice coaching runs in Question of the Day only).</li>
         <li>Options are balanced-shuffled (25 A / 25 B / 25 C / 25 D) and auto-saved after every action.</li>
         <li>Keyboard shortcuts: 1–4 / A–D select, ← / → navigate, M mark, P pause, L switch language.</li>
       </ul>
@@ -850,7 +850,7 @@
   </div>
 
   <!-- Manifest loaded as JS so double-click file:// works without CORS -->
-  <script src="mocks/manifest.js?v=20270102m"></script>
-  <script src="app.js?v=20270102m"></script>
+  <script src="mocks/manifest.js?v=20270102n"></script>
+  <script src="app.js?v=20270102n"></script>
 </body>
 </html>

@@ -1615,7 +1615,7 @@ mark.trap-word {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  z-index: 200;
+  z-index: 320;
   background: rgba(15, 23, 34, 0.54);
   backdrop-filter: blur(4px);
   display: grid;
@@ -1663,7 +1663,7 @@ mark.trap-word {
   position: fixed;
   right: 16px;
   bottom: 84px;
-  z-index: 260;
+  z-index: 380;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -3952,7 +3952,7 @@ html[data-motion="off"] .reveal-on-scroll {
   .amb-vol-row input[type="range"] { height: 28px; }
   .sec-filter-tab { min-height: 40px; }
   .exam-swipe-hint { display: block; }
-  .study-buddy { bottom: calc(18px + env(safe-area-inset-bottom)); right: calc(16px + env(safe-area-inset-right)); }
+  .portal-study-buddy { bottom: calc(18px + env(safe-area-inset-bottom)); right: calc(16px + env(safe-area-inset-right)); }
 }
 
 /* Safe-area padding for notched iPads / phones */
@@ -5068,7 +5068,7 @@ html[data-motion="off"] .study-buddy { bottom: 18px !important; }
     background: var(--primary-soft);
   }
   .puppy-lane { display: none !important; }
-  .study-buddy { bottom: calc(74px + env(safe-area-inset-bottom)) !important; right: 12px !important; }
+  .portal-study-buddy { bottom: calc(74px + env(safe-area-inset-bottom)) !important; right: 12px !important; }
   .portal-footer { padding-bottom: calc(82px + env(safe-area-inset-bottom)) !important; }
 }
 /* Keep running puppy + animations visible on mini-tablets (600px–760px) right above bottom nav */
@@ -5081,7 +5081,7 @@ html[data-motion="off"] .study-buddy { bottom: 18px !important; }
   }
   .puppy-canvas { height: 44px !important; }
   .puppy-score-pill, .puppy-hide-btn { bottom: 8px !important; }
-  .study-buddy { bottom: calc(108px + env(safe-area-inset-bottom)) !important; right: 12px !important; }
+  .portal-study-buddy { bottom: calc(108px + env(safe-area-inset-bottom)) !important; right: 12px !important; }
   .portal-footer { padding-bottom: calc(116px + env(safe-area-inset-bottom)) !important; }
   html[data-widgets="min"] .puppy-lane { height: 34px !important; }
   html[data-widgets="min"] .study-buddy { bottom: calc(96px + env(safe-area-inset-bottom)) !important; }
@@ -5110,7 +5110,7 @@ html[data-motion="off"] .study-buddy { bottom: 18px !important; }
 html[data-widgets="min"] .puppy-canvas,
 html[data-widgets="min"] .puppy-score-pill { display: none !important; }
 html[data-widgets="min"] .puppy-lane { height: 42px; background: transparent; pointer-events: none; }
-html[data-widgets="min"] .study-buddy { bottom: calc(48px + env(safe-area-inset-bottom)) !important; }
+html[data-widgets="min"] .portal-study-buddy { bottom: calc(48px + env(safe-area-inset-bottom)) !important; }
 
 /* 5-State CBT Palette */
 .leg-notans { background: #ef4444; }
@@ -5498,9 +5498,9 @@ html[data-widgets="min"] .study-buddy { bottom: calc(48px + env(safe-area-inset-
   /* Keep floating puppy lane & study buddy cleanly layered on full tablets */
   .puppy-lane { display: block !important; height: 54px; }
   .puppy-canvas { height: 54px; }
-  .study-buddy { bottom: calc(62px + env(safe-area-inset-bottom)) !important; right: 16px !important; }
+  .portal-study-buddy { bottom: calc(62px + env(safe-area-inset-bottom)) !important; right: 16px !important; }
   .portal-footer { padding-bottom: calc(74px + env(safe-area-inset-bottom)) !important; }
-  html[data-widgets="min"] .study-buddy { bottom: calc(44px + env(safe-area-inset-bottom)) !important; }
+  html[data-widgets="min"] .portal-study-buddy { bottom: calc(44px + env(safe-area-inset-bottom)) !important; }
   html[data-widgets="min"] .portal-footer { padding-bottom: calc(42px + env(safe-area-inset-bottom)) !important; }
 }
 
@@ -5790,7 +5790,11 @@ body::before {
   opacity: 0.028;
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
-#portal-shell, #exam-shell, .modal-overlay, .login-gate { position: relative; z-index: 2; }
+#portal-shell, #exam-shell { position: relative; z-index: 2; }
+.login-gate { z-index: 360; }
+.loading-overlay { z-index: 390; }
+.scratch-drawer { z-index: 230; }
+.buddy-panel { z-index: 240; }
 #portal-ambient { z-index: 0 !important; }
 
 /* Restored clean original sans-serif font stack everywhere */
@@ -6394,7 +6398,7 @@ html[data-widgets="min"] .portal-study-buddy { bottom: calc(46px + env(safe-area
 /* Upper-Right Fixed 3D Coach PULAK (Portal + Inside Mock Exams) */
 .study-buddy.coach-upper-right {
   position: fixed !important;
-  top: calc(68px + env(safe-area-inset-top)) !important;
+  top: var(--coach-top, calc(68px + env(safe-area-inset-top))) !important;
   bottom: auto !important;
   right: 16px !important;
   z-index: 98;
@@ -6525,8 +6529,11 @@ html[data-widgets="min"] .portal-study-buddy { bottom: calc(46px + env(safe-area
 }
 
 /* Active CBT Exam upper-right placement for Coach PULAK (above palette, never blocks controls) */
+.exam-sec-bar {
+  top: var(--exam-bar-h, 56px);
+}
 body.in-exam .study-buddy.coach-upper-right {
-  top: calc(60px + env(safe-area-inset-top)) !important;
+  top: var(--exam-coach-top, calc(60px + env(safe-area-inset-top))) !important;
   bottom: auto !important;
   right: 14px !important;
   z-index: 98;
@@ -6541,9 +6548,21 @@ body.in-exam .study-buddy.coach-upper-right {
     max-height: calc(100vh - 180px);
   }
 }
+@media (max-width: 920px) {
+  body.in-exam:not(.coach-min) .exam-shell {
+    padding-top: 126px;
+  }
+  body.in-exam.coach-min .exam-shell {
+    padding-top: 44px;
+  }
+  body.in-exam .hoodie-buddy-canvas {
+    width: 96px;
+    height: 104px;
+  }
+}
 @media (max-width: 720px) {
   body.in-exam .study-buddy.coach-upper-right {
-    top: calc(104px + env(safe-area-inset-top)) !important;
+    top: var(--exam-coach-top, calc(104px + env(safe-area-inset-top))) !important;
     bottom: auto !important;
     right: 10px !important;
   }
@@ -6860,9 +6879,40 @@ body.in-exam .study-buddy.coach-upper-right {
 }
 @media (max-width: 760px) {
   .study-buddy.coach-upper-right {
-    top: calc(104px + env(safe-area-inset-top)) !important;
+    top: var(--coach-top, calc(104px + env(safe-area-inset-top))) !important;
     right: 10px !important;
   }
+}
+/* Front-desk single Study Buddy inline switcher */
+.hero-buddy-switch {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 4;
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+.hero-buddy-btn {
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+.hero-buddy-btn:hover { color: #ffffff; }
+.hero-buddy-btn.active {
+  background: #ffffff;
+  color: #111827;
 }
 @media (max-width: 600px) {
   .hoodie-buddy-canvas { width: 96px; height: 106px; }
