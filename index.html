@@ -8,17 +8,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="MPHC CBT" />
-  <link rel="manifest" href="manifest.webmanifest?v=20270102g" />
+  <link rel="manifest" href="manifest.webmanifest?v=20270102h" />
   <link rel="apple-touch-icon" href="assets/icon-192.png" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <meta name="description" content="Bilingual (English | Hindi) Institute CBT Test Series Portal for Madhya Pradesh High Court (MPHC) District Court AG-3 & Stenographer Prelims Exam — Levels 1 to 3, Flashcards with Spaced Repetition, Typing & Dictation Lab, Scratchpad, 10 Themes, Custom Test Builder, Mistake Notebook, and Performance Analytics." />
   <title>MPHC AG-3 / Steno Prelims — Candidate Login &amp; CBT Portal</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=20270102g" />
+  <link rel="stylesheet" href="styles.css?v=20270102h" />
 </head>
 <body>
   <!-- Portal Shell (strictly hidden & locked until candidate signs in) -->
@@ -144,6 +141,8 @@
       <button type="button" class="puppy-hide-btn" id="puppy-toggle-btn" title="Hide / show ambient widgets" aria-label="Hide ambient widgets">−</button>
     </div>
 
+    <button type="button" class="back-top-btn hidden" id="back-top-btn" aria-label="Back to top" title="Back to top">↑</button>
+
     <!-- Floating Study Buddy (strictly portal pages only; hidden during exams) -->
     <div id="study-buddy" class="study-buddy" aria-live="polite">
       <div class="buddy-bubble hidden" id="buddy-bubble">
@@ -178,6 +177,7 @@
         <button class="btn btn-sm" id="exam-traps-btn" title="Toggle trap word highlights (T)">🛡️ Traps</button>
         <button class="btn btn-sm" id="exam-scratch-btn" title="Toggle Tablet Rough-Work Scratchpad (S)">✏ Rough</button>
         <button class="btn btn-sm" id="exam-font-btn" title="Cycle question text size">A±</button>
+        <button class="btn btn-sm" id="exam-zen-btn" title="Toggle Zen Focus Mode (Z)">◎ Zen</button>
         <button class="btn btn-sm" id="exam-fs-btn" title="Toggle fullscreen focus mode">⛶</button>
         <select class="theme-select" id="exam-theme-select" aria-label="Theme">
           <option value="sage">⚖</option>
@@ -752,7 +752,7 @@
   </div>
 
   <!-- Manifest loaded as JS so double-click file:// works without CORS -->
-  <script src="mocks/manifest.js?v=20270102g"></script>
-  <script src="app.js?v=20270102g"></script>
+  <script src="mocks/manifest.js?v=20270102h"></script>
+  <script src="app.js?v=20270102h"></script>
 </body>
 </html>

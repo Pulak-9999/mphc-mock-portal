@@ -2615,7 +2615,7 @@
 
     const secIcons = ["🏛️", "🧮", "अ", "Aa", "💻"];
     const secDrillsHtml = SECTIONS.map((s) => `
-      <button class="sec-drill-card spotlight-card" data-sec-drill="${s.id}">
+      <button class="sec-drill-card sec-accent-${s.id} spotlight-card" data-sec-drill="${s.id}">
         <span class="sd-ic">${secIcons[s.id] || "📘"}</span>
         <span class="sd-name">${escapeHtml(settings.lang === "hi" ? s.shortHi : s.shortEn)}</span>
         <span class="sd-meta">20 Qs • 24 min</span>
@@ -2660,6 +2660,7 @@
 
           <div class="hero-actions">
             ${smartCtaHtml}
+            <button class="btn btn-lg" id="hero-quick10-btn">⚡ ${hi ? "क्विक 10" : "Quick 10"}</button>
             <button class="btn btn-lg" data-goto-view="blueprint">${settings.lang === "hi" ? "परीक्षा पैटर्न" : "Blueprint"}</button>
           </div>
 
@@ -2735,6 +2736,13 @@
                   <span class="chip">🔥 ${streak} ${hi ? "दिन" : "d streak"}</span>
                   <span class="chip">⭐ ${savedBookmarkCount}</span>
                 </div>
+                ${(() => {
+                  const left = Math.max(0, stats.totalMocks - stats.completedCount);
+                  const dLeft = Math.max(0, cd.days || 0);
+                  if (!left || !dLeft) return "";
+                  const pace = dLeft >= left ? (hi ? `हर ${Math.max(1, Math.round(dLeft / left))} दिन में 1 मॉक` : `1 mock every ${Math.max(1, Math.round(dLeft / left))}d`) : (hi ? `रोज़ ${Math.ceil(left / dLeft)} मॉक` : `${Math.ceil(left / dLeft)} mocks / day`);
+                  return `<div class="pace-planner-pill"><span>${hi ? "सुझावित गति:" : "Suggested pace:"}</span><strong>${pace}</strong></div>`;
+                })()}
               </div>
             </div>
 
@@ -2905,6 +2913,8 @@
     if (hFcBtn) hFcBtn.addEventListener("click", () => { labTab = "flashcards"; showView("tools"); });
     const hTpBtn = document.getElementById("home-type-btn");
     if (hTpBtn) hTpBtn.addEventListener("click", () => { labTab = "typing"; showView("tools"); });
+    const q10Btn = document.getElementById("hero-quick10-btn");
+    if (q10Btn) q10Btn.addEventListener("click", () => launchQuick10Sprint());
     const tipCycleBtn = document.getElementById("hero-tip-cycle");
     if (tipCycleBtn) {
       tipCycleBtn.addEventListener("click", () => {
@@ -4271,6 +4281,7 @@
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           ${filtered.length ? `<button class="btn btn-primary" id="mk-drill-btn">🎯 ${hi ? "इन प्रश्नों का ड्रिल करें" : "Practice Drill"} (${Math.min(filtered.length, 40)})</button>` : ""}
+          ${filtered.length ? `<button class="btn btn-sm" id="mk-print-btn">🖨 ${hi ? "प्रिंट शीट" : "Print Sheet"}</button>` : ""}
           ${mistakes.length ? `<button class="btn btn-danger btn-sm" id="mk-clear-btn">🗑 ${hi ? "साफ़ करें" : "Clear All"}</button>` : ""}
         </div>
       </div>
@@ -4351,6 +4362,12 @@
         launchDrill("Mistake Notebook Drill", "मिस्टेक नोटबुक ड्रिल", qs, null);
       });
     }
+    const mp = document.getElementById("mk-print-btn");
+    if (mp) mp.addEventListener("click", () => {
+      document.body.classList.add("print-mistakes-only");
+      window.print();
+      setTimeout(() => document.body.classList.remove("print-mistakes-only"), 500);
+    });
     const cb = document.getElementById("mk-clear-btn");
     if (cb) {
       cb.addEventListener("click", () => openConfirm(
@@ -4527,6 +4544,46 @@
           ${hmHtml}
         </div>
       </div>
+
+      ${full.length >= 2 ? (() => {
+        const cur = full[0];
+        const prev = full[1];
+        const dScore = Math.round((cur.pct - prev.pct) * 10) / 10;
+        const dAcc = Math.round((cur.accuracy - prev.accuracy) * 10) / 10;
+        const cls = (v) => v > 0 ? "compare-delta-up" : v < 0 ? "compare-delta-dn" : "compare-delta-flat";
+        const fmt = (v, suf) => (v > 0 ? "+" : "") + v + suf;
+        const prevMap = {};
+        (prev.secSummary || []).forEach((s) => { prevMap[s.id] = s; });
+        return `<div class="panel">
+          <div class="panel-head">
+            <h3>${settings.lang === "hi" ? "पिछले 2 मॉक की तुलना" : "Compare Last 2 Attempts"}</h3>
+            <span style="font-size:0.78rem;color:var(--text-muted);">${escapeHtml(prev.title)} → <strong>${escapeHtml(cur.title)}</strong></span>
+          </div>
+          <div class="flip-audit-strip" style="margin-bottom:10px;">
+            <div class="flip-card"><span>${settings.lang === "hi" ? "स्कोर परिवर्तन" : "Score Change"}</span><strong class="${cls(dScore)}">${fmt(dScore, "%")}</strong></div>
+            <div class="flip-card"><span>${settings.lang === "hi" ? "सटीकता परिवर्तन" : "Accuracy Change"}</span><strong class="${cls(dAcc)}">${fmt(dAcc, "%")}</strong></div>
+            <div class="flip-card"><span>${settings.lang === "hi" ? "नवीनतम स्कोर" : "Latest Score"}</span><strong>${cur.score}/${cur.total}</strong></div>
+            <div class="flip-card"><span>${settings.lang === "hi" ? "पिछला स्कोर" : "Previous Score"}</span><strong>${prev.score}/${prev.total}</strong></div>
+          </div>
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Section</th><th>Previous</th><th>Latest</th><th>Δ Correct</th></tr></thead>
+              <tbody>
+                ${(cur.secSummary || []).map((s) => {
+                  const ps = prevMap[s.id];
+                  const delta = ps ? (s.correct - ps.correct) : 0;
+                  return `<tr>
+                    <td><strong>${escapeHtml(secName(s.id, true))}</strong></td>
+                    <td>${ps ? `${ps.correct}/${ps.total}` : "—"}</td>
+                    <td><strong>${s.correct}/${s.total}</strong></td>
+                    <td class="${cls(delta)}">${ps ? fmt(delta, "") : "—"}</td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+      })() : ""}
 
       <div class="panel">
         <div class="panel-head">
@@ -5142,6 +5199,19 @@
       saveJson(STORE.settings, settings);
       applyFontScale(next);
     });
+    const zenBtn = document.getElementById("exam-zen-btn");
+    if (zenBtn) zenBtn.addEventListener("click", () => {
+      document.getElementById("exam-shell").classList.toggle("zen-mode");
+      playSfx("tap");
+    });
+    const btBtn = document.getElementById("back-top-btn");
+    if (btBtn) {
+      btBtn.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+      window.addEventListener("scroll", () => {
+        if (activeExam) { btBtn.classList.add("hidden"); return; }
+        btBtn.classList.toggle("hidden", window.scrollY < 420);
+      }, { passive: true });
+    }
     document.getElementById("exam-fs-btn").addEventListener("click", () => {
       try {
         if (!document.fullscreenElement) document.documentElement.requestFullscreen();
@@ -5215,6 +5285,7 @@
       else if (k === "l") { e.preventDefault(); applyLanguage(settings.lang === "en" ? "hi" : "en"); }
       else if (k === "t") { e.preventDefault(); activeExam.sess.traps = !activeExam.sess.traps; renderExamHeader(); renderExamQuestion(); }
       else if (k === "s") { e.preventDefault(); toggleScratchpad(); }
+      else if (k === "z") { e.preventDefault(); document.getElementById("exam-shell").classList.toggle("zen-mode"); }
     });
   }
 
@@ -5277,6 +5348,42 @@
       "न्यायालयीन परीक्षाओं में धैर्य, सटीक वर्तनी और एकाग्रता सफलता की प्रमुख कुंजी हैं। प्रतिदिन कम से कम पंद्रह मिनट शांत मन से टाइपिंग अभ्यास करने से अशुद्धियाँ कम होती हैं और आत्मविश्वास बढ़ता है।",
     ],
   };
+
+  // ─── One-Click Quick 10 Lightning Sprint (10 mixed bilingual Qs • 10 min) ───
+  async function launchQuick10Sprint() {
+    const mocks = getAllMocks();
+    if (!mocks.length) return toast("No mocks loaded yet");
+    setLoading(true, settings.lang === "hi" ? "क्विक 10 स्प्रिंट तैयार हो रहा है…" : "Starting Quick 10 Sprint…");
+    try {
+      const buckets = [[], [], [], [], []];
+      const seen = new Set();
+      for (const m of mocks) {
+        const payload = await loadMockPayload(m);
+        for (const q of (payload.questions || [])) {
+          const k = (q.en_q || "").trim().toLowerCase();
+          if (seen.has(k)) continue;
+          seen.add(k);
+          if (q.sec >= 0 && q.sec < 5) buckets[q.sec].push(q);
+        }
+      }
+      const rng = mulberry32(Math.floor(Math.random() * 2147483647) || 314);
+      const picked = [];
+      for (let s = 0; s < 5; s++) {
+        shuffleInPlace(buckets[s], rng);
+        picked.push(...buckets[s].slice(0, 2));
+      }
+      setLoading(false);
+      launchDrill("Quick 10 Sprint (2 per Section)", "क्विक 10 स्प्रिंट", picked.slice(0, 10), null);
+      if (activeExam) {
+        activeExam.entry.durationMin = 10;
+        activeExam.sess.timeLeft = 600;
+        renderExamHeader();
+      }
+    } catch (err) {
+      setLoading(false);
+      toast("Error: " + err.message, 4000);
+    }
+  }
 
   // ─── Custom Test Builder ───
   function openCustomTestModal() {

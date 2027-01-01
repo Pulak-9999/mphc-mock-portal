@@ -5777,7 +5777,7 @@ h1, h2, h3, .brand-name, .hero-greet-main, .mock-card-title {
    seal-crimson accent, archival micro-grain texture, and human craft details.
    ═══════════════════════════════════════════════════════════════════════════ */
 body {
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Devanagari", "Kohinoor Devanagari", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Devanagari", "Kohinoor Devanagari", sans-serif;
   background-color: var(--bg);
 }
 
@@ -5794,27 +5794,28 @@ body::before {
 #portal-shell, #exam-shell, .modal-overlay, .login-gate { position: relative; z-index: 2; }
 #portal-ambient { z-index: 0 !important; }
 
-/* Authoritative Editorial Serif headings paired with crisp Mono metadata */
-h1, h2, .hero-greet-main, .mock-card-title, .score-hero h1, #login-heading, .bp-card h3 {
-  font-family: "Newsreader", Georgia, "Noto Sans Devanagari", serif !important;
-  font-optical-sizing: auto;
+/* Restored clean original sans-serif font stack everywhere */
+h1, h2, h3, .brand-name, .brand-emblem, .hero-greet-main, .hero-greet-eyebrow, .mock-card-title, .score-hero h1, #login-heading, .bp-card h3, .editorial-heading h2 {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Devanagari", "Kohinoor Devanagari", sans-serif !important;
   letter-spacing: -0.02em;
 }
+.timer-pill, .q-stopwatch, .kpi-val, .pal-btn, .score-ring-num, .cd-num, .pomo-time, .hero-stat-tag, .mr-set-tag, .sec-idx, .nav-badge {
+  font-family: inherit !important;
+  font-variant-numeric: tabular-nums;
+}
 .brand-name {
-  font-family: "Newsreader", Georgia, serif !important;
-  font-weight: 700 !important;
-  font-size: 1.12rem !important;
-  letter-spacing: -0.015em !important;
+  font-weight: 800 !important;
+  font-size: 1.02rem !important;
+  letter-spacing: -0.02em !important;
 }
 .brand-emblem {
   background: var(--primary) !important;
-  border-radius: 4px !important;
+  border-radius: 6px !important;
   border: 1.5px solid var(--accent) !important;
   box-shadow: none !important;
-  font-family: "Newsreader", Georgia, serif !important;
-  font-weight: 700 !important;
-  font-size: 1rem !important;
-  letter-spacing: 0.02em !important;
+  font-weight: 800 !important;
+  font-size: 0.9rem !important;
+  letter-spacing: -0.01em !important;
 }
 
 /* Crisp Editorial Masthead Header (underline active state instead of pill soup) */
@@ -6053,4 +6054,86 @@ h1, h2, .hero-greet-main, .mock-card-title, .score-hero h1, #login-heading, .bp-
   .hero-card.hero-card-minimal { padding: 18px 16px !important; }
   .hero-greet-main { font-size: 1.72rem !important; }
   .portal-header { border-top-width: 2.5px !important; }
+}
+
+/* ─── v19: Restored Sans Polish, Section Accent Bars, Zen Mode, Compare & Print ─── */
+.sec-drill-card {
+  position: relative;
+  overflow: hidden;
+  border-top: 3px solid var(--border) !important;
+  transition: transform 0.14s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+.sec-drill-card.sec-accent-0 { border-top-color: #b91c1c !important; }
+.sec-drill-card.sec-accent-1 { border-top-color: #4f46e5 !important; }
+.sec-drill-card.sec-accent-2 { border-top-color: #d97706 !important; }
+.sec-drill-card.sec-accent-3 { border-top-color: #0284c7 !important; }
+.sec-drill-card.sec-accent-4 { border-top-color: #059669 !important; }
+.sec-drill-card:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.07) !important; }
+
+/* Subtle pace strip inside Readiness card */
+.pace-planner-pill {
+  margin-top: 8px;
+  padding: 6px 9px;
+  border-radius: 4px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pace-planner-pill strong { color: var(--accent); }
+
+/* Floating Back-to-Top button */
+.back-top-btn {
+  position: fixed;
+  left: 16px;
+  bottom: calc(68px + env(safe-area-inset-bottom));
+  z-index: 88;
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  display: grid;
+  place-items: center;
+  transition: transform 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+.back-top-btn:hover { background: var(--primary); color: var(--primary-ink); transform: translateY(-2px); }
+@media (max-width: 760px) {
+  .back-top-btn { bottom: calc(118px + env(safe-area-inset-bottom)); left: 10px; }
+}
+
+/* Zen Exam Focus Mode (collapses palette + section chrome for distraction-free reading) */
+.exam-view.zen-mode .exam-shell {
+  grid-template-columns: minmax(0, 820px) !important;
+  justify-content: center;
+}
+.exam-view.zen-mode .palette-card,
+.exam-view.zen-mode .exam-sec-bar,
+.exam-view.zen-mode #sec-pace-wrap { display: none !important; }
+.exam-view.zen-mode #exam-zen-btn {
+  background: var(--primary);
+  color: var(--primary-ink);
+  border-color: var(--primary);
+}
+
+/* Analytics Compare Last 2 Attempts card */
+.compare-delta-up { color: var(--success); font-weight: 700; }
+.compare-delta-dn { color: var(--danger); font-weight: 700; }
+.compare-delta-flat { color: var(--text-soft); font-weight: 600; }
+
+@media print {
+  .back-top-btn { display: none !important; }
+  .print-mistakes-only .section-tabs,
+  .print-mistakes-only .toolbar-row,
+  .print-mistakes-only .page-head button,
+  .print-mistakes-only .q-star-btn { display: none !important; }
 }
