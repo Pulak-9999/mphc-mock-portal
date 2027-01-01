@@ -1123,6 +1123,56 @@
       }
     }
     window.__MPHC_FX_RESIZE__ = resize;
+    // Shared full-screen falling star pool (falls from top of background right into the puppy lane!)
+    const skyColors = ["#f59e0b", "#38bdf8", "#a855f7", "#ec4899", "#eab308"];
+    if (!window.__MPHC_SKY_STARS__) {
+      const arr = [];
+      for (let i = 0; i < 12; i++) {
+        arr.push({
+          x: Math.random() * dims.w,
+          y: Math.random() * dims.h * 0.85,
+          vy: 0.45 + Math.random() * 0.55,
+          vx: (Math.random() - 0.5) * 0.28,
+          r: 4.5 + Math.random() * 3.0,
+          color: skyColors[i % skyColors.length],
+          tw: Math.random() * Math.PI * 2,
+          caught: false,
+        });
+      }
+      window.__MPHC_SKY_STARS__ = arr;
+    }
+    const drawSkyStar = (x, y, r, color, rot) => {
+      ctx.save();
+      ctx.translate(x, y);
+      // Soft falling tail
+      const tail = ctx.createLinearGradient(0, -r * 4.2, 0, 0);
+      tail.addColorStop(0, "rgba(255,255,255,0)");
+      tail.addColorStop(1, color);
+      ctx.globalAlpha = 0.28;
+      ctx.strokeStyle = tail;
+      ctx.lineWidth = Math.max(1.2, r * 0.34);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 4.2);
+      ctx.lineTo(0, 0);
+      ctx.stroke();
+      // 4-point twinkling star
+      ctx.globalAlpha = 0.88;
+      ctx.rotate(rot);
+      ctx.fillStyle = color;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 9;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        const rad = i % 2 === 0 ? r : r * 0.38;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    };
 
     const frame = () => {
       if (settings.motion === false || activeExam) { stopFxCanvas(); return; }
@@ -1131,9 +1181,9 @@
       ctx.clearRect(0, 0, w, h);
       const pal = getFxPalette(settings.theme);
       const tNow = Date.now() * 0.002;
+      // Draw ambient soft particles
       for (let i = 0; i < fxParticles.length; i++) {
         const p = fxParticles[i];
-        // Gentle magnetic breeze around cursor
         const dx = p.x - fxPointer.x;
         const dy = p.y - fxPointer.y;
         const distSq = dx * dx + dy * dy;
@@ -1154,23 +1204,45 @@
         ctx.rotate(p.rot);
         if (p.spark || pal.shape === "spark") {
           const pulse = 0.45 + 0.55 * Math.sin(tNow * 1.8 + p.phase);
-          ctx.globalAlpha = pulse * 0.85;
+          ctx.globalAlpha = pulse * 0.55;
           ctx.fillStyle = pal.glow;
+          ctx.beginPath();
+          ctx.arc(0, 0, p.r * 0.55, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (pal.shape === "petal") {
+          ctx.globalAlpha = 0.55;
+          ctx.fillStyle = pal.main;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.r * 1.2, p.r * 0.58, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.globalAlpha = 0.48;
+          ctx.fillStyle = pal.main;
           ctx.beginPath();
           ctx.arc(0, 0, p.r * 0.65, 0, Math.PI * 2);
           ctx.fill();
-        } else if (pal.shape === "petal") {
-          ctx.fillStyle = pal.main;
-          ctx.beginPath();
-          ctx.ellipse(0, 0, p.r * 1.3, p.r * 0.65, 0, 0, Math.PI * 2);
-          ctx.fill();
-        } else {
-          ctx.fillStyle = pal.main;
-          ctx.beginPath();
-          ctx.arc(0, 0, p.r * 0.78, 0, Math.PI * 2);
-          ctx.fill();
         }
         ctx.restore();
+      }
+      // Update & draw full-screen falling stars feeding the puppy lane below
+      const skyStars = window.__MPHC_SKY_STARS__ || [];
+      const laneBottom = h + 18;
+      for (let i = 0; i < skyStars.length; i++) {
+        const s = skyStars[i];
+        s.tw += 0.06;
+        s.y += s.vy;
+        s.x += s.vx + Math.sin(s.tw * 0.45) * 0.16;
+        if (s.x < 24) s.x = 24;
+        if (s.x > w - 24) s.x = w - 24;
+        if (s.y > laneBottom || s.caught) {
+          s.y = -18 - Math.random() * 90;
+          s.x = 40 + Math.random() * Math.max(120, w - 80);
+          s.vy = 0.45 + Math.random() * 0.55;
+          s.color = skyColors[Math.floor(Math.random() * skyColors.length)];
+          s.caught = false;
+        }
+        const sr = s.r * (0.88 + 0.16 * Math.sin(s.tw));
+        drawSkyStar(s.x, s.y, sr, s.color, s.tw * 0.18);
       }
       for (let i = burstParticles.length - 1; i >= 0; i--) {
         const b = burstParticles[i];
@@ -2116,7 +2188,7 @@
         <button type="button" class="exam-cat-card ${sel ? "selected" : ""}" data-pick-exam="${ex.id}">
           <div class="ec-top">
             <span class="ec-cat">${escapeHtml(catMap[ex.cat] || ex.cat)}</span>
-            <span class="ec-status ${ex.live ? "live" : "soon"}">${ex.live ? (hi ? "LIVE • 9 मॉक" : "LIVE • 9 Mocks") : (hi ? "UPCOMING" : "UPCOMING")}</span>
+            <span class="ec-status ${ex.live ? "live" : "soon"}">${ex.live ? (hi ? `LIVE • ${getAllMocks().length} मॉक` : `LIVE • ${getAllMocks().length} Mocks`) : (hi ? "UPCOMING" : "UPCOMING")}</span>
           </div>
           <div class="ec-name" style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
             <span>${escapeHtml(hi ? ex.hi : ex.name)}</span>
@@ -2364,7 +2436,7 @@
               : `Dedicated mock tests for ${escapeHtml(activeMeta.name)} (${escapeHtml(activeMeta.sub)}) are upcoming and will appear right here as soon as they are uploaded. Other exams' mocks are hidden so your dashboard stays focused.`}</p>
             <div class="ue-actions">
               <button type="button" class="btn btn-primary btn-lg" id="ue-browse-btn">${gridIconSvg} ${hi ? "सभी 67 परीक्षाएँ देखें" : "Browse All 67 Exams"}</button>
-              <button type="button" class="btn btn-lg" id="ue-switch-mphc">${hi ? "MPHC लाइव मॉक (9)" : "Open Live MPHC (9 Mocks)"}</button>
+              <button type="button" class="btn btn-lg" id="ue-switch-mphc">${hi ? `MPHC लाइव मॉक (${getAllMocks().length})` : `Open Live MPHC (${getAllMocks().length} Mocks)`}</button>
               <button type="button" class="btn btn-lg" id="ue-open-lab">${hi ? "प्रैक्टिस लैब" : "Practice Lab"}</button>
             </div>
           </div>
@@ -2749,15 +2821,15 @@
           </div>`;
       })()}
 
-      <div class="section-heading-row">
-        <h2>📈 ${settings.lang === "hi" ? "लेवल-वार प्रगति पथ" : "Level Mastery Track"}</h2>
-        <span>${settings.lang === "hi" ? "फ़िल्टर करने के लिए किसी लेवल पर क्लिक करें" : "Click any level to filter mocks"}</span>
+      <div class="section-heading-row editorial-heading">
+        <h2><span class="sec-idx">01</span>${settings.lang === "hi" ? "लेवल-वार प्रगति पथ" : "Level Mastery Track"}</h2>
+        <span>${settings.lang === "hi" ? "फ़िल्टर करने के लिए क्लिक करें" : "Click a level to filter"}</span>
       </div>
       <div class="level-track-grid">${levelTrackHtml}</div>
 
-      <div class="section-heading-row">
-        <h2>⚡ ${settings.lang === "hi" ? "त्वरित अनुभाग-वार अभ्यास" : "Quick Sectional Practice"}</h2>
-        <span>${settings.lang === "hi" ? "सभी सक्रिय सेटों से ताज़ा 20 प्रश्नों की ड्रिल" : "20 mixed bilingual questions per subject"}</span>
+      <div class="section-heading-row editorial-heading">
+        <h2><span class="sec-idx">02</span>${settings.lang === "hi" ? "त्वरित अनुभाग अभ्यास" : "Section Practice"}</h2>
+        <span>${settings.lang === "hi" ? "20 मिश्रित द्विभाषी प्रश्न" : "20 bilingual questions per subject"}</span>
       </div>
       <div class="weak-quiz-bar">
         <div>
@@ -3011,7 +3083,7 @@
         <div class="mr-main">
           <div class="mr-top">
             <span class="mr-lvl-tag lvl-${levelKey(m.level)}">L${levelKey(m.level)}</span>
-            ${m.setNumber != null ? `<span class="mr-set-tag">SET ${escapeHtml(m.setNumber)}</span>` : ""}
+            ${m.setNumber != null ? `<span class="mr-set-tag">MOCK ${escapeHtml(m.setNumber)}</span>` : ""}
             ${m.isNew ? `<span class="mr-new-tag">NEW</span>` : ""}
             ${sess ? `<span class="mr-live-tag">${settings.lang === "hi" ? "जारी" : "IN PROGRESS"}</span>` : ""}
             ${!sess && best ? `<span class="mr-done-tag">✓ ${best.pct.toFixed(0)}%</span>` : ""}
@@ -6209,23 +6281,35 @@
         // Head position in current facing direction
         const headX = puppyX + (puppyDir === 1 ? 12 : -12);
 
-        // Draw falling galaxy stars & check puppy grab
+        // Draw & catch falling stars coming from the top of the background sky!
+        const vh = window.innerHeight || 800;
+        const skyStars = window.__MPHC_SKY_STARS__ || [];
+        const laneTopY = vh - h;
+        for (let i = 0; i < skyStars.length; i++) {
+          const sk = skyStars[i];
+          if (sk.caught || sk.y < laneTopY - 22 || sk.y > vh + 12) continue;
+          const localY = sk.y - laneTopY;
+          if (Math.abs(sk.x - headX) < 28 && hopY === 0 && localY > 4 && localY < 46) {
+            hopVy = -4.1;
+          }
+          if (Math.hypot(sk.x - headX, localY - (34 + hopY)) < 30) {
+            sk.caught = true;
+            addBurst(sk.x, Math.max(8, Math.min(h - 8, localY)), sk.color, 9);
+            starsCaught++;
+            blinkTimer = Math.max(blinkTimer, 12);
+            if (countEl) countEl.textContent = String(starsCaught);
+          }
+        }
+        // Also draw any tap-dropped local stars inside the lane
         for (let i = stars.length - 1; i >= 0; i--) {
           const st = stars[i];
           st.tw += 0.08;
           st.y += st.vy || 0.42;
           st.x += (st.vx || 0) + Math.sin(st.tw * 0.5) * 0.14;
-          if (st.y > h + 8) {
-            st.y = -8 - Math.random() * 16;
-            st.x = Math.random() * Math.max(120, w - 120) + 60;
-            continue;
-          }
+          if (st.y > h + 8) { stars.splice(i, 1); continue; }
           const sr = st.r * (0.88 + 0.16 * Math.sin(st.tw));
           drawStar(st.x, st.y, sr, st.color, st.tw * 0.2);
-
-          // Puppy hops playfully when a falling star nears head!
-          const dx = st.x - headX;
-          if (Math.abs(dx) < 22 && hopY === 0 && st.y > 10 && st.y < 36) {
+          if (Math.abs(st.x - headX) < 22 && hopY === 0 && st.y > 10 && st.y < 36) {
             hopVy = -3.8;
           }
           if (Math.hypot(st.x - headX, st.y - (34 + hopY)) < 25) {
@@ -6234,7 +6318,6 @@
             starsCaught++;
             blinkTimer = Math.max(blinkTimer, 10);
             if (countEl) countEl.textContent = String(starsCaught);
-            spawnStar();
           }
         }
 

@@ -6,21 +6,22 @@ All previous uploaded mock files are kept purely as design/pattern references an
 
 ---
 
-## Active Test Series (Sets 47–55 • 9 Mocks • 900 Bilingual Questions)
+## Active Test Series (Mocks 1–10 • 1,000 Bilingual Questions)
 
 Strictly organized into **3 levels**: **Level 1 (Foundation)**, **Level 2 (Exam Standard)**, and **Level 3 (Challenger)**.
 
-| Set | Level | Edition | Questions | Duration |
+| Mock | Level | Edition | Questions | Duration |
 |---|---|---|---:|---:|
-| **Set 47** | Level 1 (Foundation) | Foundation Speed Drill | 100 | 120 min |
-| **Set 48** | Level 2 (Exam Standard) | District Court Standard | 100 | 120 min |
-| **Set 49** | Level 3 (Challenger) | Challenger Mastery | 100 | 120 min |
-| **Set 50** | Level 2 (Exam Standard) | Milestone Full Simulation | 100 | 120 min |
-| **Set 51** | Level 3 (Challenger) | High Court Supreme Drill | 100 | 120 min |
-| **Set 52** | Level 1 (Foundation) | Foundation Plus Drill | 100 | 120 min |
-| **Set 53** | Level 2 (Exam Standard) | MP Court Standard | 100 | 120 min |
-| **Set 54** | Level 2 (Exam Standard) | Speed & Accuracy Simulation | 100 | 120 min |
-| **Set 55** | Level 3 (Challenger) | Grand Finale Challenger | 100 | 120 min |
+| **Mock 1** | Level 1 (Foundation) | Foundation Speed Drill | 100 | 120 min |
+| **Mock 2** | Level 2 (Exam Standard) | District Court Standard | 100 | 120 min |
+| **Mock 3** | Level 3 (Challenger) | Challenger Mastery | 100 | 120 min |
+| **Mock 4** | Level 2 (Exam Standard) | Milestone Full Simulation | 100 | 120 min |
+| **Mock 5** | Level 3 (Challenger) | High Court Supreme Drill | 100 | 120 min |
+| **Mock 6** | Level 1 (Foundation) | Foundation Plus Drill | 100 | 120 min |
+| **Mock 7** | Level 2 (Exam Standard) | MP Court Standard | 100 | 120 min |
+| **Mock 8** | Level 2 (Exam Standard) | Speed & Accuracy Simulation | 100 | 120 min |
+| **Mock 9** | Level 3 (Challenger) | Grand Finale Challenger | 100 | 120 min |
+| **Mock 10** | Level 2 (Exam Standard) | Exam Mastery Simulation | 100 | 120 min |
 
 Every set contains **20 × 5 balanced sections** (`GK / MP GK`, `Maths & Reasoning`, `General Hindi`, `General English`, `Computer Knowledge`) and exact **25 A / 25 B / 25 C / 25 D** balanced answer keys.
 
