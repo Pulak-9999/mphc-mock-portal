@@ -1,5 +1,5 @@
 /* MPHC CBT Portal — Offline Service Worker (network-first shell, cache-first media & mock sets) */
-const CACHE_NAME = "mphc-cbt-v20261231h";
+const CACHE_NAME = "mphc-cbt-v20261231i";
 const CORE_SHELL = [
   "./",
   "./index.html",

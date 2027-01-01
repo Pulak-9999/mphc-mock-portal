@@ -8,6 +8,9 @@
   const DEFAULT_WEBHOOK =
     "https://script.google.com/macros/s/AKfycybxF6yQFOgJU7DvsIHasWoGJ37F6lNI7SojCpXWlHhZnarFNN-k8upSjsSZcjvOawTf6g/exec";
 
+  const DEFAULT_SB_URL = "https://wchzxlrhqjbwydfeneia.supabase.co";
+  const DEFAULT_SB_KEY = "sb_publishable_3cfIb9-9mCQGazQZXZRGnA_mYftCj0w";
+
   const STORE = {
     settings: "mphc_portal_settings_v1",
     sessions: "mphc_portal_sessions_v1",
@@ -17,6 +20,7 @@
     targets: "mphc_portal_targets_v1",
     accounts: "mphc_portal_accounts_v2",
     activeUserId: "mphc_portal_active_user_v2",
+    sbSession: "mphc_portal_sb_session_v1",
   };
 
   const DEFAULT_SETTINGS = {
@@ -314,6 +318,9 @@
         ? userStoreKey(activeUser.id, key)
         : key;
       localStorage.setItem(targetKey, JSON.stringify(val));
+      if (activeUser && activeUser.isCloud && [STORE.sessions, STORE.mistakes, STORE.bookmarks, STORE.targets].includes(key)) {
+        if (typeof sbScheduleStateSync === "function") sbScheduleStateSync();
+      }
       return true;
     } catch (e) {
       toast("Storage limit reached — export a backup JSON!", 4000);
@@ -507,10 +514,220 @@
     return getAllMocks().find((m) => m.id === id) || null;
   }
 
-  // Lazy-loads a mock payload by ID (built-in <script> wrapper)
+  // ─── Supabase Cloud Backend (gloomytech-exams, publishable key + strict RLS) ───
+  let sbSession = (() => {
+    try { const r = sessionStorage.getItem(STORE.sbSession); return r ? JSON.parse(r) : null; } catch (_) { return null; }
+  })();
+  let sbSyncTimer = null;
+  function sbConfig() {
+    const url = (settings.sbUrl || DEFAULT_SB_URL || "").trim().replace(/\/+$/, "");
+    const key = (settings.sbKey || DEFAULT_SB_KEY || "").trim();
+    return (url && key) ? { url, key } : null;
+  }
+  function saveSbSession(sess) {
+    sbSession = sess || null;
+    try {
+      if (sbSession) sessionStorage.setItem(STORE.sbSession, JSON.stringify(sbSession));
+      else sessionStorage.removeItem(STORE.sbSession);
+    } catch (_) {}
+  }
+  function sbHeaders(token) {
+    const cfg = sbConfig();
+    const h = { apikey: cfg.key, "Content-Type": "application/json" };
+    if (token) h.Authorization = "Bearer " + token;
+    return h;
+  }
+  async function sbFetch(path, opts, useUserToken) {
+    const cfg = sbConfig();
+    if (!cfg) throw new Error("Supabase not configured");
+    const token = useUserToken && sbSession ? sbSession.access_token : null;
+    const headers = Object.assign({}, sbHeaders(token), (opts && opts.headers) || {});
+    return fetch(cfg.url + path, Object.assign({}, opts || {}, { headers }));
+  }
+  async function sbAuthSignUp(email, password, fullName, username) {
+    const res = await sbFetch("/auth/v1/signup", {
+      method: "POST",
+      body: JSON.stringify({ email, password, data: { full_name: fullName, username } }),
+    }, false);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.msg || data.error_description || data.error || ("Sign-up failed (" + res.status + ")"));
+    return data;
+  }
+  async function sbAuthSignIn(email, password) {
+    const res = await sbFetch("/auth/v1/token?grant_type=password", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }, false);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error_description || data.msg || data.error || "Invalid email or password");
+    return data;
+  }
+  async function sbAuthSignOut() {
+    if (!sbSession || !sbSession.access_token) { saveSbSession(null); return; }
+    try { await sbFetch("/auth/v1/logout", { method: "POST" }, true); } catch (_) {}
+    saveSbSession(null);
+  }
+  async function sbUpsertProfile(uid, name, username, email, rollId) {
+    if (!sbSession) return;
+    const row = { id: uid, full_name: name, username, email, roll_id: rollId, last_login_at: new Date().toISOString() };
+    await sbFetch("/rest/v1/profiles?on_conflict=id", {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+      body: JSON.stringify(row),
+    }, true);
+  }
+  async function sbFetchProfile(uid) {
+    const res = await sbFetch(`/rest/v1/profiles?id=eq.${encodeURIComponent(uid)}&select=*`, { method: "GET" }, true);
+    if (!res.ok) return null;
+    const rows = await res.json().catch(() => []);
+    return Array.isArray(rows) && rows.length ? rows[0] : null;
+  }
+  async function sbFetchPlan(uid) {
+    try {
+      const res = await sbFetch(`/rest/v1/entitlements?user_id=eq.${encodeURIComponent(uid)}&select=plan,valid_until`, { method: "GET" }, true);
+      if (!res.ok) return "free";
+      const rows = await res.json().catch(() => []);
+      if (Array.isArray(rows) && rows[0]) {
+        const vu = rows[0].valid_until ? new Date(rows[0].valid_until).getTime() : null;
+        if (!vu || vu > Date.now()) return rows[0].plan || "free";
+      }
+    } catch (_) {}
+    return "free";
+  }
+  async function sbPullCloudUser(uid) {
+    if (!sbSession) return;
+    try {
+      const [attRes, stRes] = await Promise.all([
+        sbFetch(`/rest/v1/attempts?user_id=eq.${encodeURIComponent(uid)}&order=submitted_at.desc&limit=250`, { method: "GET" }, true),
+        sbFetch(`/rest/v1/user_state?user_id=eq.${encodeURIComponent(uid)}&select=*`, { method: "GET" }, true),
+      ]);
+      if (attRes.ok) {
+        const rows = await attRes.json().catch(() => []);
+        if (Array.isArray(rows) && rows.length) {
+          history = rows.map((r) => ({
+            attemptId: r.id,
+            mockId: r.mock_id,
+            title: r.title,
+            titleHi: r.title_hi || r.title,
+            level: r.level || 2,
+            setNumber: r.set_number,
+            submittedAt: r.submitted_at,
+            marking: r.marking || "mphc",
+            score: Number(r.score),
+            total: Number(r.total),
+            pct: Number(r.pct),
+            accuracy: Number(r.accuracy),
+            correct: Number(r.correct || 0),
+            wrong: Number(r.wrong || 0),
+            skipped: Number(r.skipped || 0),
+            timeSpent: Number(r.time_spent || 0),
+            secSummary: Array.isArray(r.sec_stats) ? r.sec_stats : [],
+          }));
+          saveJson(STORE.history, history);
+        }
+      }
+      if (stRes.ok) {
+        const rows = await stRes.json().catch(() => []);
+        if (Array.isArray(rows) && rows[0]) {
+          const st = rows[0];
+          if (Array.isArray(st.mistakes)) { mistakes = st.mistakes; saveJson(STORE.mistakes, mistakes); }
+          if (st.bookmarks && typeof st.bookmarks === "object") { bookmarks = st.bookmarks; saveJson(STORE.bookmarks, bookmarks); }
+          if (Array.isArray(st.target_scores) && st.target_scores.length === 5) { targetScores = st.target_scores; saveJson(STORE.targets, targetScores); }
+          if (st.fc_known && typeof st.fc_known === "object") { fcKnown = st.fc_known; try { localStorage.setItem("mphc_portal_fc_known_v1", JSON.stringify(fcKnown)); } catch (_) {} }
+          if (st.typing_best && typeof st.typing_best === "object") { typingBestWpm = st.typing_best; try { localStorage.setItem("mphc_portal_typing_best_v1", JSON.stringify(typingBestWpm)); } catch (_) {} }
+          if (st.sessions && typeof st.sessions === "object") { sessions = st.sessions; saveJson(STORE.sessions, sessions); }
+        }
+      }
+      if (currentView === "home") renderHome();
+    } catch (_) {}
+  }
+  async function sbPushAttempt(rec) {
+    if (!sbSession || !activeUser || !activeUser.isCloud) return;
+    try {
+      await sbFetch("/rest/v1/attempts", {
+        method: "POST",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({
+          user_id: activeUser.id,
+          mock_id: rec.mockId || null,
+          title: rec.title,
+          title_hi: rec.titleHi || rec.title,
+          level: rec.level || 2,
+          set_number: rec.setNumber || null,
+          score: rec.score,
+          total: rec.total,
+          pct: rec.pct,
+          accuracy: rec.accuracy,
+          correct: rec.correct,
+          wrong: rec.wrong,
+          skipped: rec.skipped,
+          time_spent: rec.timeSpent || 0,
+          marking: rec.marking || "mphc",
+          sec_stats: rec.secSummary || [],
+          submitted_at: rec.submittedAt || new Date().toISOString(),
+        }),
+      }, true);
+    } catch (_) {}
+  }
+  function sbScheduleStateSync() {
+    if (!sbSession || !activeUser || !activeUser.isCloud) return;
+    if (sbSyncTimer) clearTimeout(sbSyncTimer);
+    sbSyncTimer = setTimeout(async () => {
+      try {
+        await sbFetch("/rest/v1/user_state?on_conflict=user_id", {
+          method: "POST",
+          headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+          body: JSON.stringify({
+            user_id: activeUser.id,
+            mistakes: mistakes.slice(0, 400),
+            bookmarks,
+            target_scores: targetScores,
+            fc_known: fcKnown,
+            typing_best: typingBestWpm,
+            sessions,
+            updated_at: new Date().toISOString(),
+          }),
+        }, true);
+      } catch (_) {}
+    }, 900);
+  }
+  async function sbFetchMockQuestions(mockId) {
+    const res = await sbFetch(`/rest/v1/mock_questions?mock_id=eq.${encodeURIComponent(mockId)}&order=q_id.asc&select=q_id,sec,topic,en_q,hi_q,en_opts,hi_opts,ans,en_exp,hi_exp,en_trick,hi_trick,en_trap,hi_trap`, { method: "GET" }, true);
+    if (!res.ok) throw new Error("Cloud question fetch HTTP " + res.status);
+    const rows = await res.json();
+    if (!Array.isArray(rows) || !rows.length) return { locked: true, questions: [] };
+    return {
+      locked: false,
+      questions: rows.map((r) => ({
+        id: r.q_id, sec: r.sec, topic: r.topic,
+        en_q: r.en_q, hi_q: r.hi_q,
+        en_opts: r.en_opts, hi_opts: r.hi_opts,
+        ans: r.ans,
+        en_exp: r.en_exp, hi_exp: r.hi_exp,
+        en_trick: r.en_trick, hi_trick: r.hi_trick,
+        en_trap: r.en_trap, hi_trap: r.hi_trap,
+      })),
+    };
+  }
+
+  // Lazy-loads a mock payload by ID (Supabase RLS protected when signed into cloud, offline local fallback)
   async function loadMockPayload(entry) {
     if (!entry) throw new Error("Mock not found");
     if (loadedMocks[entry.id]) return loadedMocks[entry.id];
+    if (sbSession && sbSession.access_token && navigator.onLine !== false) {
+      try {
+        const res = await sbFetchMockQuestions(entry.id);
+        if (res.locked) {
+          throw new Error(settings.lang === "hi" ? "🔒 यह मॉक पेड प्लान में लॉक है — अनलॉक करने हेतु प्रशिक्षक से संपर्क करें।" : "🔒 Paid access required to unlock this mock set.");
+        }
+        const payload = { meta: entry, questions: res.questions };
+        loadedMocks[entry.id] = payload;
+        return payload;
+      } catch (err) {
+        if (String(err.message || "").includes("Paid access") || String(err.message || "").includes("पेड प्लान")) throw err;
+        // Network issue -> gracefully fall back to offline cached script below
+      }
+    }
     return new Promise((resolve, reject) => {
       pendingRegisterPayload = null;
       const script = document.createElement("script");
@@ -1298,8 +1515,8 @@
     setTxt("login-art-title", "Calm Focus. Smart Practice.", "शांत एकाग्रता। स्मार्ट अभ्यास।");
     setTxt("login-art-sub", "Bilingual District Court Prelims CBT • Levels 1–3", "द्विभाषी जिला न्यायालय प्रारंभिक CBT • लेवल 1–3");
     setTxt("login-note",
-      "Passwords are hashed (SHA-256) and stored locally in this browser. For cross-device logins, a cloud backend can be added later.",
-      "पासवर्ड SHA-256 द्वारा सुरक्षित रूप से इसी ब्राउज़र में सहेजे जाते हैं। सभी डिवाइस पर सिंक हेतु बाद में क्लाउड बैकएंड जोड़ा जा सकता है।");
+      "Secured by GloomyTech Cloud Auth (Supabase). Every new tab asks for login; your score history syncs across phone, tablet & laptop.",
+      "GloomyTech क्लाउड लॉगिन (Supabase) द्वारा सुरक्षित। हर नए टैब पर लॉगिन पूछा जाएगा; आपका स्कोर फ़ोन, टैबलेट और लैपटॉप पर सिंक रहेगा।");
   }
   function renderSavedAccountChips() {
     const wrap = document.getElementById("saved-accounts-wrap");
@@ -1386,6 +1603,7 @@
   function signOutUser() {
     stopAmbientSound();
     activeUser = null;
+    sbAuthSignOut();
     try {
       sessionStorage.removeItem(STORE.activeUserId);
       localStorage.removeItem(STORE.activeUserId);
@@ -1423,12 +1641,12 @@
       </div>
       <div class="id-pass-meta">
         <div class="id-meta-cell"><span>${hi ? "लक्ष्य परीक्षा" : "Target Exam"}</span><strong>${escapeHtml(settings.examDate)}</strong></div>
-        <div class="id-meta-cell"><span>${hi ? "सक्रिय सीरीज़" : "Active Series"}</span><strong>Sets 47–51 (L1–3)</strong></div>
+        <div class="id-meta-cell"><span>${hi ? "सक्रिय सीरीज़" : "Active Series"}</span><strong>Sets 47–55 (L1–3)</strong></div>
         <div class="id-meta-cell"><span>${hi ? "पूर्ण मॉक" : "Completed"}</span><strong>${stats.completedCount} / ${stats.totalMocks}</strong></div>
         <div class="id-meta-cell"><span>${hi ? "सर्वश्रेष्ठ स्कोर" : "Best Score"}</span><strong>${stats.bestPct !== null ? stats.bestPct.toFixed(1) + "%" : "—"}</strong></div>
       </div>
       <div class="id-pass-foot">
-        <span>${hi ? `अंतिम लॉगिन: ${activeUser && activeUser.lastLoginAt ? new Date(activeUser.lastLoginAt).toLocaleString() : "—"}` : `Last login: ${activeUser && activeUser.lastLoginAt ? new Date(activeUser.lastLoginAt).toLocaleString() : "—"}`}</span>
+        <span>${sbSession ? (hi ? `☁ क्लाउड सिंक • प्लान: ${(activeUser && activeUser.plan ? activeUser.plan : "free").toUpperCase()}` : `☁ Cloud Synced • Plan: ${(activeUser && activeUser.plan ? activeUser.plan : "free").toUpperCase()}`) : (hi ? "लोकल ऑफ़लाइन मोड" : "Local Offline Mode")}</span>
         <span>${stats.attemptCount} ${hi ? "सहेजे प्रयास" : "saved attempts"}</span>
       </div>`;
     playSfx("tap");
@@ -2782,6 +3000,8 @@
     history.unshift(resultRecord);
     if (history.length > 250) history = history.slice(0, 250);
     saveJson(STORE.history, history);
+    sbPushAttempt(resultRecord);
+    sbScheduleStateSync();
 
     // Clear live session
     if (!entry.isDrill) {
@@ -3658,9 +3878,52 @@
           errEl.textContent = hi ? "कृपया 2–24 अक्षरों का यूज़रनेम लिखें (अक्षरों, अंकों, _, ., - में)।" : "Please enter a valid Username (2–24 letters, digits, _, ., -).";
           errEl.classList.remove("hidden"); return;
         }
+        if (sbConfig() && navigator.onLine !== false) {
+          try {
+            const authData = await sbAuthSignIn(email, pass);
+            saveSbSession({ access_token: authData.access_token, refresh_token: authData.refresh_token, user: authData.user });
+            const uid = authData.user.id;
+            let prof = await sbFetchProfile(uid);
+            const fallbackRoll = `MPHC-2027-${1000 + Math.floor(Math.random() * 8999)}`;
+            const fallbackName = (authData.user.user_metadata && authData.user.user_metadata.full_name) || typedUser;
+            if (!prof) {
+              await sbUpsertProfile(uid, fallbackName, typedUser, email, fallbackRoll);
+              prof = { id: uid, full_name: fallbackName, username: typedUser, email, roll_id: fallbackRoll };
+            } else if (typedUser && prof.username !== typedUser) {
+              prof.username = typedUser;
+              sbUpsertProfile(uid, prof.full_name, typedUser, email, prof.roll_id).catch(() => {});
+            }
+            const plan = await sbFetchPlan(uid);
+            const acc = {
+              id: uid,
+              name: prof.full_name || fallbackName,
+              username: prof.username || typedUser,
+              email,
+              rollId: prof.roll_id || fallbackRoll,
+              plan,
+              isCloud: true,
+              createdAt: authData.user.created_at || new Date().toISOString(),
+            };
+            const existingIdx = accounts.findIndex((a) => a.id === uid || (a.email || "").toLowerCase() === email);
+            if (existingIdx >= 0) accounts[existingIdx] = Object.assign({}, accounts[existingIdx], acc);
+            else accounts.push(acc);
+            saveJson(STORE.accounts, accounts);
+            finishSignIn(acc, false);
+            sbPullCloudUser(uid);
+            return;
+          } catch (cloudErr) {
+            const msg = String(cloudErr.message || "");
+            if (!/failed to fetch|network/i.test(msg)) {
+              errEl.textContent = /confirm/i.test(msg)
+                ? (hi ? "कृपया पहले अपने ईमेल इनबॉक्स में कन्फ़र्मेशन लिंक पर क्लिक करें।" : "Please confirm your email address from your inbox first.")
+                : (hi ? "ईमेल या पासवर्ड गलत है — नया खाता बनाने के लिए 'Create Account' चुनें।" : msg);
+              errEl.classList.remove("hidden");
+              return;
+            }
+          }
+        }
         const acc = accounts.find((a) => (a.email || "").toLowerCase() === email);
         if (!acc) {
-          // Guide to Create Account cleanly with Email & Username prefilled!
           switchAuthTab("register");
           document.getElementById("reg-email").value = email;
           document.getElementById("reg-username").value = typedUser;
@@ -3670,7 +3933,7 @@
           if (re) {
             re.textContent = hi
               ? "यह ईमेल नया है — बस अपना नाम व पासवर्ड पुष्टि करें और खाता बन जाएगा!"
-              : "New email detected — confirm your name & password below to create your saved account.";
+              : "New email detected — confirm your name & password below to create your account.";
             re.classList.remove("hidden");
           }
           document.getElementById("reg-name").focus();
@@ -3682,7 +3945,6 @@
           errEl.classList.remove("hidden");
           return;
         }
-        // Update front-desk username if the candidate updated it on login
         if (typedUser && acc.username !== typedUser && !accounts.some((x) => x.id !== acc.id && x.username === typedUser)) {
           acc.username = typedUser;
         }
@@ -3726,6 +3988,38 @@
           errEl.textContent = hi ? "कृपया आगे बढ़ने से पहले नियम एवं शर्तें स्वीकार करें।" : "Please accept the Terms & Single-User License to continue.";
           errEl.classList.remove("hidden"); return;
         }
+        const rollNum = String(1000 + Math.floor(Math.random() * 8999));
+        const rollId = `MPHC-2027-${rollNum}`;
+        if (sbConfig() && navigator.onLine !== false) {
+          try {
+            const data = await sbAuthSignUp(email, pass, name, username);
+            if (data.access_token && data.user) {
+              saveSbSession({ access_token: data.access_token, refresh_token: data.refresh_token, user: data.user });
+              await sbUpsertProfile(data.user.id, name, username, email, rollId);
+              const acc = { id: data.user.id, name, username, email, rollId, plan: "free", isCloud: true, createdAt: new Date().toISOString() };
+              accounts.push(acc);
+              saveJson(STORE.accounts, accounts);
+              finishSignIn(acc, true);
+              return;
+            }
+            // Email confirmation is enabled on Supabase project
+            errEl.style.color = "var(--success)";
+            errEl.style.background = "var(--success-soft)";
+            errEl.textContent = hi
+              ? "📩 खाता बन गया! कृपया अपने ईमेल इनबॉक्स में कन्फ़र्मेशन लिंक पर क्लिक करें, फिर लॉगिन करें।"
+              : "📩 Account created! Check your email inbox and click the confirmation link, then sign in.";
+            errEl.classList.remove("hidden");
+            return;
+          } catch (cloudErr) {
+            const msg = String(cloudErr.message || "");
+            if (!/failed to fetch|network/i.test(msg)) {
+              errEl.style.color = ""; errEl.style.background = "";
+              errEl.textContent = msg;
+              errEl.classList.remove("hidden");
+              return;
+            }
+          }
+        }
         if (accounts.some((a) => a.email.toLowerCase() === email)) {
           errEl.textContent = hi ? "यह ईमेल आईडी पहले से पंजीकृत है — लॉगिन टैब चुनें।" : "That email is already registered — please sign in.";
           errEl.classList.remove("hidden"); return;
@@ -3737,17 +4031,7 @@
         const salt = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
         const passHash = await hashPassword(pass, salt);
         const id = "usr_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-        const rollNum = String(1000 + Math.floor(Math.random() * 8999));
-        const acc = {
-          id,
-          name,
-          username,
-          email,
-          rollId: `MPHC-2027-${rollNum}`,
-          salt,
-          passHash,
-          createdAt: new Date().toISOString(),
-        };
+        const acc = { id, name, username, email, rollId, salt, passHash, createdAt: new Date().toISOString() };
         accounts.push(acc);
         saveJson(STORE.accounts, accounts);
         finishSignIn(acc, true);
@@ -4173,6 +4457,7 @@
       if (fcKnown[card.id]) delete fcKnown[card.id];
       else { fcKnown[card.id] = 1; playSfx("chime"); fcIdx++; fcFlipped = false; }
       saveJson("mphc_portal_fc_known_v1", fcKnown);
+      sbScheduleStateSync();
       renderFlashcardsPane();
     });
   }
@@ -4244,6 +4529,7 @@
         if (wpm > (typingBestWpm[typingLang] || 0)) {
           typingBestWpm[typingLang] = wpm;
           saveJson("mphc_portal_typing_best_v1", typingBestWpm);
+          sbScheduleStateSync();
           const bEl = document.getElementById("tp-best");
           if (bEl) bEl.textContent = String(wpm);
         }
@@ -4544,7 +4830,7 @@
   const matchedAcc = savedUid ? accounts.find((a) => a.id === savedUid) : null;
   applyLanguage(settings.lang);
   startCountdownTick();
-  if (matchedAcc) {
+    if (matchedAcc) {
     activeUser = matchedAcc;
     settings.candidateName = matchedAcc.name;
     settings.candidateId = matchedAcc.rollId;
@@ -4555,6 +4841,7 @@
     syncProfileHeader();
     showView("home");
     if (settings.motion !== false) startFxCanvas();
+    if (sbSession && matchedAcc.isCloud) sbPullCloudUser(matchedAcc.id);
   } else {
     showLoginGate();
   }

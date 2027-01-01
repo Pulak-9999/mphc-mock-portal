@@ -8,14 +8,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="MPHC CBT" />
-  <link rel="manifest" href="manifest.webmanifest?v=20261231h" />
+  <link rel="manifest" href="manifest.webmanifest?v=20261231i" />
   <link rel="apple-touch-icon" href="assets/icon-192.png" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <meta name="description" content="Bilingual (English | Hindi) Institute CBT Test Series Portal for Madhya Pradesh High Court (MPHC) District Court AG-3 & Stenographer Prelims Exam — Levels 1 to 3 (Sets 47–55+), Flashcards, Typing Lab, Scratchpad, 6 Themes, Mistake Notebook, and Performance Analytics." />
   <title>MPHC AG-3 / Steno Prelims — Candidate Login &amp; CBT Portal</title>
-  <link rel="stylesheet" href="styles.css?v=20261231h" />
+  <link rel="stylesheet" href="styles.css?v=20261231i" />
 </head>
 <body>
   <!-- Portal Shell (strictly hidden & locked until candidate signs in) -->
@@ -305,10 +305,10 @@
 
       <div class="cloud-sync-box">
         <div class="cloud-sync-head">
-          <strong>☁ Optional Cloud Backend (Supabase)</strong>
-          <span class="badge badge-lvl2">Blank = Local Browser</span>
+          <strong>☁ Cloud Backend (Supabase Connected)</strong>
+          <span class="badge badge-lvl1">gloomytech-exams</span>
         </div>
-        <small>To enable cross-device logins, paid access control, and protected question delivery, add your own Supabase project URL and public anon key (never paste a service_role key).</small>
+        <small>Connected by default using the safe public publishable key + strict Row-Level Security (RLS). Leave blank to use the default project, or override with another Supabase project URL and publishable/anon key (never paste a secret/service_role key).</small>
         <div class="form-grid" style="margin-top:8px;margin-bottom:0;">
           <div class="field"><label for="set-sb-url">Project URL</label><input id="set-sb-url" type="url" placeholder="https://xxxx.supabase.co" /></div>
           <div class="field"><label for="set-sb-key">Anon Public Key</label><input id="set-sb-key" type="password" placeholder="Optional anon key" /></div>
@@ -416,7 +416,7 @@
         </form>
 
         <div class="saved-accounts-wrap" id="saved-accounts-wrap"></div>
-        <div class="login-note" id="login-note">Passwords are hashed (SHA-256) and stored locally in this browser. For cross-device logins, a cloud backend (e.g. Supabase) can be connected later.</div>
+        <div class="login-note" id="login-note">Secured by GloomyTech Cloud Auth (Supabase). Every new tab asks for login; your score history syncs across phone, tablet &amp; laptop.</div>
         <div class="login-legal-links">
           <button type="button" class="link-btn" id="login-open-terms">Unofficial Practice Disclaimer • Terms • Privacy &amp; Refund Policy</button>
         </div>
@@ -551,7 +551,7 @@
   </div>
 
   <!-- Manifest loaded as JS so double-click file:// works without CORS -->
-  <script src="mocks/manifest.js?v=20261231h"></script>
-  <script src="app.js?v=20261231h"></script>
+  <script src="mocks/manifest.js?v=20261231i"></script>
+  <script src="app.js?v=20261231i"></script>
 </body>
 </html>
