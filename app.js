@@ -612,25 +612,35 @@
       if (attRes.ok) {
         const rows = await attRes.json().catch(() => []);
         if (Array.isArray(rows) && rows.length) {
-          history = rows.map((r) => ({
-            attemptId: r.id,
-            mockId: r.mock_id,
-            title: r.title,
-            titleHi: r.title_hi || r.title,
-            level: r.level || 2,
-            setNumber: r.set_number,
-            submittedAt: r.submitted_at,
-            marking: r.marking || "mphc",
-            score: Number(r.score),
-            total: Number(r.total),
-            pct: Number(r.pct),
-            accuracy: Number(r.accuracy),
-            correct: Number(r.correct || 0),
-            wrong: Number(r.wrong || 0),
-            skipped: Number(r.skipped || 0),
-            timeSpent: Number(r.time_spent || 0),
-            secSummary: Array.isArray(r.sec_stats) ? r.sec_stats : [],
-          }));
+          history = rows.map((r) => {
+            const aud = (r.audit_stats && typeof r.audit_stats === "object") ? r.audit_stats : {};
+            return {
+              attemptId: r.id,
+              mockId: r.mock_id,
+              title: r.title,
+              titleHi: r.title_hi || r.title,
+              level: r.level || 2,
+              setNumber: r.set_number,
+              submittedAt: r.submitted_at,
+              marking: r.marking || "mphc",
+              score: Number(r.score),
+              total: Number(r.total),
+              pct: Number(r.pct),
+              accuracy: Number(r.accuracy),
+              correct: Number(r.correct || 0),
+              wrong: Number(r.wrong || 0),
+              skipped: Number(r.skipped || 0),
+              slowCount: Number(aud.slowCount || 0),
+              flipRightToWrong: Number(aud.flipRightToWrong || 0),
+              flipWrongToRight: Number(aud.flipWrongToRight || 0),
+              guessRight: Number(aud.guessRight || 0),
+              guessTotal: Number(aud.guessTotal || 0),
+              sureWrong: Number(aud.sureWrong || 0),
+              tabSwitches: Number(aud.tabSwitches || 0),
+              timeSpent: Number(r.time_spent || 0),
+              secSummary: Array.isArray(r.sec_stats) ? r.sec_stats : [],
+            };
+          });
           saveJson(STORE.history, history);
         }
       }
@@ -642,12 +652,17 @@
           if (st.bookmarks && typeof st.bookmarks === "object") { bookmarks = st.bookmarks; saveJson(STORE.bookmarks, bookmarks); }
           if (Array.isArray(st.target_scores) && st.target_scores.length === 5) { targetScores = st.target_scores; saveJson(STORE.targets, targetScores); }
           if (st.fc_known && typeof st.fc_known === "object") { fcKnown = st.fc_known; try { localStorage.setItem("mphc_portal_fc_known_v1", JSON.stringify(fcKnown)); } catch (_) {} }
+          if (st.fc_sr && typeof st.fc_sr === "object") { srData = st.fc_sr; try { localStorage.setItem("mphc_portal_fc_sr_v1", JSON.stringify(srData)); } catch (_) {} }
+          if (st.q_notes && typeof st.q_notes === "object") { qNotes = st.q_notes; try { localStorage.setItem("mphc_portal_qnotes_v1", JSON.stringify(qNotes)); } catch (_) {} }
           if (st.typing_best && typeof st.typing_best === "object") { typingBestWpm = st.typing_best; try { localStorage.setItem("mphc_portal_typing_best_v1", JSON.stringify(typingBestWpm)); } catch (_) {} }
           if (st.sessions && typeof st.sessions === "object") { sessions = st.sessions; saveJson(STORE.sessions, sessions); }
         }
       }
+      setSyncStatus("synced", "Synced");
       if (currentView === "home") renderHome();
-    } catch (_) {}
+    } catch (_) {
+      setSyncStatus(navigator.onLine ? "error" : "offline");
+    }
   }
   function setSyncStatus(state, label) {
     const pill = document.getElementById("sync-status-pill");
@@ -691,6 +706,15 @@
           time_spent: rec.timeSpent || 0,
           marking: rec.marking || "mphc",
           sec_stats: rec.secSummary || [],
+          audit_stats: {
+            slowCount: rec.slowCount || 0,
+            flipRightToWrong: rec.flipRightToWrong || 0,
+            flipWrongToRight: rec.flipWrongToRight || 0,
+            guessRight: rec.guessRight || 0,
+            guessTotal: rec.guessTotal || 0,
+            sureWrong: rec.sureWrong || 0,
+            tabSwitches: rec.tabSwitches || 0,
+          },
           submitted_at: rec.submittedAt || new Date().toISOString(),
         }),
       }, true);
@@ -717,6 +741,8 @@
             bookmarks,
             target_scores: targetScores,
             fc_known: fcKnown,
+            fc_sr: srData,
+            q_notes: qNotes,
             typing_best: typingBestWpm,
             sessions,
             updated_at: new Date().toISOString(),
@@ -3345,6 +3371,7 @@
       if (txt) qNotes[noteKey] = txt;
       else delete qNotes[noteKey];
       saveJson("mphc_portal_qnotes_v1", qNotes);
+      sbScheduleStateSync();
       toast(txt ? (settings.lang === "hi" ? "नोट सेव किया गया 📝" : "Personal note saved 📝") : (settings.lang === "hi" ? "नोट हटाया गया" : "Note cleared"), 1800);
     });
     const bmBtn = document.getElementById("q-bookmark-btn");
