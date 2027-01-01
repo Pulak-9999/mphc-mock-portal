@@ -2061,12 +2061,12 @@
 
   function avatarHeroSrc(av) {
     return (av || settings.avatar) === "male"
-      ? "assets/study-hero-male.jpg?v=20270101d"
+      ? "assets/study-hero-male.jpg?v=20270101e"
       : "assets/study-hero-female.jpg?v=20270101a";
   }
   function avatarBuddySrc(av) {
     return (av || settings.avatar) === "male"
-      ? "assets/study-buddy-male.jpg?v=20270101d"
+      ? "assets/study-buddy-male.jpg?v=20270101e"
       : "assets/study-buddy-female.jpg?v=20270101a";
   }
   function applyAvatarArt(av) {
@@ -5277,6 +5277,294 @@
     }
   }
   wireV12Features();
+
+  // ─── Interactive Galaxy-Star Running Puppy (Bottom Lane, Theme-Adaptive Coat) ───
+  function initPuppyLane() {
+    const cvs = document.getElementById("puppy-canvas");
+    if (!cvs) return;
+    const ctx = cvs.getContext("2d");
+    const countEl = document.getElementById("puppy-star-count");
+    let w = 800, h = 58, dpr = 1;
+    const size = () => {
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      w = Math.max(300, window.innerWidth || 800);
+      h = 58;
+      cvs.width = Math.floor(w * dpr);
+      cvs.height = Math.floor(h * dpr);
+      cvs.style.width = w + "px";
+      cvs.style.height = h + "px";
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    size();
+    window.addEventListener("resize", size);
+
+    const DARK_THEMES = new Set(["slate", "obsidian", "midnight", "cyber", "espresso"]);
+    const isDark = () => DARK_THEMES.has(settings.theme);
+
+    let starsCaught = 0;
+    let puppyX = w - 60;
+    let runPhase = 0;
+    let hopY = 0;
+    let hopVy = 0;
+    let blinkTimer = 0; // >0 forces cute blink
+    let naturalBlinkCooldown = 140;
+    let heartPop = 0; // >0 shows floating heart/sparkle
+    const starPalette = ["#fbbf24", "#38bdf8", "#c084fc", "#f472b6", "#fde68a"];
+
+    const stars = [];
+    const bursts = [];
+    const spawnStar = (xPos, yPos) => {
+      stars.push({
+        x: xPos !== undefined ? xPos : Math.random() * Math.max(120, w - 160) + 60,
+        y: yPos !== undefined ? yPos : 14 + Math.random() * 20,
+        r: 4.5 + Math.random() * 3.5,
+        color: starPalette[Math.floor(Math.random() * starPalette.length)],
+        tw: Math.random() * Math.PI * 2,
+      });
+    };
+    for (let i = 0; i < 6; i++) spawnStar();
+
+    const addBurst = (x, y, color, count) => {
+      for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+        const spd = 1.2 + Math.random() * 2.4;
+        bursts.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 0.6, life: 1, color, r: 2 + Math.random() * 2 });
+      }
+    };
+
+    const drawStar = (x, y, r, color, rot) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.fillStyle = color;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const ang = (i * Math.PI) / 4;
+        const rad = i % 2 === 0 ? r : r * 0.42;
+        if (i === 0) ctx.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+        else ctx.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    };
+
+    const drawPuppy = (x, y, phase, blinking, darkMode) => {
+      // Theme-adaptive coat: white puppy on dark themes, black puppy on light themes
+      const coat = darkMode ? "#f8fafc" : "#1c1f24";
+      const coatShade = darkMode ? "#cbd5e1" : "#343a44";
+      const earInner = darkMode ? "#f9a8d4" : "#64748b";
+      const eyeColor = darkMode ? "#0f172a" : "#ffffff";
+      const pupilColor = darkMode ? "#ffffff" : "#111827";
+      const noseColor = darkMode ? "#334155" : "#0b0d10";
+      const bounce = Math.abs(Math.sin(phase)) * 3.5;
+
+      ctx.save();
+      ctx.translate(x, y - bounce);
+
+      // Soft ground shadow
+      ctx.fillStyle = darkMode ? "rgba(0,0,0,0.38)" : "rgba(22,38,31,0.14)";
+      ctx.beginPath();
+      ctx.ellipse(2, 16 + bounce * 0.65, 16 - bounce * 0.3, 3.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Wagging fluffy tail (right side since puppy runs left!)
+      const wag = Math.sin(phase * 2.2) * 0.45;
+      ctx.save();
+      ctx.translate(16, 1);
+      ctx.rotate(-0.6 + wag);
+      ctx.fillStyle = coat;
+      ctx.beginPath();
+      ctx.ellipse(4, -5, 3.4, 7.2, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Back & front legs (animated trot cycle)
+      const legA = Math.sin(phase) * 5;
+      const legB = Math.sin(phase + Math.PI) * 5;
+      ctx.strokeStyle = coatShade;
+      ctx.lineWidth = 4.2;
+      ctx.lineCap = "round";
+      [[-8, legA], [-2, legB], [7, legB], [12, legA]].forEach(([lx, off]) => {
+        ctx.beginPath();
+        ctx.moveTo(lx, 7);
+        ctx.lineTo(lx + off * 0.55, 15 - Math.abs(off) * 0.25);
+        ctx.stroke();
+      });
+
+      // Chubby cute body
+      ctx.fillStyle = coat;
+      ctx.beginPath();
+      ctx.ellipse(2, 4, 14, 9.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Cute collar matching portal accent
+      ctx.strokeStyle = darkMode ? "#f43f5e" : "#256b4d";
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-7, -1);
+      ctx.lineTo(-10, 5);
+      ctx.stroke();
+
+      // Round puppy head (facing LEFT)
+      ctx.fillStyle = coat;
+      ctx.beginPath();
+      ctx.arc(-12, -5, 10.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Floppy bouncing ear
+      const earFlap = Math.sin(phase * 1.4) * 0.22;
+      ctx.save();
+      ctx.translate(-7, -10);
+      ctx.rotate(0.35 + earFlap);
+      ctx.fillStyle = coatShade;
+      ctx.beginPath();
+      ctx.ellipse(2, 6, 4.2, 7.2, 0.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = earInner;
+      ctx.beginPath();
+      ctx.ellipse(2, 6, 1.8, 4.0, 0.15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Little snout & nose
+      ctx.fillStyle = noseColor;
+      ctx.beginPath();
+      ctx.ellipse(-22, -4, 2.3, 1.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Happy tiny tongue peeking out
+      ctx.fillStyle = "#fb7185";
+      ctx.beginPath();
+      ctx.ellipse(-20, 0.2, 2.1, 1.6, 0.25, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Expressive blinking eye
+      if (blinking) {
+        ctx.strokeStyle = eyeColor;
+        ctx.lineWidth = 2;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.arc(-15, -6.5, 2.8, 0.2, Math.PI - 0.2);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = eyeColor;
+        ctx.beginPath();
+        ctx.arc(-15, -6.8, 2.7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = pupilColor;
+        ctx.beginPath();
+        ctx.arc(-15.7, -7.6, 0.95, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Cute floating heart when clicked!
+      if (heartPop > 0) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, heartPop);
+        ctx.fillStyle = "#f43f5e";
+        ctx.font = "bold 12px system-ui, sans-serif";
+        ctx.fillText("♥", -16, -20 - (1 - heartPop) * 14);
+        ctx.restore();
+      }
+
+      ctx.restore();
+    };
+
+    // Click / tap interaction: click puppy to blink + hop + heart, or click anywhere to drop a star!
+    cvs.addEventListener("pointerdown", (e) => {
+      const r = cvs.getBoundingClientRect();
+      const cx = e.clientX - r.left;
+      const cy = e.clientY - r.top;
+      const dist = Math.hypot(cx - puppyX, cy - (37 + hopY));
+      if (dist < 42) {
+        blinkTimer = 28;
+        heartPop = 1;
+        hopVy = -5.6;
+        addBurst(puppyX - 10, 26 + hopY, "#f472b6", 7);
+        playSfx("chime");
+      } else {
+        spawnStar(cx, Math.min(36, Math.max(10, cy)));
+        addBurst(cx, Math.min(36, Math.max(10, cy)), "#fbbf24", 5);
+        playSfx("tap");
+      }
+    });
+
+    const tick = () => {
+      if (!activeExam && settings.motion !== false && document.getElementById("portal-shell") && !document.getElementById("portal-shell").classList.contains("hidden")) {
+        ctx.clearRect(0, 0, w, h);
+
+        // Move puppy smoothly RIGHT -> LEFT and wrap seamlessly
+        const speed = 1.38;
+        puppyX -= speed;
+        if (puppyX < -42) {
+          puppyX = w + 38;
+          if (stars.length < 6) spawnStar();
+        }
+        runPhase += 0.24;
+
+        // Hop physics
+        hopY += hopVy;
+        hopVy += 0.34;
+        if (hopY >= 0) { hopY = 0; hopVy = 0; }
+
+        // Automatic subtle blink + click blink
+        let blinking = false;
+        if (blinkTimer > 0) { blinkTimer--; blinking = blinkTimer > 18 || (blinkTimer < 11 && blinkTimer > 2); }
+        else {
+          naturalBlinkCooldown--;
+          if (naturalBlinkCooldown <= 0) {
+            if (naturalBlinkCooldown > -8) blinking = true;
+            else naturalBlinkCooldown = 120 + Math.floor(Math.random() * 160);
+          }
+        }
+        if (heartPop > 0) heartPop = Math.max(0, heartPop - 0.025);
+
+        // Draw galaxy stars & check puppy grab
+        for (let i = stars.length - 1; i >= 0; i--) {
+          const st = stars[i];
+          st.tw += 0.08;
+          const sr = st.r * (0.88 + 0.16 * Math.sin(st.tw));
+          drawStar(st.x, st.y, sr, st.color, st.tw * 0.2);
+
+          // Puppy hops slightly toward nearby star!
+          const dx = st.x - (puppyX - 10);
+          if (dx > -18 && dx < 12 && hopY === 0 && st.y < 32) {
+            hopVy = -3.8;
+          }
+          if (Math.hypot(st.x - (puppyX - 12), st.y - (34 + hopY)) < 24) {
+            addBurst(st.x, st.y, st.color, 8);
+            stars.splice(i, 1);
+            starsCaught++;
+            blinkTimer = Math.max(blinkTimer, 10);
+            if (countEl) countEl.textContent = String(starsCaught);
+            setTimeout(() => { if (stars.length < 7) spawnStar(); }, 700);
+          }
+        }
+
+        // Draw burst dust particles
+        for (let i = bursts.length - 1; i >= 0; i--) {
+          const p = bursts[i];
+          p.x += p.vx; p.y += p.vy; p.vy += 0.06; p.life -= 0.04;
+          if (p.life <= 0) { bursts.splice(i, 1); continue; }
+          ctx.save();
+          ctx.globalAlpha = p.life;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r * p.life, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        drawPuppy(puppyX, 37 + hopY, runPhase, blinking, isDark());
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+  initPuppyLane();
 
   // ─── Boot ───
   applyTheme(settings.theme);

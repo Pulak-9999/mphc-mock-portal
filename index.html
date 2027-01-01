@@ -8,14 +8,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="MPHC CBT" />
-  <link rel="manifest" href="manifest.webmanifest?v=20270101d" />
+  <link rel="manifest" href="manifest.webmanifest?v=20270101e" />
   <link rel="apple-touch-icon" href="assets/icon-192.png" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <meta name="description" content="Bilingual (English | Hindi) Institute CBT Test Series Portal for Madhya Pradesh High Court (MPHC) District Court AG-3 & Stenographer Prelims Exam — Levels 1 to 3 (Sets 47–55+), Flashcards, Typing Lab, Scratchpad, 6 Themes, Mistake Notebook, and Performance Analytics." />
   <title>MPHC AG-3 / Steno Prelims — Candidate Login &amp; CBT Portal</title>
-  <link rel="stylesheet" href="styles.css?v=20270101d" />
+  <link rel="stylesheet" href="styles.css?v=20270101e" />
 </head>
 <body>
   <!-- Portal Shell (strictly hidden & locked until candidate signs in) -->
@@ -105,6 +105,14 @@
       <span id="ui-footer-left">MPHC District Court AG-3 / Stenographer Prelims CBT • Bilingual Practice Portal</span>
       <span id="ui-footer-right">Institute Test Series • Bilingual Candidate Portal</span>
     </footer>
+
+    <!-- Interactive Galaxy-Star Running Puppy Lane (portal pages only; theme-adaptive black/white coat) -->
+    <div id="puppy-lane" class="puppy-lane" aria-label="Interactive puppy catching galaxy stars">
+      <canvas id="puppy-canvas" class="puppy-canvas" title="Click the puppy to make it blink & hop, or tap anywhere to drop a galaxy star!"></canvas>
+      <div class="puppy-score-pill" id="puppy-score-pill" aria-live="polite">
+        <span class="psp-star">★</span> <span id="puppy-star-count">0</span>
+      </div>
+    </div>
 
     <!-- Floating Study Buddy (strictly portal pages only; hidden during exams) -->
     <div id="study-buddy" class="study-buddy" aria-live="polite">
@@ -411,7 +419,7 @@
                 <span>Female</span>
               </button>
               <button type="button" class="avatar-pick-btn" data-avatar-pick="male">
-                <img src="assets/study-buddy-male.jpg?v=20270101d" alt="" />
+                <img src="assets/study-buddy-male.jpg?v=20270101e" alt="" />
                 <span>Male</span>
               </button>
             </div>
@@ -453,7 +461,7 @@
                 <span>Female</span>
               </button>
               <button type="button" class="avatar-pick-btn" data-avatar-pick="male">
-                <img src="assets/study-buddy-male.jpg?v=20270101d" alt="" />
+                <img src="assets/study-buddy-male.jpg?v=20270101e" alt="" />
                 <span>Male</span>
               </button>
             </div>
@@ -628,7 +636,7 @@
   </div>
 
   <!-- Manifest loaded as JS so double-click file:// works without CORS -->
-  <script src="mocks/manifest.js?v=20270101d"></script>
-  <script src="app.js?v=20270101d"></script>
+  <script src="mocks/manifest.js?v=20270101e"></script>
+  <script src="app.js?v=20270101e"></script>
 </body>
 </html>
