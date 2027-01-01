@@ -35,6 +35,7 @@
     sound: true,
     fontScale: "md", // "sm" | "md" | "lg"
     avatar: "female", // "female" | "male"
+    targetExamId: "mphc-ag3-steno",
     examDate: "2027-01-15",
     antiCopy: true,
     sbUrl: "",
@@ -901,6 +902,7 @@
       { label: hi ? "🌐 भाषा बदलें (EN ↔ हिंदी)" : "🌐 Toggle Language (EN ↔ हिंदी)", hint: "L", run: () => applyLanguage(hi ? "en" : "hi") },
       { label: hi ? "📓 मिस्टेक नोटबुक" : "📓 Mistake Notebook", hint: "View", run: () => showView("mistakes") },
       { label: hi ? "📊 प्रदर्शन विश्लेषण" : "📊 Analytics & Ledger", hint: "View", run: () => showView("analytics") },
+      { label: hi ? "🎯 लक्ष्य परीक्षा बदलें (सभी भारतीय परीक्षाएँ)" : "🎯 Change Target Exam (65+ Indian Exams)", hint: "Menu", run: () => openExamsModal() },
       { label: hi ? "⚖️ परीक्षा ब्लूप्रिंट" : "⚖️ Exam Blueprint", hint: "View", run: () => showView("blueprint") },
       { label: hi ? "🃏 फ़्लैशकार्ड रिवीज़न" : "🃏 Flashcards Deck", hint: "Lab", run: () => { labTab = "flashcards"; showView("tools"); } },
       { label: hi ? "⌨ टाइपिंग WPM लैब" : "⌨ Typing WPM Lab", hint: "Lab", run: () => { labTab = "typing"; showView("tools"); } },
@@ -1740,6 +1742,167 @@
     }, 120);
   }
 
+  // ─── All-India Target Exam Catalog (Mocks live for MPHC; others ready for upcoming uploads) ───
+  const EXAM_CATEGORIES = [
+    { id: "all", en: "All Exams", hi: "सभी परीक्षाएँ" },
+    { id: "court", en: "High Court", hi: "उच्च न्यायालय" },
+    { id: "ssc", en: "SSC", hi: "SSC" },
+    { id: "banking", en: "Banking & Insurance", hi: "बैंकिंग व बीमा" },
+    { id: "railways", en: "Railways (RRB)", hi: "रेलवे (RRB)" },
+    { id: "upsc_def", en: "UPSC & Defence", hi: "UPSC व रक्षा" },
+    { id: "state", en: "State PSC & State", hi: "राज्य परीक्षाएँ" },
+    { id: "teaching", en: "Teaching", hi: "शिक्षक भर्ती" },
+    { id: "entrance", en: "Entrance", hi: "प्रवेश परीक्षाएँ" },
+    { id: "other", en: "Other Govt", hi: "अन्य सरकारी" },
+  ];
+  const EXAM_CATALOG = [
+    // High Court & Judiciary
+    { id: "mphc-ag3-steno", cat: "court", name: "MPHC AG-3 / Steno", hi: "म.प्र. हाई कोर्ट AG-3 / स्टेनो", sub: "District Court Prelims CBT", live: true },
+    { id: "mp-civil-judge", cat: "court", name: "MP Civil Judge", hi: "म.प्र. सिविल जज", sub: "Judicial Services Prelims", live: false },
+    { id: "allahabad-hc", cat: "court", name: "Allahabad HC RO / ARO", hi: "इलाहाबाद हाई कोर्ट RO/ARO", sub: "Review Officer & Clerk", live: false },
+    { id: "delhi-hc-jja", cat: "court", name: "Delhi HC JJA / Clerk", hi: "दिल्ली हाई कोर्ट JJA", sub: "Junior Judicial Assistant", live: false },
+    { id: "rajasthan-hc-ldc", cat: "court", name: "Rajasthan HC LDC", hi: "राजस्थान हाई कोर्ट LDC", sub: "Clerk Grade-II & JJA", live: false },
+    { id: "patna-hc-asst", cat: "court", name: "Patna HC Assistant", hi: "पटना हाई कोर्ट सहायक", sub: "Assistant & Steno CBT", live: false },
+    // SSC
+    { id: "ssc-cgl", cat: "ssc", name: "SSC CGL", hi: "SSC CGL", sub: "Combined Graduate Level", live: false },
+    { id: "ssc-chsl", cat: "ssc", name: "SSC CHSL", hi: "SSC CHSL", sub: "10+2 LDC / DEO / JSA", live: false },
+    { id: "ssc-steno", cat: "ssc", name: "SSC Stenographer", hi: "SSC स्टेनोग्राफर", sub: "Grade C & Grade D", live: false },
+    { id: "ssc-mts", cat: "ssc", name: "SSC MTS / Havaldar", hi: "SSC MTS / हवलदार", sub: "Multi-Tasking Staff", live: false },
+    { id: "ssc-cpo", cat: "ssc", name: "SSC CPO (SI)", hi: "SSC CPO (SI)", sub: "Delhi Police & CAPF SI", live: false },
+    { id: "ssc-gd", cat: "ssc", name: "SSC GD Constable", hi: "SSC GD कांस्टेबल", sub: "CAPF, SSF & Rifleman", live: false },
+    { id: "ssc-sel", cat: "ssc", name: "SSC Selection Post", hi: "SSC सेलेक्शन पोस्ट", sub: "Phase Recruitment CBT", live: false },
+    { id: "ssc-je", cat: "ssc", name: "SSC JE", hi: "SSC JE", sub: "Junior Engineer (Civil/EE/ME)", live: false },
+    // Banking & Insurance
+    { id: "ibps-po", cat: "banking", name: "IBPS PO", hi: "IBPS PO", sub: "Probationary Officer", live: false },
+    { id: "ibps-clerk", cat: "banking", name: "IBPS Clerk", hi: "IBPS क्लर्क", sub: "CSA Prelims & Mains", live: false },
+    { id: "ibps-rrb-po", cat: "banking", name: "IBPS RRB PO", hi: "IBPS RRB PO", sub: "Regional Rural Bank Officer", live: false },
+    { id: "ibps-rrb-clerk", cat: "banking", name: "IBPS RRB Clerk", hi: "IBPS RRB क्लर्क", sub: "Office Assistant", live: false },
+    { id: "sbi-po", cat: "banking", name: "SBI PO", hi: "SBI PO", sub: "State Bank Probationary Officer", live: false },
+    { id: "sbi-clerk", cat: "banking", name: "SBI Clerk", hi: "SBI क्लर्क", sub: "Junior Associate", live: false },
+    { id: "rbi-grade-b", cat: "banking", name: "RBI Grade B", hi: "RBI ग्रेड B", sub: "Reserve Bank Officer", live: false },
+    { id: "rbi-asst", cat: "banking", name: "RBI Assistant", hi: "RBI असिस्टेंट", sub: "Prelims & Mains CBT", live: false },
+    { id: "nabard-a", cat: "banking", name: "NABARD Grade A", hi: "NABARD ग्रेड A", sub: "Assistant Manager", live: false },
+    { id: "lic-aao", cat: "banking", name: "LIC AAO / ADO", hi: "LIC AAO / ADO", sub: "Insurance Officer Exams", live: false },
+    { id: "niacl-ao", cat: "banking", name: "NIACL AO", hi: "NIACL AO", sub: "Administrative Officer", live: false },
+    // Railways
+    { id: "rrb-ntpc", cat: "railways", name: "RRB NTPC", hi: "RRB NTPC", sub: "Non-Technical Popular", live: false },
+    { id: "rrb-group-d", cat: "railways", name: "RRB Group D", hi: "RRB ग्रुप D", sub: "Level-1 Posts CBT", live: false },
+    { id: "rrb-alp", cat: "railways", name: "RRB ALP", hi: "RRB ALP", sub: "Assistant Loco Pilot", live: false },
+    { id: "rrb-tech", cat: "railways", name: "RRB Technician", hi: "RRB टेक्नीशियन", sub: "Grade 1 & Grade 3", live: false },
+    { id: "rrb-je", cat: "railways", name: "RRB JE", hi: "RRB JE", sub: "Railway Junior Engineer", live: false },
+    { id: "rpf-si-const", cat: "railways", name: "RPF SI / Constable", hi: "RPF SI / कांस्टेबल", sub: "Railway Protection Force", live: false },
+    // UPSC & Defence
+    { id: "upsc-cse", cat: "upsc_def", name: "UPSC CSE (IAS / IPS)", hi: "UPSC सिविल सेवा", sub: "Prelims GS & CSAT", live: false },
+    { id: "upsc-cds", cat: "upsc_def", name: "UPSC CDS", hi: "UPSC CDS", sub: "Combined Defence Services", live: false },
+    { id: "upsc-nda", cat: "upsc_def", name: "UPSC NDA", hi: "UPSC NDA", sub: "National Defence Academy", live: false },
+    { id: "upsc-capf", cat: "upsc_def", name: "UPSC CAPF (AC)", hi: "UPSC CAPF (AC)", sub: "Assistant Commandant", live: false },
+    { id: "upsc-epfo", cat: "upsc_def", name: "UPSC EPFO EO / AO", hi: "UPSC EPFO", sub: "Enforcement & Accounts Officer", live: false },
+    { id: "afcat", cat: "upsc_def", name: "AFCAT", hi: "AFCAT", sub: "Air Force Common Admission", live: false },
+    { id: "agniveer", cat: "upsc_def", name: "Agniveer (Army/Navy/Air)", hi: "अग्निवीर भर्ती", sub: "GD, Clerk, Vayu & SSR", live: false },
+    // State PSC & State Exams
+    { id: "mppsc", cat: "state", name: "MPPSC PCS", hi: "MPPSC प्रारंभिक", sub: "Madhya Pradesh State Service", live: false },
+    { id: "mp-patwari", cat: "state", name: "MPESB Patwari / Group 2", hi: "म.प्र. पटवारी / ग्रुप 2", sub: "Vyapam / ESB Recruitment", live: false },
+    { id: "mp-police", cat: "state", name: "MP Police SI / Constable", hi: "म.प्र. पुलिस SI / आरक्षक", sub: "MPESB Police Exam", live: false },
+    { id: "mp-forest", cat: "state", name: "MP Forest Guard", hi: "म.प्र. वनरक्षक / जेल प्रहरी", sub: "MPESB Vanrakshak", live: false },
+    { id: "uppsc", cat: "state", name: "UPPSC PCS / RO-ARO", hi: "UPPSC PCS / RO-ARO", sub: "Uttar Pradesh State Exam", live: false },
+    { id: "upsssc-pet", cat: "state", name: "UPSSSC PET / Lekhpal", hi: "UPSSSC PET / लेखपाल", sub: "UP Subordinate Selection", live: false },
+    { id: "up-police", cat: "state", name: "UP Police SI / Constable", hi: "UP पुलिस SI / कांस्टेबल", sub: "UPPBPB Written CBT", live: false },
+    { id: "bpsc", cat: "state", name: "BPSC PCS", hi: "BPSC संयुक्त प्रारंभिक", sub: "Bihar Public Service", live: false },
+    { id: "rpsc-ras", cat: "state", name: "RPSC RAS / CET", hi: "RPSC RAS / CET", sub: "Rajasthan State Exams", live: false },
+    { id: "hssc-cet", cat: "state", name: "HSSC CET", hi: "HSSC CET", sub: "Haryana Group C & D", live: false },
+    { id: "mpsc", cat: "state", name: "MPSC Rajyaseva", hi: "MPSC राज्यसेवा", sub: "Maharashtra PSC", live: false },
+    { id: "cgpsc", cat: "state", name: "CGPSC / Vyapam", hi: "CGPSC / व्यापम", sub: "Chhattisgarh State Exams", live: false },
+    { id: "ukpsc", cat: "state", name: "UKPSC / UKSSSC", hi: "UKPSC / UKSSSC", sub: "Uttarakhand State Exams", live: false },
+    // Teaching
+    { id: "ctet", cat: "teaching", name: "CTET", hi: "CTET", sub: "Paper I & Paper II", live: false },
+    { id: "mptet", cat: "teaching", name: "MPTET (Varg 1/2/3)", hi: "MPTET वर्ग 1/2/3", sub: "MP Teacher Eligibility", live: false },
+    { id: "uptet", cat: "teaching", name: "UPTET / Super TET", hi: "UPTET / सुपर TET", sub: "UP Teacher Eligibility", live: false },
+    { id: "ugc-net", cat: "teaching", name: "UGC NET / JRF", hi: "UGC NET / JRF", sub: "Paper 1 & Subject Paper", live: false },
+    { id: "kvs-nvs", cat: "teaching", name: "KVS / NVS / DSSSB", hi: "KVS / NVS / DSSSB", sub: "PRT, TGT, PGT & Clerk", live: false },
+    // Entrance
+    { id: "cuet", cat: "entrance", name: "CUET (UG / PG)", hi: "CUET (UG / PG)", sub: "Central University Entrance", live: false },
+    { id: "clat", cat: "entrance", name: "CLAT", hi: "CLAT", sub: "National Law Entrance", live: false },
+    { id: "cat", cat: "entrance", name: "CAT / XAT", hi: "CAT / XAT", sub: "MBA Aptitude Test", live: false },
+    { id: "gate", cat: "entrance", name: "GATE", hi: "GATE", sub: "Engineering Graduate Test", live: false },
+    { id: "neet", cat: "entrance", name: "NEET UG", hi: "NEET UG", sub: "Medical Entrance", live: false },
+    { id: "jee-main", cat: "entrance", name: "JEE Main", hi: "JEE Main", sub: "Engineering Entrance", live: false },
+    // Other Govt
+    { id: "delhi-police", cat: "other", name: "Delhi Police Constable", hi: "दिल्ली पुलिस कांस्टेबल", sub: "Executive & HCM", live: false },
+    { id: "fci-ag3", cat: "other", name: "FCI AG-3 / Manager", hi: "FCI AG-3 / मैनेजर", sub: "Food Corporation of India", live: false },
+    { id: "epfo-ssa", cat: "other", name: "EPFO SSA / Steno", hi: "EPFO SSA / स्टेनो", sub: "Social Security Assistant", live: false },
+    { id: "esic-udc", cat: "other", name: "ESIC UDC / Steno", hi: "ESIC UDC / स्टेनो", sub: "Insurance Corp Clerical", live: false },
+    { id: "isro-drdo", cat: "other", name: "ISRO / DRDO Tech & Admin", hi: "ISRO / DRDO भर्ती", sub: "Scientist, Asst & Admin", live: false },
+  ];
+  let examModalCat = "all";
+  let examModalSearch = "";
+  function getActiveExamMeta() {
+    return EXAM_CATALOG.find((x) => x.id === settings.targetExamId) || EXAM_CATALOG[0];
+  }
+  function syncActiveExamButton() {
+    const meta = getActiveExamMeta();
+    const lbl = document.getElementById("active-exam-label");
+    if (lbl) lbl.textContent = settings.lang === "hi" ? (meta.hi || meta.name) : meta.name;
+    const dot = document.querySelector("#open-exams-btn .ep-dot");
+    if (dot) dot.classList.toggle("soon", !meta.live);
+  }
+  function renderExamsModal() {
+    const catRow = document.getElementById("exams-cat-row");
+    const grid = document.getElementById("exams-grid");
+    const cnt = document.getElementById("exams-count-label");
+    if (!catRow || !grid) return;
+    const hi = settings.lang === "hi";
+    catRow.innerHTML = EXAM_CATEGORIES.map((c) =>
+      `<button type="button" class="exams-cat-pill ${examModalCat === c.id ? "active" : ""}" data-exam-cat="${c.id}">${escapeHtml(hi ? c.hi : c.en)}</button>`
+    ).join("");
+    const q = examModalSearch.trim().toLowerCase();
+    const list = EXAM_CATALOG.filter((ex) => {
+      if (examModalCat !== "all" && ex.cat !== examModalCat) return false;
+      if (!q) return true;
+      return (ex.name + " " + ex.hi + " " + ex.sub + " " + ex.cat).toLowerCase().includes(q);
+    });
+    const catMap = Object.fromEntries(EXAM_CATEGORIES.map((c) => [c.id, hi ? c.hi : c.en]));
+    grid.innerHTML = list.length ? list.map((ex) => {
+      const sel = ex.id === (settings.targetExamId || "mphc-ag3-steno");
+      return `
+        <button type="button" class="exam-cat-card ${sel ? "selected" : ""}" data-pick-exam="${ex.id}">
+          <div class="ec-top">
+            <span class="ec-cat">${escapeHtml(catMap[ex.cat] || ex.cat)}</span>
+            <span class="ec-status ${ex.live ? "live" : "soon"}">${ex.live ? (hi ? "LIVE • 9 मॉक" : "LIVE • 9 Mocks") : (hi ? "जल्द आ रहा है" : "Coming Soon")}</span>
+          </div>
+          <div class="ec-name">${escapeHtml(hi ? ex.hi : ex.name)}</div>
+          <div class="ec-sub">${escapeHtml(ex.sub)}</div>
+        </button>`;
+    }).join("") : `<div style="grid-column:1/-1;padding:24px;text-align:center;color:var(--text-soft);">${hi ? "कोई परीक्षा नहीं मिली" : "No matching exam found"}</div>`;
+    if (cnt) cnt.textContent = hi ? `${list.length} परीक्षाएँ दिखाई जा रही हैं (कुल ${EXAM_CATALOG.length})` : `Showing ${list.length} of ${EXAM_CATALOG.length} Indian exams`;
+    catRow.querySelectorAll("[data-exam-cat]").forEach((b) => b.addEventListener("click", () => {
+      examModalCat = b.dataset.examCat;
+      renderExamsModal();
+    }));
+    grid.querySelectorAll("[data-pick-exam]").forEach((b) => b.addEventListener("click", () => {
+      const picked = EXAM_CATALOG.find((x) => x.id === b.dataset.pickExam);
+      if (!picked) return;
+      settings.targetExamId = picked.id;
+      saveJson(STORE.settings, settings);
+      syncActiveExamButton();
+      playSfx("chime");
+      document.getElementById("exams-modal").classList.add("hidden");
+      if (picked.live) {
+        toast(hi ? `${picked.hi} सक्रिय — 9 मॉक तैयार हैं!` : `${picked.name} selected — 9 mocks ready!`);
+      } else {
+        toast(hi
+          ? `लक्ष्य परीक्षा सेट: ${picked.hi}! इसके मॉक जल्द जुड़ेंगे — अभी आप MPHC मॉक से अभ्यास जारी रख सकते हैं।`
+          : `Target set to ${picked.name}! Mocks coming soon — practice live MPHC sets meanwhile.`, 4500);
+      }
+      if (currentView === "home") renderHome();
+    }));
+  }
+  function openExamsModal() {
+    playSfx("tap");
+    renderExamsModal();
+    document.getElementById("exams-modal").classList.remove("hidden");
+    setTimeout(() => { const inp = document.getElementById("exams-search-input"); if (inp) inp.focus(); }, 60);
+  }
+
   function avatarHeroSrc(av) {
     return (av || settings.avatar) === "male"
       ? "assets/study-hero-male.jpg?v=20270101a"
@@ -1789,6 +1952,7 @@
     });
     document.getElementById("ui-brand-name").textContent = t("brandName");
     syncProfileHeader();
+    syncActiveExamButton();
     syncAuthLanguage();
     document.getElementById("ui-footer-left").textContent = t("footerLeft");
     document.getElementById("ui-footer-right").textContent = t("footerRight");
@@ -2051,10 +2215,25 @@
     const tipText = getBuddyTips()[buddyTipIdx % getBuddyTips().length];
 
     container.innerHTML = `
+      ${(() => {
+        const te = getActiveExamMeta();
+        if (te.live) return "";
+        const hi = settings.lang === "hi";
+        return `<div class="target-exam-banner">
+          <div>
+            <strong>🎯 ${hi ? `लक्ष्य परीक्षा: ${escapeHtml(te.hi)} (मॉक जल्द आ रहे हैं)` : `Target Exam: ${escapeHtml(te.name)} (Mocks Coming Soon)`}</strong>
+            <span>${hi ? "इस श्रेणी के मॉक पेपर जल्द अपलोड होंगे। तब तक नीचे MPHC के 9 लाइव मॉक (900 प्रश्न) व प्रैक्टिस लैब से अभ्यास करें!" : "Mock sets for this exam will be uploaded soon. Meanwhile, sharpen your speed with the 9 live MPHC mocks (900 Qs) & Practice Lab below!"}</span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm" id="banner-change-exam">${hi ? "परीक्षा बदलें" : "Change Exam"}</button>
+            <button type="button" class="btn btn-sm btn-primary" id="banner-back-mphc">${hi ? "MPHC पर वापस जाएँ" : "Switch to Live MPHC"}</button>
+          </div>
+        </div>`;
+      })()}
       <div class="hero-card">
         <div class="hero-left">
           <div class="hero-meta-pills">
-            <span class="hero-pill">⚖️ ${escapeHtml(t("heroEyebrow"))}</span>
+            <button type="button" class="hero-pill" id="hero-exam-pill" style="cursor:pointer;border:1px solid var(--border);background:var(--surface);">🎯 ${escapeHtml(settings.lang === "hi" ? getActiveExamMeta().hi : getActiveExamMeta().name)} ▾</button>
             <span class="hero-pill">🎓 ${settings.lang === "hi" ? "अभ्यर्थी" : "Candidate"}: ${escapeHtml(settings.candidateName)}${settings.candidateUsername ? ` (@${escapeHtml(settings.candidateUsername)})` : ""}</span>
             <span class="hero-pill">📘 ${settings.lang === "hi" ? "लेवल 1 • 2 • 3" : "Levels 1 • 2 • 3"}</span>
           </div>
@@ -2293,6 +2472,17 @@
 
     const wqBtn = document.getElementById("home-weak-quiz-btn");
     if (wqBtn) wqBtn.addEventListener("click", () => launchWeakTopicQuiz());
+    const hExPill = document.getElementById("hero-exam-pill");
+    if (hExPill) hExPill.addEventListener("click", openExamsModal);
+    const bChg = document.getElementById("banner-change-exam");
+    if (bChg) bChg.addEventListener("click", openExamsModal);
+    const bMphc = document.getElementById("banner-back-mphc");
+    if (bMphc) bMphc.addEventListener("click", () => {
+      settings.targetExamId = "mphc-ag3-steno";
+      saveJson(STORE.settings, settings);
+      syncActiveExamButton();
+      renderHome();
+    });
     const hFcBtn = document.getElementById("home-fc-btn");
     if (hFcBtn) hFcBtn.addEventListener("click", () => { labTab = "flashcards"; showView("tools"); });
     const hTpBtn = document.getElementById("home-type-btn");
@@ -3879,6 +4069,10 @@
     });
 
     document.getElementById("open-settings-btn").addEventListener("click", openSettingsModal);
+    const exBtn = document.getElementById("open-exams-btn");
+    if (exBtn) exBtn.addEventListener("click", openExamsModal);
+    const exInp = document.getElementById("exams-search-input");
+    if (exInp) exInp.addEventListener("input", (e) => { examModalSearch = e.target.value; renderExamsModal(); });
     document.getElementById("save-settings-btn").addEventListener("click", saveSettingsFromModal);
     const chipBtn = document.getElementById("candidate-chip-btn");
     if (chipBtn) chipBtn.addEventListener("click", openIdCardModal);
@@ -4256,6 +4450,8 @@
         if (tm) tm.classList.add("hidden");
         const sd = document.getElementById("scratchpad-drawer");
         if (sd) sd.classList.add("hidden");
+        const em = document.getElementById("exams-modal");
+        if (em) em.classList.add("hidden");
         closeMobilePalette();
         return;
       }
