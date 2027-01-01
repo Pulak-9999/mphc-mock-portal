@@ -953,8 +953,10 @@
     if (!list) return;
     const q = (query || "").trim().toLowerCase();
     const hi = settings.lang === "hi";
+    const activeMeta = getActiveExamMeta();
+    const examMocks = getFilteredExamMocks();
     const items = [];
-    getAllMocks().forEach((m) => {
+    examMocks.forEach((m) => {
       items.push({
         group: hi ? "मॉक टेस्ट" : "Mock Tests",
         label: hi ? (m.titleHi || m.title) : m.title,
@@ -962,14 +964,16 @@
         run: () => launchMock(m.id, !!sessions[m.id]),
       });
     });
-    SECTIONS.forEach((s) => {
-      items.push({
-        group: hi ? "त्वरित अनुभाग ड्रिल" : "Sectional Drills",
-        label: `${hi ? s.shortHi : s.shortEn} — 20 Qs`,
-        hint: "24 min",
-        run: () => launchSectionalDrill(s.id),
+    if (examMocks.length) {
+      SECTIONS.forEach((s) => {
+        items.push({
+          group: hi ? "त्वरित अनुभाग ड्रिल" : "Sectional Drills",
+          label: `${hi ? s.shortHi : s.shortEn} — 20 Qs`,
+          hint: "24 min",
+          run: () => launchSectionalDrill(s.id),
+        });
       });
-    });
+    }
     THEMES.forEach((th) => {
       items.push({
         group: hi ? "थीम बदलें" : "Switch Theme",
@@ -991,7 +995,7 @@
       { label: hi ? "⚖️ परीक्षा ब्लूप्रिंट" : "⚖️ Exam Blueprint", hint: "View", run: () => showView("blueprint") },
       { label: hi ? "🃏 फ़्लैशकार्ड रिवीज़न" : "🃏 Flashcards Deck", hint: "Lab", run: () => { labTab = "flashcards"; showView("tools"); } },
       { label: hi ? "⌨ टाइपिंग WPM लैब" : "⌨ Typing WPM Lab", hint: "Lab", run: () => { labTab = "typing"; showView("tools"); } },
-      { label: hi ? "🎯 कमज़ोर विषय ऑटो-क्विज़" : "🎯 Weak-Topic Auto-Quiz", hint: "Drill", run: () => launchWeakTopicQuiz() },
+      ...(examMocks.length ? [{ label: hi ? "🎯 कमज़ोर विषय ऑटो-क्विज़" : "🎯 Weak-Topic Auto-Quiz", hint: "Drill", run: () => launchWeakTopicQuiz() }] : [{ label: `${hi ? activeMeta.hi : activeMeta.name}: ${hi ? "अभी 0 मॉक उपलब्ध" : "0 mocks uploaded yet"}`, hint: "Switch Exam", run: () => openExamsModal() }]),
       { label: hi ? "📜 नियम, गोपनीयता व अस्वीकरण" : "📜 Terms & Legal Notice", hint: "Modal", run: () => { const m = document.getElementById("terms-modal"); if (m) m.classList.remove("hidden"); } },
       { label: hi ? "⚙ सेटिंग्स" : "⚙ Settings & Profile", hint: "Modal", run: () => openSettingsModal() },
     ].forEach((x) => items.push({ group: hi ? "त्वरित क्रियाएँ" : "Quick Actions", label: x.label, hint: x.hint, run: x.run }));
@@ -1529,10 +1533,14 @@
     }
   }
 
-  // ─── Question of the Day (Deterministic from active Sets 47–50) ───
+  // ─── Question of the Day (Strict to active target exam mocks) ───
   async function loadQotdQuestion(offset) {
-    const mocks = getAllMocks();
-    if (!mocks.length || qotdLoading) return;
+    const mocks = getFilteredExamMocks();
+    if (!mocks.length) {
+      qotdCurrent = null;
+      return;
+    }
+    if (qotdLoading) return;
     qotdLoading = true;
     try {
       const d = new Date();
@@ -1908,6 +1916,7 @@
     if (re) re.classList.add("hidden");
   }
   function showLoginGate() {
+    applyAvatarArt(settings.avatar === "female" ? "female" : "male");
     syncAuthLanguage();
     renderSavedAccountChips();
     document.body.classList.remove("in-exam");
@@ -1922,17 +1931,28 @@
     if (gate) gate.classList.remove("hidden");
   }
   function finishSignIn(acc, isNew) {
+    // Lock the Study Buddy gender chosen during this login/signup session (never changeable inside the portal)
+    const regVis = document.getElementById("auth-register-form") && !document.getElementById("auth-register-form").classList.contains("hidden");
+    const activePickEl = document.querySelector(regVis ? "#auth-register-form .avatar-pick-btn.active" : "#auth-signin-form .avatar-pick-btn.active");
+    const pickedAvatar = (activePickEl && activePickEl.dataset && activePickEl.dataset.avatarPick === "female")
+      ? "female"
+      : (activePickEl && activePickEl.dataset && activePickEl.dataset.avatarPick === "male")
+        ? "male"
+        : (settings.avatar === "female" ? "female" : "male");
     activeUser = acc;
+    activeUser.avatar = pickedAvatar;
     activeUser.lastLoginAt = new Date().toISOString();
     const aIdx = accounts.findIndex((a) => a.id === acc.id);
     if (aIdx >= 0) { accounts[aIdx] = activeUser; saveJson(STORE.accounts, accounts); }
     // sessionStorage keeps the user signed in on tab refresh (F5),
     // while ANY new browser tab or reopened window requires login again!
     try { sessionStorage.setItem(STORE.activeUserId, acc.id); } catch (_) {}
+    settings.avatar = pickedAvatar;
     settings.candidateName = acc.name;
     settings.candidateId = acc.rollId;
     settings.candidateUsername = acc.username;
     saveJson(STORE.settings, settings);
+    applyAvatarArt(pickedAvatar);
     loadActiveUserData(acc.id);
     const gate = document.getElementById("login-gate");
     if (gate) gate.classList.add("hidden");
@@ -2194,16 +2214,35 @@
   function getActiveExamMeta() {
     return EXAM_CATALOG.find((x) => x.id === settings.targetExamId) || EXAM_CATALOG[0];
   }
+  function getExamMockCount(examId) {
+    const meta = EXAM_CATALOG.find((x) => x.id === examId);
+    if (!meta || !meta.live) return 0;
+    return getAllMocks().filter((m) => (m.examId || "mphc-ag3-steno") === examId).length;
+  }
   function syncActiveExamButton() {
     const meta = getActiveExamMeta();
+    const hi = settings.lang === "hi";
     const lbl = document.getElementById("active-exam-label");
-    if (lbl) lbl.textContent = settings.lang === "hi" ? (meta.hi || meta.name) : meta.name;
+    if (lbl) lbl.textContent = hi ? (meta.hi || meta.name) : meta.name;
     const dot = document.querySelector("#open-exams-btn .ep-dot");
     if (dot) dot.classList.toggle("soon", !meta.live);
+    const bName = document.getElementById("ui-brand-name");
+    if (bName) {
+      bName.textContent = meta.id === "mphc-ag3-steno"
+        ? t("brandName")
+        : (hi ? `${meta.hi || meta.name} हब` : `${meta.name} Hub`);
+    }
+    const fLeft = document.getElementById("ui-footer-left");
+    if (fLeft) {
+      fLeft.textContent = meta.id === "mphc-ag3-steno"
+        ? t("footerLeft")
+        : (hi ? `${meta.hi || meta.name} CBT तैयारी पोर्टल • अभ्यास मोड` : `${meta.name} CBT Portal • All-India Exam Hub`);
+    }
   }
   function getFilteredExamMocks() {
     const meta = getActiveExamMeta();
-    return meta.live ? getAllMocks() : [];
+    if (!meta.live) return [];
+    return getAllMocks().filter((m) => (m.examId || "mphc-ag3-steno") === meta.id);
   }
   function renderExamsModal() {
     const catRow = document.getElementById("exams-cat-row");
@@ -2224,11 +2263,12 @@
     const catMap = Object.fromEntries(EXAM_CATEGORIES.map((c) => [c.id, hi ? c.hi : c.en]));
     grid.innerHTML = list.length ? list.map((ex) => {
       const sel = ex.id === (settings.targetExamId || "mphc-ag3-steno");
+      const mCount = getExamMockCount(ex.id);
       return `
         <button type="button" class="exam-cat-card ${sel ? "selected" : ""}" data-pick-exam="${ex.id}">
           <div class="ec-top">
             <span class="ec-cat">${escapeHtml(catMap[ex.cat] || ex.cat)}</span>
-            <span class="ec-status ${ex.live ? "live" : "soon"}">${ex.live ? (hi ? `LIVE • ${getAllMocks().length} मॉक` : `LIVE • ${getAllMocks().length} Mocks`) : (hi ? "UPCOMING" : "UPCOMING")}</span>
+            <span class="ec-status ${mCount > 0 ? "live" : "soon"}">${mCount > 0 ? (hi ? `LIVE • ${mCount} मॉक` : `LIVE • ${mCount} Mocks`) : (hi ? "0 मॉक • जल्द" : "0 Mocks • Soon")}</span>
           </div>
           <div class="ec-name" style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
             <span>${escapeHtml(hi ? ex.hi : ex.name)}</span>
@@ -2246,19 +2286,23 @@
       const picked = EXAM_CATALOG.find((x) => x.id === b.dataset.pickExam);
       if (!picked) return;
       settings.targetExamId = picked.id;
+      qotdCurrent = null;
+      homeTab = "all";
+      homeSearch = "";
       saveJson(STORE.settings, settings);
       syncActiveExamButton();
       updateNavCounts();
       playSfx("chime");
       document.getElementById("exams-modal").classList.add("hidden");
-      if (picked.live) {
-        toast(hi ? `${picked.hi} सक्रिय — 9 मॉक उपलब्ध` : `${picked.name} active — 9 mocks available`);
+      const availCount = getFilteredExamMocks().length;
+      if (availCount > 0) {
+        toast(hi ? `${picked.hi} सक्रिय — ${availCount} मॉक उपलब्ध` : `${picked.name} active — ${availCount} mocks available`);
       } else {
         toast(hi
-          ? `${picked.hi} चुना गया — मॉक जल्द आ रहे हैं।`
-          : `Target set to ${picked.name} — mocks upcoming.`, 3800);
+          ? `${picked.hi}: अभी कोई मॉक उपलब्ध नहीं है (अन्य परीक्षा के मॉक छिपाए गए)।`
+          : `${picked.name}: 0 mocks available yet (other exams' mocks are hidden).`, 3800);
       }
-      if (currentView === "home") renderHome();
+      showView("home", true);
     }));
   }
   function openExamsModal() {
@@ -2303,12 +2347,9 @@
         ? (settings.lang === "hi" ? "Study Buddy • Light (Male)" : "Study Buddy • Light Yagami")
         : (settings.lang === "hi" ? "Study Buddy • Mikasa (Female)" : "Study Buddy • Mikasa");
     }
-    document.querySelectorAll("[data-avatar-pick], [data-hero-avatar]").forEach((btn) => {
-      const val = btn.dataset.avatarPick || btn.dataset.heroAvatar;
-      btn.classList.toggle("active", val === pick);
+    document.querySelectorAll("[data-avatar-pick]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.avatarPick === pick);
     });
-    const sel = document.getElementById("set-avatar");
-    if (sel) sel.value = pick;
   }
 
   function applyTheme(theme) {
@@ -2476,9 +2517,10 @@
     return rows.reduce((best, r) => (r.pct > best.pct ? r : best), rows[0]);
   }
   function getOverallStats() {
-    const mocks = getAllMocks();
+    const mocks = getFilteredExamMocks();
+    const validIds = new Set(mocks.map((m) => m.id));
     const totalQs = mocks.reduce((s, m) => s + (m.questionCount || 0), 0);
-    const fullAttempts = history.filter((h) => !h.isDrill);
+    const fullAttempts = history.filter((h) => !h.isDrill && validIds.has(h.mockId));
     const completedIds = new Set(fullAttempts.map((h) => h.mockId));
     const avgPct = fullAttempts.length
       ? fullAttempts.reduce((s, h) => s + h.pct, 0) / fullAttempts.length
@@ -2506,6 +2548,7 @@
     const mocks = getFilteredExamMocks();
     const stats = getOverallStats();
     const cd = computeCountdown();
+    const cdHtml = renderCountdownHtml(cd);
     const gridIconSvg = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.2"/><rect x="14" y="3" width="7" height="7" rx="1.2"/><rect x="3" y="14" width="7" height="7" rx="1.2"/><rect x="14" y="14" width="7" height="7" rx="1.2"/></svg>`;
     const examSwitchStrip = `
       <div class="exam-switch-strip ${activeMeta.live ? "" : "is-upcoming"}">
@@ -2537,15 +2580,11 @@
         <div class="hero-art-glow"></div>
         <div class="hero-art-sheen"></div>
         <span class="hero-art-badge"><span class="live-dot"></span> <span id="hero-buddy-tag">${escapeHtml(buddyTag)}</span></span>
-        <div class="hero-buddy-switch" role="group" aria-label="Study Buddy character">
-          <button type="button" class="hero-buddy-btn ${isMale ? "active" : ""}" data-hero-avatar="male">${hi ? "Light (Male)" : "Light (M)"}</button>
-          <button type="button" class="hero-buddy-btn ${!isMale ? "active" : ""}" data-hero-avatar="female">${hi ? "Mikasa (Female)" : "Mikasa (F)"}</button>
-        </div>
         <div class="hero-float-chips">${chipsHtml}</div>
       </div>`;
 
-    // Strictly hide MPHC mocks whenever a different exam is selected
-    if (!activeMeta.live) {
+    // Strictly isolate mocks to the selected exam (never display MPHC mocks when another exam has 0 mocks)
+    if (!mocks.length) {
       const catLabel = (EXAM_CATEGORIES.find((c) => c.id === activeMeta.cat) || { en: activeMeta.cat, hi: activeMeta.cat });
       container.innerHTML = `
         ${examSwitchStrip}
@@ -2554,29 +2593,32 @@
             <div class="hero-top-row">
               <div class="hero-meta-pills">
                 <span class="hero-pill">${escapeHtml(hi ? catLabel.hi : catLabel.en)}</span>
-                <span class="hero-pill">${hi ? "आगामी सीरीज़" : "UPCOMING"}</span>
+                <span class="hero-pill">${hi ? "0 मॉक उपलब्ध" : "0 Mocks Yet"}</span>
                 <span class="hero-pill">EN / हिंदी</span>
               </div>
             </div>
             <h1 class="hero-title">${getTimeGreetingHtml()}</h1>
             <p class="hero-desc">${hi
-              ? `${activeMeta.hi} के पूर्ण मॉक टेस्ट जल्द जुड़ेंगे। तब तक आप क्विक स्प्रिंट, फ़्लैशकार्ड, टाइपिंग लैब और 3D स्टडी बडी के साथ तैयारी जारी रख सकते हैं!`
-              : `Dedicated test sets for ${activeMeta.name} (${activeMeta.sub}) are being curated. Meanwhile, warm up with our cross-exam 10-Q sprint, flashcards, typing studio & 3D voice study buddy!`}</p>
+              ? `${activeMeta.hi} के लिए अभी कोई मॉक टेस्ट अपलोड नहीं किया गया है। जब ${activeMeta.hi} के मॉक जुड़ेंगे, तब वे केवल यहीं दिखेंगे (अन्य परीक्षाओं के मॉक यहाँ नहीं दिखाए जाते)।`
+              : `No mocks are uploaded for ${activeMeta.name} (${activeMeta.sub}) yet. Only mocks belonging to ${activeMeta.name} appear here—choose another exam or build typing/flashcard skills meanwhile.`}</p>
             <div class="hero-actions">
-              <button type="button" class="btn btn-primary btn-lg hero-cta-btn" id="ue-quick10-btn">⚡ ${hi ? "ऑल-एग्ज़ाम क्विक 10" : "Quick 10 Warm-Up"}</button>
-              <button type="button" class="btn btn-lg" id="ue-open-lab">🧪 ${hi ? "प्रैक्टिस लैब" : "Practice Lab"}</button>
-              <button type="button" class="btn btn-lg" id="ue-browse-btn">${gridIconSvg} ${hi ? "67 परीक्षाएँ" : "All 67 Exams"}</button>
+              <button type="button" class="btn btn-primary btn-lg hero-cta-btn" id="ue-browse-btn">${gridIconSvg} ${hi ? "परीक्षा बदलें (67 परीक्षाएँ)" : "Switch Exam (All 67 Exams)"}</button>
+              <button type="button" class="btn btn-lg" id="ue-open-lab">🧪 ${hi ? "सामान्य स्किल्स लैब" : "General Skills Lab"}</button>
             </div>
-            <button type="button" class="btn btn-sm btn-soft" id="ue-switch-mphc" style="align-self:flex-start;margin-top:10px;">← ${hi ? `लाइव MPHC मॉक खोलें (${getAllMocks().length})` : `Open Live MPHC Series (${getAllMocks().length} Mocks)`}</button>
           </div>
           <div class="hero-visual">
-            ${buildStudyBuddyHeroHtml(`<span class="hero-float-chip">${escapeHtml(activeMeta.name)}</span><span class="hero-float-chip">EN | हिं</span>`)}
+            ${buildStudyBuddyHeroHtml(`<span class="hero-float-chip">${escapeHtml(activeMeta.name)}</span><span class="hero-float-chip">${hi ? "0 मॉक" : "0 Mocks"}</span>`)}
             <div class="countdown-panel">
               <div class="cd-label"><span class="live-dot"></span> ${escapeHtml(t("countdownLabel"))}</div>
               <div class="cd-grid-4" id="hero-cd-grid">${cdHtml}</div>
               <div class="cd-date">📅 ${escapeHtml(settings.examDate)}</div>
             </div>
           </div>
+        </div>
+        <div class="empty-state" style="margin-top:16px;">
+          <h3>${hi ? `${activeMeta.hi} के लिए कोई मॉक उपलब्ध नहीं` : `No Mocks Available for ${activeMeta.name}`}</h3>
+          <p>${hi ? "अन्य परीक्षाओं (जैसे MPHC) के मॉक आपकी चयनित परीक्षा में शामिल नहीं किए जाते। उपलब्ध परीक्षा देखने के लिए 'परीक्षा बदलें' दबाएँ।" : "Mocks from other exams are strictly excluded so you never get mixed questions. Tap Switch Exam above to select an exam with available mocks."}</p>
+          <button type="button" class="btn btn-primary btn-sm" id="ue-empty-switch">${gridIconSvg} ${hi ? "उपलब्ध परीक्षा चुनें" : "Choose Available Exam"}</button>
         </div>
         <div class="live-theme-strip">
           <span class="lts-label">${hi ? "थीम प्रीव्यू:" : "Theme:"}</span>
@@ -2596,27 +2638,12 @@
           <span class="gt-wm-tag">OFFICIAL PORTAL</span>
         </div>
       `;
-      container.querySelectorAll("[data-hero-avatar]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          playSfx("tap");
-          applyAvatarArt(btn.dataset.heroAvatar);
-          saveJson(STORE.settings, settings);
-        });
-      });
-      const q10Ue = document.getElementById("ue-quick10-btn");
-      if (q10Ue) q10Ue.addEventListener("click", () => launchQuick10Sprint());
       const tc = document.getElementById("top-change-exam-btn");
       if (tc) tc.addEventListener("click", openExamsModal);
       const ub = document.getElementById("ue-browse-btn");
       if (ub) ub.addEventListener("click", openExamsModal);
-      const um = document.getElementById("ue-switch-mphc");
-      if (um) um.addEventListener("click", () => {
-        settings.targetExamId = "mphc-ag3-steno";
-        saveJson(STORE.settings, settings);
-        syncActiveExamButton();
-        updateNavCounts();
-        renderHome();
-      });
+      const ues = document.getElementById("ue-empty-switch");
+      if (ues) ues.addEventListener("click", openExamsModal);
       const ul = document.getElementById("ue-open-lab");
       if (ul) ul.addEventListener("click", () => showView("tools"));
       container.querySelectorAll("[data-live-theme]").forEach((btn) => {
@@ -2709,8 +2736,6 @@
       if ((a.setNumber || 0) !== (b.setNumber || 0)) return (a.setNumber || 0) - (b.setNumber || 0);
       return Number(a.level) - Number(b.level) || a.id.localeCompare(b.id);
     });
-
-    const cdHtml = renderCountdownHtml(cd);
 
     const resumeHtml = latestSess && latestMock
       ? `<div class="resume-banner">
@@ -3045,14 +3070,6 @@
     if (hTpBtn) hTpBtn.addEventListener("click", () => { labTab = "typing"; showView("tools"); });
     const q10Btn = document.getElementById("hero-quick10-btn");
     if (q10Btn) q10Btn.addEventListener("click", () => launchQuick10Sprint());
-    // Bind inline Study Buddy switcher on front desk hero card
-    container.querySelectorAll("[data-hero-avatar]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        playSfx("tap");
-        applyAvatarArt(btn.dataset.heroAvatar);
-        saveJson(STORE.settings, settings);
-      });
-    });
     const tipCycleBtn = document.getElementById("hero-tip-cycle");
     if (tipCycleBtn) {
       tipCycleBtn.addEventListener("click", () => {
@@ -3362,8 +3379,8 @@
   }
 
   async function launchSectionalDrill(secId) {
-    const mocks = getAllMocks();
-    if (!mocks.length) return toast(settings.lang === "hi" ? "कोई मॉक उपलब्ध नहीं" : "No mocks loaded yet");
+    const mocks = getFilteredExamMocks();
+    if (!mocks.length) return toast(settings.lang === "hi" ? `${getActiveExamMeta().hi}: अभी कोई मॉक उपलब्ध नहीं` : `No mocks available yet for ${getActiveExamMeta().name}`);
     setLoading(true, settings.lang === "hi" ? "अनुभाग ड्रिल तैयार हो रही है…" : `Preparing ${secName(secId, true)} Drill…`);
     try {
       const pool = [];
@@ -4862,6 +4879,26 @@
   function renderBlueprint() {
     const el = document.getElementById("view-blueprint");
     const hi = settings.lang === "hi";
+    const activeMeta = getActiveExamMeta();
+    const examMocks = getFilteredExamMocks();
+    if (!examMocks.length) {
+      el.innerHTML = `
+        <div class="page-head">
+          <div>
+            <h1>⚖️ ${escapeHtml(hi ? activeMeta.hi : activeMeta.name)} — ${hi ? "परीक्षा ब्लूप्रिंट" : "Exam Blueprint"}</h1>
+            <p>${hi ? "चयनित परीक्षा के लिए अभी कोई मॉक या ब्लूप्रिंट अपलोड नहीं किया गया है।" : `No syllabus blueprint or mocks have been uploaded for ${activeMeta.name} yet.`}</p>
+          </div>
+        </div>
+        <div class="empty-state">
+          <h3>${hi ? `${activeMeta.hi}: ब्लूप्रिंट जल्द उपलब्ध होगा` : `${activeMeta.name} Blueprint Pending`}</h3>
+          <p>${hi ? "दूसरी परीक्षा देखने के लिए नीचे 'परीक्षा बदलें' पर टैप करें।" : "Only blueprint details for your selected target exam appear here. Switch exams anytime."}</p>
+          <button type="button" class="btn btn-primary btn-sm" id="bp-switch-exam">${hi ? "परीक्षा बदलें" : "Change Target Exam"}</button>
+        </div>
+      `;
+      const bpBtn = document.getElementById("bp-switch-exam");
+      if (bpBtn) bpBtn.addEventListener("click", openExamsModal);
+      return;
+    }
     el.innerHTML = `
       <div class="page-head">
         <div>
@@ -4959,8 +4996,6 @@
     if (sbU) sbU.value = settings.sbUrl || "";
     const sbK = document.getElementById("set-sb-key");
     if (sbK) sbK.value = settings.sbKey || "";
-    const avSel = document.getElementById("set-avatar");
-    if (avSel) avSel.value = settings.avatar === "male" ? "male" : "female";
     const bvEl = document.getElementById("set-buddy-voice");
     if (bvEl) bvEl.checked = settings.buddyVoice !== false;
     const bcEl = document.getElementById("set-buddy-coach");
@@ -4996,8 +5031,6 @@
     if (sbU) settings.sbUrl = sbU.value.trim();
     const sbK = document.getElementById("set-sb-key");
     if (sbK) settings.sbKey = sbK.value.trim();
-    const avSel = document.getElementById("set-avatar");
-    if (avSel) settings.avatar = avSel.value === "male" ? "male" : "female";
     const bvEl = document.getElementById("set-buddy-voice");
     if (bvEl) settings.buddyVoice = bvEl.checked;
     const bcEl = document.getElementById("set-buddy-coach");
@@ -5610,8 +5643,8 @@
 
   // ─── One-Click Quick 10 Lightning Sprint (10 mixed bilingual Qs • 10 min) ───
   async function launchQuick10Sprint() {
-    const mocks = getAllMocks();
-    if (!mocks.length) return toast("No mocks loaded yet");
+    const mocks = getFilteredExamMocks();
+    if (!mocks.length) return toast(settings.lang === "hi" ? `${getActiveExamMeta().hi}: अभी कोई मॉक उपलब्ध नहीं` : `No mocks available yet for ${getActiveExamMeta().name}`);
     setLoading(true, settings.lang === "hi" ? "क्विक 10 स्प्रिंट तैयार हो रहा है…" : "Starting Quick 10 Sprint…");
     try {
       const buckets = [[], [], [], [], []];
@@ -5671,8 +5704,8 @@
     } else if (customTestSrc === "bookmarks") {
       pool = Object.values(bookmarks || {}).filter((b) => b && b.q && secIds.includes(b.q.sec)).map((b) => b.q);
     } else {
-      const mocks = getAllMocks();
-      if (!mocks.length) return toast("No mocks loaded yet");
+      const mocks = getFilteredExamMocks();
+      if (!mocks.length) return toast(settings.lang === "hi" ? `${getActiveExamMeta().hi}: अभी कोई मॉक उपलब्ध नहीं` : `No mocks available yet for ${getActiveExamMeta().name}`);
       setLoading(true, settings.lang === "hi" ? "कस्टम टेस्ट तैयार हो रहा है…" : "Assembling custom test…");
       try {
         const seen = new Set();
@@ -5706,8 +5739,8 @@
   }
 
   async function launchWeakTopicQuiz() {
-    const mocks = getAllMocks();
-    if (!mocks.length) return toast(settings.lang === "hi" ? "कोई मॉक उपलब्ध नहीं" : "No mocks loaded yet");
+    const mocks = getFilteredExamMocks();
+    if (!mocks.length) return toast(settings.lang === "hi" ? `${getActiveExamMeta().hi}: अभी कोई मॉक उपलब्ध नहीं` : `No mocks available yet for ${getActiveExamMeta().name}`);
     // Score each section's accuracy from candidate history (supports both secSummary & legacy secStats)
     const secTot = [0, 0, 0, 0, 0];
     const secOk = [0, 0, 0, 0, 0];
@@ -6732,28 +6765,116 @@
     box.scrollTop = box.scrollHeight;
   }
 
+  let cachedSpeechVoices = [];
+  function refreshSpeechVoices() {
+    try {
+      if ("speechSynthesis" in window) {
+        const list = window.speechSynthesis.getVoices();
+        if (list && list.length) cachedSpeechVoices = list.slice();
+      }
+    } catch (_) {}
+    return cachedSpeechVoices;
+  }
+  try {
+    if ("speechSynthesis" in window) {
+      refreshSpeechVoices();
+      if (typeof window.speechSynthesis.addEventListener === "function") {
+        window.speechSynthesis.addEventListener("voiceschanged", refreshSpeechVoices);
+      } else {
+        window.speechSynthesis.onvoiceschanged = refreshSpeechVoices;
+      }
+    }
+  } catch (_) {}
+
+  function scoreSpeechVoice(v, langCode) {
+    if (!v || !v.name) return -999;
+    const name = v.name;
+    const lang = v.lang || "";
+    // Penalize legacy robotic formant / novelty synthesizers heavily
+    if (/espeak|eloquence|compact|albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|fred|good news|hysterical|junior|kathy|organ|ralph|trinoids|whisper|zarvox|jester/i.test(name)) {
+      return -200;
+    }
+    let score = 0;
+    const wantHi = langCode === "hi";
+    if (wantHi) {
+      if (/^hi[-_]/i.test(lang)) score += 110;
+      else if (/^en[-_]IN/i.test(lang)) score += 50;
+      else if (/^en/i.test(lang)) score += 10;
+      else return -150;
+    } else {
+      if (/^en[-_](IN|US|GB|AU)/i.test(lang)) score += 90;
+      else if (/^en/i.test(lang)) score += 65;
+      else return -150;
+    }
+    // Tier 1: Gemini-grade cloud / neural / natural studio voices (Chrome, Edge, Android)
+    if (/natural|neural|online|wavenet|chirp|studio|google/i.test(name)) score += 140;
+    // Tier 2: Apple Enhanced / Premium / Siri studio voices (macOS / iOS / iPadOS)
+    if (/enhanced|premium|siri/i.test(name)) score += 105;
+    // Tier 3: Crisp natural voices (warm conversational timbre, male-leaning preference where clear)
+    if (/google us english|google uk english male|google हिन्दी|microsoft andrew|microsoft brian|microsoft ryan|microsoft guy|microsoft madhur|microsoft prabhat|microsoft swara|daniel|rishi|aaron|arthur|oliver|neel|ava|aria|jenny|samantha/i.test(name)) {
+      score += 55;
+    }
+    // Slight tie-breaker for male voice coach persona when quality tier is equal
+    if (/male|daniel|rishi|andrew|brian|ryan|guy|aaron|arthur|oliver|madhur|prabhat|alex/i.test(name)) score += 12;
+    if (/female|samantha|ava|aria|jenny|swara|lekha|veena/i.test(name)) score += 4;
+    return score;
+  }
+
   function pickPreferredVoice(langCode) {
     if (!("speechSynthesis" in window)) return null;
-    const voices = window.speechSynthesis.getVoices() || [];
+    const voices = refreshSpeechVoices();
     if (!voices.length) return null;
-    if (langCode === "hi") {
-      return (
-        voices.find((v) => /^hi/i.test(v.lang) && /madhur|prabhat|rishi|hemant|male/i.test(v.name)) ||
-        voices.find((v) => /^hi/i.test(v.lang)) ||
-        voices.find((v) => /en-IN/i.test(v.lang) && /rishi/i.test(v.name)) ||
-        null
-      );
+    let best = null;
+    let bestScore = -999;
+    for (let i = 0; i < voices.length; i++) {
+      const sc = scoreSpeechVoice(voices[i], langCode);
+      if (sc > bestScore) {
+        bestScore = sc;
+        best = voices[i];
+      }
     }
-    return (
-      voices.find((v) => /^en-IN/i.test(v.lang) && /rishi|prabhat/i.test(v.name)) ||
-      voices.find((v) => /^en/i.test(v.lang) && /daniel|alex|aaron|arthur|oliver|rishi|google uk english male/i.test(v.name)) ||
-      voices.find((v) => /^en-IN/i.test(v.lang)) ||
-      voices.find((v) => /^en/i.test(v.lang)) ||
-      null
-    );
+    return bestScore > 0 ? best : null;
+  }
+
+  function normalizeTtsText(raw, langCode) {
+    let s = String(raw || "")
+      .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, " ")
+      .replace(/[•✦✓✕★☆→←↑↓⏱⌛🎙🎧⚡🔥]/g, " ")
+      .replace(/\s*[—–]\s*/g, ", ")
+      .replace(/\bQotD\b/gi, langCode === "hi" ? "डेली क्विज़" : "Question of the Day")
+      .replace(/\bMPHC\b/g, langCode === "hi" ? "एम पी एच सी" : "M P H C")
+      .replace(/\bMCQs\b/gi, "questions")
+      .replace(/%/g, langCode === "hi" ? " प्रतिशत" : " percent")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+    return s;
+  }
+
+  function playGeminiVoiceCue(mood) {
+    if (settings.sound === false) return;
+    try {
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const notes = mood === "happy" ? [523.25, 659.25] : mood === "warning" ? [587.33, 440] : [493.88, 659.25];
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + i * 0.055);
+        gain.gain.setValueAtTime(0.0001, now + i * 0.055);
+        gain.gain.exponentialRampToValueAtTime(0.032, now + i * 0.055 + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.055 + 0.13);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + i * 0.055);
+        osc.stop(now + i * 0.055 + 0.14);
+      });
+    } catch (_) {}
   }
 
   let buddySpeechEndTimer = null;
+  let buddySpeakDelayTimer = null;
   function buddySpeak(bubbleText, ttsText, langCode, mood, opts) {
     const o = opts || {};
     buddyMood = mood || "speaking";
@@ -6788,19 +6909,27 @@
       document.body.classList.remove("coach-min");
     }
 
-    // Strict guard: speak out loud ONLY during mock/exam sessions OR explicit user chat/replay (never on login/refresh)
+    // Strict guard: speak out loud ONLY during mock/exam sessions OR explicit user chat/QotD/replay (never on login/refresh)
     const shouldSpeakVoice = settings.buddyVoice !== false && !o.silent && (Boolean(activeExam) || Boolean(o.manual));
     if (shouldSpeakVoice && "speechSynthesis" in window) {
       try {
         window.speechSynthesis.cancel();
+        if (typeof window.speechSynthesis.resume === "function") window.speechSynthesis.resume();
         if (buddySpeechEndTimer) clearTimeout(buddySpeechEndTimer);
-        const u = new SpeechSynthesisUtterance(ttsText || bubbleText);
-        u.lang = langCode === "hi" ? "hi-IN" : "en-IN";
+        if (buddySpeakDelayTimer) clearTimeout(buddySpeakDelayTimer);
+        const cleanSpeech = normalizeTtsText(ttsText || bubbleText, langCode) || String(bubbleText || "");
+        const u = new SpeechSynthesisUtterance(cleanSpeech);
         const chosenVoice = pickPreferredVoice(langCode);
-        if (chosenVoice) u.voice = chosenVoice;
-        u.pitch = langCode === "hi" ? 0.96 : 0.95;
-        u.rate = buddyMood === "warning" ? 1.08 : 1.02;
-        u.volume = 0.95;
+        if (chosenVoice) {
+          u.voice = chosenVoice;
+          if (chosenVoice.lang) u.lang = chosenVoice.lang;
+        } else {
+          u.lang = langCode === "hi" ? "hi-IN" : "en-US";
+        }
+        // Pure neutral pitch prevents metallic vocoder artifacts; steady natural pacing mirrors Gemini voice warmth
+        u.pitch = 1.0;
+        u.rate = buddyMood === "warning" ? 1.03 : 0.98;
+        u.volume = 1.0;
         const setSpeaking = (flag) => {
           buddyIsSpeaking = flag;
           if (sb) sb.classList.toggle("is-speaking", flag);
@@ -6811,9 +6940,10 @@
           if (buddySpeechEndTimer) clearTimeout(buddySpeechEndTimer);
         };
         u.onerror = () => setSpeaking(false);
+        playGeminiVoiceCue(buddyMood);
         setSpeaking(true);
         window.speechSynthesis.speak(u);
-        buddySpeechEndTimer = setTimeout(() => setSpeaking(false), Math.min(8500, Math.max(2400, (ttsText || bubbleText).length * 92)));
+        buddySpeechEndTimer = setTimeout(() => setSpeaking(false), Math.min(8500, Math.max(2400, cleanSpeech.length * 88)));
       } catch (_) {
         buddyIsSpeaking = false;
         if (sb) sb.classList.remove("is-speaking");
@@ -7227,6 +7357,18 @@
       syncBuddyUi();
       playSfx("tap");
       toast(next ? "Pacing timer alerts ON ⏱" : "Strict silent exam mode 🤫");
+    });
+    const voiceTestBtn = document.getElementById("buddy-voice-test");
+    if (voiceTestBtn) voiceTestBtn.addEventListener("click", () => {
+      const lang = resolveBuddyLang();
+      const v = pickPreferredVoice(lang);
+      const sampleBubble = lang === "hi"
+        ? `नमस्ते! मैं PULAK हूँ (${v ? v.name : "System Voice"}) — आवाज़ बिल्कुल साफ़ है!`
+        : `Hey, this is Pulak using ${v ? v.name : "your best studio voice"}. Stay calm, read carefully, and ace today's target!`;
+      const sampleTts = lang === "hi"
+        ? "नमस्ते! मैं पुलक हूँ। आपकी तैयारी के लिए आवाज़ बिल्कुल साफ और तैयार है।"
+        : "Hey! This is Pulak. Stay calm, read carefully, and ace your target today!";
+      buddySpeak(sampleBubble, sampleTts, lang, "happy", { manual: true, logChat: true });
     });
 
     if (minBtn) minBtn.addEventListener("click", () => {
@@ -7966,10 +8108,14 @@
   startCountdownTick();
     if (matchedAcc) {
     activeUser = matchedAcc;
+    if (matchedAcc.avatar === "male" || matchedAcc.avatar === "female") {
+      settings.avatar = matchedAcc.avatar;
+    }
     settings.candidateName = matchedAcc.name;
     settings.candidateId = matchedAcc.rollId;
     settings.candidateUsername = matchedAcc.username;
     loadActiveUserData(matchedAcc.id);
+    applyAvatarArt(settings.avatar);
     document.getElementById("login-gate").classList.add("hidden");
     document.getElementById("portal-shell").classList.remove("hidden");
     const sb = document.getElementById("study-buddy");

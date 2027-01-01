@@ -6883,37 +6883,6 @@ body.in-exam .study-buddy.coach-upper-right {
     right: 10px !important;
   }
 }
-/* Front-desk single Study Buddy inline switcher */
-.hero-buddy-switch {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  z-index: 4;
-  display: inline-flex;
-  gap: 4px;
-  padding: 3px;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.72);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-}
-.hero-buddy-btn {
-  border: none;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.82);
-  font-size: 0.68rem;
-  font-weight: 700;
-  padding: 4px 10px;
-  border-radius: 999px;
-  cursor: pointer;
-  transition: background-color 0.16s ease, color 0.16s ease;
-}
-.hero-buddy-btn:hover { color: #ffffff; }
-.hero-buddy-btn.active {
-  background: #ffffff;
-  color: #111827;
-}
 @media (max-width: 600px) {
   .hoodie-buddy-canvas { width: 96px; height: 106px; }
   .study-buddy .buddy-bubble { max-width: 224px; font-size: 0.74rem; }
