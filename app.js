@@ -1181,6 +1181,85 @@
       ctx.clearRect(0, 0, w, h);
       const pal = getFxPalette(settings.theme);
       const tNow = Date.now() * 0.002;
+      const scrollY = window.scrollY || 0;
+      const camYaw = ((fxPointer.x / Math.max(1, w)) - 0.5) * 0.35;
+      const camPitch = ((fxPointer.y / Math.max(1, h)) - 0.5) * 0.12;
+      const isDarkTheme = ["slate", "obsidian", "midnight", "cyber", "espresso"].includes(settings.theme);
+
+      // 1) Scroll-driven 3D Perspective Topographic Road / Grid (Expedia Route 66 vibe)
+      ctx.save();
+      const horizonY = h * (0.58 + camPitch * 0.25);
+      const vanishX = w * 0.5 + camYaw * w * 0.22;
+      const fov = 340;
+      const zFlow = (scrollY * 0.55 + tNow * 14) % 90;
+      ctx.strokeStyle = isDarkTheme ? "rgba(148, 163, 184, 0.12)" : "rgba(17, 24, 39, 0.065)";
+      ctx.lineWidth = 1;
+      for (let gx = -9; gx <= 9; gx++) {
+        const xWorld = gx * 140;
+        const pNear = fov / (fov + 40);
+        const pFar = fov / (fov + 1200);
+        const x1 = vanishX + (xWorld - camYaw * 360) * pNear;
+        const y1 = horizonY + 185 * pNear;
+        const x2 = vanishX + (xWorld * 0.8 - camYaw * 80) * pFar;
+        const y2 = horizonY + 185 * pFar;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+      for (let gz = 0; gz < 12; gz++) {
+        const z = 55 + gz * 90 - zFlow;
+        if (z < 20) continue;
+        const scale = fov / (fov + z);
+        const y = horizonY + 185 * scale;
+        const halfW = 1260 * scale;
+        const shiftX = -camYaw * 240 * scale;
+        ctx.globalAlpha = Math.max(0.05, Math.min(0.65, 1 - z / 1200));
+        ctx.beginPath();
+        ctx.moveTo(vanishX + shiftX - halfW, y);
+        ctx.lineTo(vanishX + shiftX + halfW, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 2) Two floating interactive 3D wireframe polyhedra (Birkar.me engineering-as-art vibe)
+      const drawWireSolid = (cx, cy, size, rx, ry, strokeClr) => {
+        const verts = [
+          [0, -1.25, 0], [1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1], [0, 1.25, 0]
+        ];
+        const edges = [
+          [0, 1], [0, 2], [0, 3], [0, 4],
+          [5, 1], [5, 2], [5, 3], [5, 4],
+          [1, 2], [2, 3], [3, 4], [4, 1]
+        ];
+        const cosX = Math.cos(rx), sinX = Math.sin(rx);
+        const cosY = Math.cos(ry), sinY = Math.sin(ry);
+        const pts = verts.map(([vx, vy, vz]) => {
+          const x1 = vx * cosY - vz * sinY;
+          const z1 = vx * sinY + vz * cosY;
+          const y2 = vy * cosX - z1 * sinX;
+          const z2 = vy * sinX + z1 * cosX;
+          const p = 3.6 / (3.6 + z2);
+          return [cx + x1 * size * p, cy + y2 * size * p];
+        });
+        ctx.save();
+        ctx.strokeStyle = strokeClr;
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        edges.forEach(([a, b]) => {
+          ctx.moveTo(pts[a][0], pts[a][1]);
+          ctx.lineTo(pts[b][0], pts[b][1]);
+        });
+        ctx.stroke();
+        ctx.restore();
+      };
+      if (w > 760) {
+        const solidClr = isDarkTheme ? "rgba(248, 250, 252, 0.14)" : "rgba(185, 28, 28, 0.14)";
+        const scrollAngle = scrollY * 0.0022;
+        drawWireSolid(w * 0.06, h * 0.34, 46, tNow * 0.35 + scrollAngle + camPitch, tNow * 0.48 + camYaw, solidClr);
+        drawWireSolid(w * 0.94, h * 0.62, 54, -tNow * 0.28 + scrollAngle, tNow * 0.42 - camYaw, solidClr);
+      }
+
       // Draw ambient soft particles
       for (let i = 0; i < fxParticles.length; i++) {
         const p = fxParticles[i];
@@ -2241,8 +2320,6 @@
   function applyAvatarArt(av) {
     const pick = av === "male" ? "male" : "female";
     settings.avatar = pick;
-    const lImg = document.getElementById("login-art-img");
-    if (lImg) lImg.src = avatarHeroSrc(pick);
     const bImg = document.getElementById("buddy-avatar-img");
     if (bImg) bImg.src = avatarBuddySrc(pick);
     document.querySelectorAll("[data-avatar-pick]").forEach((btn) => {
@@ -2604,7 +2681,7 @@
         ? (settings.lang === "hi" ? info.descHi : info.descEn)
         : (settings.lang === "hi" ? "शीघ्र उपलब्ध" : "Coming soon");
       return `
-      <button class="level-track-card spotlight-card lvl-${lv}" data-home-tab="lvl-${lv}">
+      <button class="level-track-card spotlight-card lvl-${lv}" data-tilt3d="1" data-home-tab="lvl-${lv}">
           <div class="lt-top">
             <span class="lt-title">${escapeHtml(settings.lang === "hi" ? info.hi : info.en)}</span>
             <span class="badge ${info.cls}">${lm.length} ${settings.lang === "hi" ? "मॉक" : (lm.length === 1 ? "Mock" : "Mocks")}</span>
@@ -2677,15 +2754,29 @@
         </div>
 
         <div class="hero-visual">
-          <div class="hero-art-frame" id="hero-art-tilt">
-            <img src="${avatarHeroSrc()}" alt="Modern anime study desk illustration" />
+          <div class="hero-art-frame hero-reel-frame" id="hero-art-tilt" data-tilt3d="1">
+            <div class="reel-slides" id="hero-reel-slides">
+              <img class="reel-slide active" src="assets/real-courthouse.jpg?v=20270102j" alt="High Court heritage sandstone building" data-reel-idx="0" />
+              <img class="reel-slide" src="assets/real-study-desk.jpg?v=20270102j" alt="Sunlit wooden law study desk" data-reel-idx="1" />
+              <img class="reel-slide" src="assets/real-law-library.jpg?v=20270102j" alt="Classical oak law library hall" data-reel-idx="2" />
+              <img class="reel-slide" src="assets/real-typing-hall.jpg?v=20270102j" alt="Hands typing swiftly on mechanical keyboard" data-reel-idx="3" />
+            </div>
             <div class="hero-art-glow"></div>
             <div class="hero-art-sheen"></div>
-            <span class="hero-art-badge"><span class="live-dot"></span> ${settings.lang === "hi" ? "फोकस मोड तैयार" : "Study Desk Live"}</span>
+            <span class="hero-art-badge"><span class="live-dot"></span> <span id="hero-reel-caption">${hi ? "जबलपुर मुख्य पीठ" : "Jabalpur Principal Seat"}</span></span>
+            <div class="reel-controls">
+              <button type="button" class="reel-play-btn" id="hero-reel-toggle" title="Pause / Play film reel" aria-label="Pause or play reel">❚❚</button>
+              <div class="reel-dots" id="hero-reel-dots">
+                <button type="button" class="reel-dot active" data-reel-go="0" title="High Court"></button>
+                <button type="button" class="reel-dot" data-reel-go="1" title="Study Desk"></button>
+                <button type="button" class="reel-dot" data-reel-go="2" title="Law Library"></button>
+                <button type="button" class="reel-dot" data-reel-go="3" title="Typing Hall"></button>
+              </div>
+            </div>
             <div class="hero-float-chips">
-              <span class="hero-float-chip">⚖️ 100 MCQs</span>
-              <span class="hero-float-chip">✨ ${settings.lang === "hi" ? "शून्य नेगेटिव" : "0 Negative"}</span>
-              <span class="hero-float-chip">🌐 EN | हिं</span>
+              <span class="hero-float-chip">100 MCQs</span>
+              <span class="hero-float-chip">${hi ? "शून्य नेगेटिव" : "0 Negative"}</span>
+              <span class="hero-float-chip">EN | हिं</span>
             </div>
           </div>
           <div class="countdown-panel">
@@ -2705,6 +2796,45 @@
         <div class="kpi-card"><div class="kpi-label">${t("kpiAvg")}</div><div class="kpi-val">${stats.avgPct !== null ? stats.avgPct.toFixed(1) + "%" : "—"}</div><div class="kpi-sub">${settings.lang === "hi" ? "पूर्ण मॉक" : "full mocks"}</div></div>
         <div class="kpi-card"><div class="kpi-label">${t("kpiBest")}</div><div class="kpi-val review">${stats.bestPct !== null ? stats.bestPct.toFixed(1) + "%" : "—"}</div><div class="kpi-sub">${savedBookmarkCount} ${settings.lang === "hi" ? "बुकमार्क ⭐" : "starred ⭐"}</div></div>
         <div class="kpi-card"><div class="kpi-label">${t("kpiAcc")}</div><div class="kpi-val">${stats.acc !== null ? stats.acc.toFixed(1) + "%" : "—"}</div><div class="kpi-sub">${settings.lang === "hi" ? "सही / प्रयासित" : "correct / attempted"}</div></div>
+      </div>
+
+      <div class="section-heading-row editorial-heading">
+        <h2><span class="sec-idx">00</span>${hi ? "उच्च न्यायालय की राह — 4 चरण" : "Road to the Bench — Interactive Journey"}</h2>
+        <span>${hi ? "3D अध्याय चुनें" : "Interactive 3D stages"}</span>
+      </div>
+      <div class="journey-grid">
+        <button type="button" class="journey-card reveal-on-scroll" data-tilt3d="1" data-journey-action="lvl-1">
+          <div class="journey-media"><img src="assets/real-courthouse.jpg?v=20270102j" alt="High Court heritage facade" /></div>
+          <div class="journey-overlay">
+            <span class="journey-tag">STAGE 01 • LEVEL 1</span>
+            <strong>${hi ? "फाउंडेशन कोर्ट ड्रिल" : "Principal Seat Basics"}</strong>
+            <span>${hi ? "मॉक 1 एवं 6 • मूल गति" : "Mocks 1 & 6 • Core Speed"} →</span>
+          </div>
+        </button>
+        <button type="button" class="journey-card reveal-on-scroll" data-tilt3d="1" data-journey-action="lvl-2">
+          <div class="journey-media"><img src="assets/real-study-desk.jpg?v=20270102j" alt="Sunlit legal study desk" /></div>
+          <div class="journey-overlay">
+            <span class="journey-tag">STAGE 02 • LEVEL 2</span>
+            <strong>${hi ? "परीक्षा मानक अभ्यास" : "Chambers & Case Desk"}</strong>
+            <span>${hi ? "मॉक 2, 4, 7, 8, 10" : "Mocks 2, 4, 7, 8, 10"} →</span>
+          </div>
+        </button>
+        <button type="button" class="journey-card reveal-on-scroll" data-tilt3d="1" data-journey-action="lvl-3">
+          <div class="journey-media"><img src="assets/real-law-library.jpg?v=20270102j" alt="Law library hall" /></div>
+          <div class="journey-overlay">
+            <span class="journey-tag">STAGE 03 • LEVEL 3</span>
+            <strong>${hi ? "चैलेंजर बेंच सीरीज़" : "Apex Law Library"}</strong>
+            <span>${hi ? "मॉक 3, 5 एवं 9" : "Mocks 3, 5 & 9"} →</span>
+          </div>
+        </button>
+        <button type="button" class="journey-card reveal-on-scroll" data-tilt3d="1" data-journey-action="typing">
+          <div class="journey-media"><img src="assets/real-typing-hall.jpg?v=20270102j" alt="Hands typing on mechanical keyboard" /></div>
+          <div class="journey-overlay">
+            <span class="journey-tag">STAGE 04 • SKILL TEST</span>
+            <strong>${hi ? "टाइपिंग व डिक्टेशन लैब" : "Steno & Typing Hall"}</strong>
+            <span>${hi ? "WPM एवं ऑडियो अभ्यास" : "Live WPM & Audio Dictation"} →</span>
+          </div>
+        </button>
       </div>
 
       ${(() => {
@@ -2917,6 +3047,21 @@
     if (hTpBtn) hTpBtn.addEventListener("click", () => { labTab = "typing"; showView("tools"); });
     const q10Btn = document.getElementById("hero-quick10-btn");
     if (q10Btn) q10Btn.addEventListener("click", () => launchQuick10Sprint());
+    // Bind Cinematic Hero Reel & 3D Journey Chapters
+    initHeroReel();
+    container.querySelectorAll("[data-journey-action]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const act = btn.dataset.journeyAction;
+        playSfx("tap");
+        if (act === "typing") { labTab = "typing"; showView("tools"); return; }
+        homeTab = act;
+        renderHome();
+        setTimeout(() => {
+          const tabEl = document.querySelector(".section-tabs");
+          if (tabEl && tabEl.scrollIntoView) tabEl.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 60);
+      });
+    });
     const tipCycleBtn = document.getElementById("hero-tip-cycle");
     if (tipCycleBtn) {
       tipCycleBtn.addEventListener("click", () => {
@@ -4662,6 +4807,15 @@
         </div>
       </div>
 
+      <div class="view-photo-banner reveal-on-scroll">
+        <img src="assets/real-law-library.jpg?v=20270102j" alt="Heritage law library study hall" />
+        <div class="vpb-scrim"></div>
+        <div class="vpb-copy">
+          <span class="journey-tag">MPHC DISTRICT COURT • STAGE 1 + 2</span>
+          <strong>${hi ? "100 वस्तुनिष्ठ प्रश्न • 120 मिनट • शून्य नेगेटिव" : "100 Bilingual MCQs • 120 Minutes • Zero Negative Marking"}</strong>
+        </div>
+      </div>
+
       <div class="kpi-strip">
         <div class="kpi-card"><div class="kpi-label">${hi ? "कुल प्रश्न" : "Total MCQs"}</div><div class="kpi-val primary">100</div><div class="kpi-sub">${hi ? "वस्तुनिष्ठ CBT" : "Objective CBT"}</div></div>
         <div class="kpi-card"><div class="kpi-label">${hi ? "समय" : "Duration"}</div><div class="kpi-val">120m</div><div class="kpi-sub">${hi ? "2 घंटे" : "2 Hours"}</div></div>
@@ -5085,11 +5239,24 @@
       fxPointer.x = e.clientX;
       fxPointer.y = e.clientY;
       if (activeExam || settings.motion === false) return;
+      const tiltEl = e.target && e.target.closest ? e.target.closest("[data-tilt3d]") : null;
+      if (tiltEl) {
+        const r = tiltEl.getBoundingClientRect();
+        const nx = (e.clientX - r.left) / Math.max(1, r.width) - 0.5;
+        const ny = (e.clientY - r.top) / Math.max(1, r.height) - 0.5;
+        tiltEl.style.transform = `perspective(950px) rotateX(${(-ny * 8).toFixed(2)}deg) rotateY(${(nx * 10).toFixed(2)}deg) translateY(-2px)`;
+      }
       const card = e.target && e.target.closest ? e.target.closest(".spotlight-card") : null;
       if (!card) return;
       const rect = card.getBoundingClientRect();
       card.style.setProperty("--mx", (e.clientX - rect.left).toFixed(0) + "px");
       card.style.setProperty("--my", (e.clientY - rect.top).toFixed(0) + "px");
+    }, { passive: true });
+    document.addEventListener("pointerout", (e) => {
+      const tiltEl = e.target && e.target.closest ? e.target.closest("[data-tilt3d]") : null;
+      if (tiltEl && (!e.relatedTarget || !tiltEl.contains(e.relatedTarget))) {
+        tiltEl.style.transform = "";
+      }
     }, { passive: true });
     window.addEventListener("resize", () => {
       if (window.__MPHC_FX_RESIZE__) window.__MPHC_FX_RESIZE__();
@@ -5511,6 +5678,52 @@
     }
   }
 
+  let heroReelTimer = null;
+  let heroReelPlaying = true;
+  let heroReelIdx = 0;
+  function initHeroReel() {
+    if (heroReelTimer) { clearInterval(heroReelTimer); heroReelTimer = null; }
+    const slides = Array.from(document.querySelectorAll("#hero-reel-slides .reel-slide"));
+    const dots = Array.from(document.querySelectorAll("#hero-reel-dots .reel-dot"));
+    const cap = document.getElementById("hero-reel-caption");
+    const tog = document.getElementById("hero-reel-toggle");
+    if (!slides.length) return;
+    const hi = settings.lang === "hi";
+    const captions = hi
+      ? ["जबलपुर मुख्य पीठ", "विधि अध्ययन डेस्क", "ऐतिहासिक लॉ लाइब्रेरी", "स्टेनो व टाइपिंग हॉल"]
+      : ["Jabalpur Principal Seat", "Morning Law Study Desk", "Heritage Law Library", "Steno & Typing Hall"];
+    const showSlide = (idx) => {
+      heroReelIdx = ((idx % slides.length) + slides.length) % slides.length;
+      slides.forEach((s, i) => s.classList.toggle("active", i === heroReelIdx));
+      dots.forEach((d, i) => d.classList.toggle("active", i === heroReelIdx));
+      if (cap) cap.textContent = captions[heroReelIdx] || captions[0];
+    };
+    showSlide(heroReelIdx);
+    const startLoop = () => {
+      if (heroReelTimer) clearInterval(heroReelTimer);
+      if (!heroReelPlaying || settings.motion === false) return;
+      heroReelTimer = setInterval(() => {
+        if (!activeExam && currentView === "home") showSlide(heroReelIdx + 1);
+      }, 5200);
+    };
+    startLoop();
+    dots.forEach((d) => d.addEventListener("click", () => {
+      showSlide(Number(d.dataset.reelGo));
+      startLoop();
+      playSfx("tap");
+    }));
+    if (tog) {
+      tog.textContent = heroReelPlaying ? "❚❚" : "▶";
+      tog.addEventListener("click", () => {
+        heroReelPlaying = !heroReelPlaying;
+        tog.textContent = heroReelPlaying ? "❚❚" : "▶";
+        if (heroReelPlaying) startLoop();
+        else if (heroReelTimer) { clearInterval(heroReelTimer); heroReelTimer = null; }
+        playSfx("tap");
+      });
+    }
+  }
+
   function renderToolsLab() {
     const el = document.getElementById("view-tools");
     if (!el) return;
@@ -5520,6 +5733,14 @@
         <div>
           <h1>🧪 ${hi ? "प्रैक्टिस लैब — फ़्लैशकार्ड व टाइपिंग WPM" : "Practice Lab — Flashcards & Typing WPM"}</h1>
           <p>${hi ? "टैबलेट पर 2-मिनट में तेज़ रिवीज़न और AG-3 / स्टेनो टाइपिंग अभ्यास।" : "Fast 2-minute tablet revision cards and court-style typing speed & accuracy drills."}</p>
+        </div>
+      </div>
+      <div class="view-photo-banner">
+        <img src="assets/real-typing-hall.jpg?v=20270102j" alt="Hands typing at tactile mechanical keyboard" />
+        <div class="vpb-scrim"></div>
+        <div class="vpb-copy">
+          <span class="journey-tag">PRACTICE &amp; STENO STUDIO</span>
+          <strong>${hi ? "स्पेस्ड रिपीटिशन फ़्लैशकार्ड • ऑडियो डिक्टेशन • लाइव WPM लैब" : "Spaced Repetition Flashcards • Steno Audio Dictation • Live WPM"}</strong>
         </div>
       </div>
       <div class="lab-tabs">

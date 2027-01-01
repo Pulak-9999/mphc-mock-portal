@@ -1,5 +1,5 @@
 /* MPHC CBT Portal — Offline Service Worker (network-first shell, cache-first media & mock sets) */
-const CACHE_NAME = "mphc-cbt-v20270102i";
+const CACHE_NAME = "mphc-cbt-v20270102j";
 const CORE_SHELL = [
   "./",
   "./index.html",
@@ -11,6 +11,10 @@ const CORE_SHELL = [
   "./assets/study-buddy-female.jpg",
   "./assets/study-hero-male.jpg",
   "./assets/study-buddy-male.jpg",
+  "./assets/real-courthouse.jpg",
+  "./assets/real-study-desk.jpg",
+  "./assets/real-law-library.jpg",
+  "./assets/real-typing-hall.jpg",
   "./assets/gloomytech-mark.jpg",
   "./assets/icon-192.png",
   "./assets/icon-512.png"

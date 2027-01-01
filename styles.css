@@ -6144,3 +6144,195 @@ h1, h2, h3, .brand-name, .brand-emblem, .hero-greet-main, .hero-greet-eyebrow, .
   .print-mistakes-only .page-head button,
   .print-mistakes-only .q-star-btn { display: none !important; }
 }
+
+/* ─── v20: 3D Parallax Tilt, Cinematic Real-Photo Reel & Journey Strip ─── */
+[data-tilt3d] {
+  transform-style: preserve-3d;
+  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.24s ease;
+  will-change: transform;
+}
+.hero-reel-frame {
+  position: relative;
+  min-height: 245px;
+  overflow: hidden;
+  background: #0b0f17;
+}
+.reel-slides {
+  position: absolute;
+  inset: 0;
+}
+.reel-slide {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transform: scale(1.04);
+  transition: opacity 1.1s ease, transform 6.2s ease-out;
+}
+.reel-slide.active {
+  opacity: 1;
+  transform: scale(1.13) translate3d(-1.5%, -1%, 0);
+}
+.hero-reel-frame .hero-art-glow {
+  background: linear-gradient(180deg, rgba(10, 14, 22, 0.16) 0%, rgba(10, 14, 22, 0.64) 100%);
+}
+.hero-reel-frame .hero-art-badge,
+.hero-reel-frame .hero-float-chips,
+.reel-controls {
+  transform: translateZ(24px);
+}
+.reel-controls {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.66);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+.reel-play-btn {
+  border: none;
+  background: transparent;
+  color: #ffffff;
+  font-size: 0.65rem;
+  font-weight: 800;
+  cursor: pointer;
+  padding: 2px 4px;
+  line-height: 1;
+}
+.reel-dots { display: inline-flex; gap: 5px; align-items: center; }
+.reel-dot {
+  width: 14px;
+  height: 4px;
+  border-radius: 999px;
+  border: none;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+  transition: width 0.2s ease, background-color 0.2s ease;
+}
+.reel-dot.active { width: 24px; background: #ffffff; }
+
+/* Interactive "Road to the Bench" 4-Stop 3D Journey Strip */
+.journey-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.journey-card {
+  position: relative;
+  text-align: left;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #0f172a;
+  overflow: hidden;
+  min-height: 188px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+}
+.journey-media {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.journey-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1), filter 0.35s ease;
+  filter: saturate(1.04) contrast(1.03);
+}
+.journey-card:hover .journey-media img {
+  transform: scale(1.08);
+}
+.journey-overlay {
+  position: relative;
+  z-index: 2;
+  padding: 46px 14px 14px;
+  background: linear-gradient(180deg, rgba(10, 14, 22, 0) 0%, rgba(10, 14, 22, 0.78) 52%, rgba(10, 14, 22, 0.94) 100%);
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transform: translateZ(20px);
+}
+.journey-tag {
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #fca5a5;
+}
+.journey-overlay strong {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.25;
+}
+.journey-overlay span:last-child {
+  font-size: 0.74rem;
+  color: #cbd5e1;
+  font-weight: 500;
+}
+
+/* Editorial Photo Banners in Blueprint & Practice Lab */
+.view-photo-banner {
+  position: relative;
+  height: 132px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  margin-bottom: 16px;
+  display: flex;
+  align-items: flex-end;
+}
+.view-photo-banner img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 45%;
+}
+.vpb-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(10, 14, 22, 0.86) 0%, rgba(10, 14, 22, 0.45) 60%, rgba(10, 14, 22, 0.20) 100%);
+}
+.vpb-copy {
+  position: relative;
+  z-index: 2;
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.vpb-copy strong {
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 700;
+}
+@media (max-width: 1040px) {
+  .journey-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .journey-grid { grid-template-columns: 1fr; }
+  .journey-card { min-height: 156px; }
+  .view-photo-banner { height: 112px; }
+}
+@media print {
+  .journey-grid, .view-photo-banner, .reel-controls { display: none !important; }
+}
