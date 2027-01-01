@@ -6336,11 +6336,67 @@ h1, h2, h3, .brand-name, .brand-emblem, .hero-greet-main, .hero-greet-eyebrow, .
   .journey-grid, .view-photo-banner, .reel-controls { display: none !important; }
 }
 
-/* ─── v21: 3D Sitting Hoodie Study Buddy, Voice Talker Agent & Multi-Exam Reel ─── */
-.study-buddy {
+/* ─── v21/v22: Upper-Right 3D Hoodie Voice Coach PULAK + Bottom-Right Portal Study Buddy + 3D Depth ─── */
+/* Restored Bottom-Right Portal Study Buddy (Mikasa / Light Yagami • Portal Pages Only) */
+.portal-study-buddy {
   position: fixed;
   right: 16px;
-  bottom: calc(62px + env(safe-area-inset-bottom));
+  bottom: calc(66px + env(safe-area-inset-bottom));
+  z-index: 95;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+.portal-study-buddy .buddy-bubble {
+  position: relative;
+  max-width: 248px;
+  padding: 9px 26px 9px 12px;
+  border-radius: 12px 12px 3px 12px;
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1.5px solid color-mix(in srgb, var(--primary) 38%, var(--border));
+  box-shadow: var(--shadow-md);
+}
+.psb-avatar-btn {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2.5px solid var(--primary);
+  background: var(--surface);
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--primary) 26%, rgba(0, 0, 0, 0.22));
+  cursor: pointer;
+  overflow: visible;
+  animation: buddyBob 3.8s ease-in-out infinite;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+}
+.psb-avatar-btn:hover { transform: translateY(-2px) scale(1.08); }
+.psb-avatar-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  display: block;
+}
+@media (max-width: 760px) {
+  .portal-study-buddy { bottom: calc(74px + env(safe-area-inset-bottom)); right: 12px; }
+  .psb-avatar-btn { width: 50px; height: 50px; }
+}
+@media (min-width: 600px) and (max-width: 760px) {
+  .portal-study-buddy { bottom: calc(108px + env(safe-area-inset-bottom)); }
+}
+html[data-widgets="min"] .portal-study-buddy { bottom: calc(46px + env(safe-area-inset-bottom)); }
+@media print { .portal-study-buddy { display: none !important; } }
+
+/* Upper-Right Fixed 3D Coach PULAK (Portal + Inside Mock Exams) */
+.study-buddy.coach-upper-right {
+  position: fixed !important;
+  top: calc(68px + env(safe-area-inset-top)) !important;
+  bottom: auto !important;
+  right: 16px !important;
   z-index: 98;
   display: flex;
   flex-direction: column;
@@ -6364,15 +6420,16 @@ h1, h2, h3, .brand-name, .brand-emblem, .hero-greet-main, .hero-greet-eyebrow, .
 }
 .hoodie-buddy-canvas {
   display: block;
-  width: 130px;
-  height: 142px;
+  width: 146px;
+  height: 158px;
   cursor: pointer;
   touch-action: manipulation;
-  filter: drop-shadow(0 10px 18px rgba(10, 14, 22, 0.24));
-  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  filter: drop-shadow(0 14px 24px rgba(8, 12, 22, 0.34));
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.28s ease;
 }
 .hoodie-buddy-canvas:hover {
-  transform: translateY(-3px) scale(1.03);
+  transform: translate3d(0, -3px, 0) scale(1.04);
+  filter: drop-shadow(0 18px 28px rgba(8, 12, 22, 0.42));
 }
 .buddy-action-bar {
   display: inline-flex;
@@ -6467,32 +6524,41 @@ h1, h2, h3, .brand-name, .brand-emblem, .hero-greet-main, .hero-greet-eyebrow, .
   margin-top: 0;
 }
 
-/* Active CBT Exam placement (sits right above .exam-dock without blocking dock/palette) */
-body.in-exam .study-buddy {
-  bottom: calc(64px + env(safe-area-inset-bottom)) !important;
+/* Active CBT Exam upper-right placement for Coach PULAK (above palette, never blocks controls) */
+body.in-exam .study-buddy.coach-upper-right {
+  top: calc(60px + env(safe-area-inset-top)) !important;
+  bottom: auto !important;
   right: 14px !important;
   z-index: 98;
 }
-body.in-exam .palette-card {
-  max-height: calc(100vh - 280px);
+@media (min-width: 921px) {
+  body.in-exam:not(.coach-min) .palette-card {
+    margin-top: 176px;
+    max-height: calc(100vh - 292px);
+  }
+  body.in-exam.coach-min .palette-card {
+    margin-top: 42px;
+    max-height: calc(100vh - 180px);
+  }
 }
 @media (max-width: 720px) {
-  body.in-exam .study-buddy {
-    bottom: calc(106px + env(safe-area-inset-bottom)) !important;
+  body.in-exam .study-buddy.coach-upper-right {
+    top: calc(104px + env(safe-area-inset-top)) !important;
+    bottom: auto !important;
     right: 10px !important;
   }
 }
 
-/* Speech Bubble HUD */
+/* Speech Bubble HUD (opens cleanly downward below upper-right PULAK) */
 .study-buddy .buddy-bubble {
   max-width: 268px;
   padding: 9px 12px 10px;
-  border-radius: 12px 12px 3px 12px;
+  border-radius: 12px 3px 12px 12px;
   background: color-mix(in srgb, var(--surface) 96%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1.5px solid color-mix(in srgb, var(--primary) 35%, var(--border));
-  box-shadow: var(--shadow-md);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1.5px solid color-mix(in srgb, var(--primary) 38%, var(--border));
+  box-shadow: var(--shadow-lg);
 }
 .buddy-bubble.mood-scolding {
   border-color: var(--danger);
@@ -6549,7 +6615,8 @@ body.in-exam .palette-card {
 /* Study Buddy Interactive Voice & Coach Console Popover */
 .buddy-panel {
   width: min(326px, calc(100vw - 24px));
-  max-height: min(440px, 72vh);
+  max-height: min(410px, calc(100vh - 255px));
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -6560,7 +6627,11 @@ body.in-exam .palette-card {
   -webkit-backdrop-filter: blur(18px);
   border: 1.5px solid var(--border);
   box-shadow: var(--shadow-lg);
-  animation: buddyPop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: buddyPopDown 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes buddyPopDown {
+  from { opacity: 0; transform: translateY(-8px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 .bp-head {
   display: flex;
@@ -6785,12 +6856,77 @@ body.in-exam .palette-card {
 }
 
 @media (max-width: 1180px) {
-  .hoodie-buddy-canvas { width: 114px; height: 124px; }
+  .hoodie-buddy-canvas { width: 122px; height: 132px; }
+}
+@media (max-width: 760px) {
+  .study-buddy.coach-upper-right {
+    top: calc(104px + env(safe-area-inset-top)) !important;
+    right: 10px !important;
+  }
 }
 @media (max-width: 600px) {
-  .hoodie-buddy-canvas { width: 92px; height: 100px; }
+  .hoodie-buddy-canvas { width: 96px; height: 106px; }
   .study-buddy .buddy-bubble { max-width: 224px; font-size: 0.74rem; }
 }
 @media print {
   .study-buddy { display: none !important; }
+}
+
+/* ─── v22: Deeper 3D Elevation, Specular Glare & Silky View Transitions ─── */
+.portal-main > section:not(.hidden) {
+  animation: viewFadeSlide 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes viewFadeSlide {
+  from { opacity: 0.72; transform: translate3d(0, 8px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.hero-card.hero-card-minimal,
+.kpi-strip,
+.studio-card,
+.deck-card,
+.level-track-card,
+.mock-card.mock-row,
+.panel,
+.login-card {
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease, border-color 0.2s ease;
+}
+.hero-card.hero-card-minimal {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 4px 0 var(--surface-alt),
+    0 18px 42px rgba(15, 23, 42, 0.08) !important;
+}
+.studio-card:hover,
+.deck-card:hover,
+.level-track-card:hover {
+  transform: translate3d(0, -3px, 0);
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.10) !important;
+}
+[data-tilt3d] {
+  position: relative;
+}
+[data-tilt3d]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(280px circle at var(--hx, 50%) var(--hy, 50%), rgba(255, 255, 255, 0.18), transparent 62%);
+  transition: opacity 0.25s ease;
+}
+[data-tilt3d]:hover::after {
+  opacity: 1;
+}
+.spotlight-card::before {
+  transition: opacity 0.26s ease;
+}
+.btn, .nav-pill, .sec-filter-tab, .exam-picker-btn {
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, color 0.18s ease;
+}
+.btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
 }

@@ -34,7 +34,7 @@
     motion: true,
     sound: true,
     fontScale: "md", // "sm" | "md" | "lg"
-    avatar: "female", // "female" | "male"
+    avatar: "male", // "male" (Light) | "female" (Mikasa)
     buddyVoice: true,
     buddyLang: "auto", // "auto" | "hi" | "en"
     buddyCoach: true,
@@ -1198,16 +1198,24 @@
       const pal = getFxPalette(settings.theme);
       const tNow = Date.now() * 0.002;
       const scrollY = window.scrollY || 0;
-      const camYaw = ((fxPointer.x / Math.max(1, w)) - 0.5) * 0.35;
-      const camPitch = ((fxPointer.y / Math.max(1, h)) - 0.5) * 0.12;
+      const targetYaw = ((fxPointer.x > 0 ? fxPointer.x : w * 0.5) / Math.max(1, w) - 0.5) * 0.35;
+      const targetPitch = ((fxPointer.y > 0 ? fxPointer.y : h * 0.5) / Math.max(1, h) - 0.5) * 0.12;
+      if (typeof window.__MPHC_CAM__ !== "object") window.__MPHC_CAM__ = { yaw: 0, pitch: 0, sy: scrollY };
+      const cam = window.__MPHC_CAM__;
+      cam.yaw += (targetYaw - cam.yaw) * 0.08;
+      cam.pitch += (targetPitch - cam.pitch) * 0.08;
+      cam.sy += (scrollY - cam.sy) * 0.12;
+      const camYaw = cam.yaw;
+      const camPitch = cam.pitch;
+      const smoothScroll = cam.sy;
       const isDarkTheme = ["slate", "obsidian", "midnight", "cyber", "espresso"].includes(settings.theme);
 
-      // 1) Scroll-driven 3D Perspective Topographic Road / Grid (Expedia Route 66 vibe)
+      // 1) Scroll-driven 3D Perspective Topographic Road / Grid (lerped silk physics)
       ctx.save();
-      const horizonY = h * (0.58 + camPitch * 0.25);
-      const vanishX = w * 0.5 + camYaw * w * 0.22;
+      const horizonY = h * (0.58 + camPitch * 0.28);
+      const vanishX = w * 0.5 + camYaw * w * 0.24;
       const fov = 340;
-      const zFlow = (scrollY * 0.55 + tNow * 14) % 90;
+      const zFlow = (smoothScroll * 0.55 + tNow * 14) % 90;
       ctx.strokeStyle = isDarkTheme ? "rgba(148, 163, 184, 0.12)" : "rgba(17, 24, 39, 0.065)";
       ctx.lineWidth = 1;
       for (let gx = -9; gx <= 9; gx++) {
@@ -1238,16 +1246,14 @@
       }
       ctx.restore();
 
-      // 2) Two floating interactive 3D wireframe polyhedra (Birkar.me engineering-as-art vibe)
-      const drawWireSolid = (cx, cy, size, rx, ry, strokeClr) => {
-        const verts = [
-          [0, -1.25, 0], [1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1], [0, 1.25, 0]
-        ];
-        const edges = [
-          [0, 1], [0, 2], [0, 3], [0, 4],
-          [5, 1], [5, 2], [5, 3], [5, 4],
-          [1, 2], [2, 3], [3, 4], [4, 1]
-        ];
+      // 2) Floating interactive 3D wireframe polyhedra & 3D cube (Birkar.me engineering-as-art vibe)
+      const drawWireMesh = (cx, cy, size, rx, ry, strokeClr, isCube) => {
+        const verts = isCube
+          ? [[-0.85,-0.85,-0.85],[0.85,-0.85,-0.85],[0.85,0.85,-0.85],[-0.85,0.85,-0.85],[-0.85,-0.85,0.85],[0.85,-0.85,0.85],[0.85,0.85,0.85],[-0.85,0.85,0.85]]
+          : [[0, -1.25, 0], [1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1], [0, 1.25, 0]];
+        const edges = isCube
+          ? [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]]
+          : [[0, 1], [0, 2], [0, 3], [0, 4], [5, 1], [5, 2], [5, 3], [5, 4], [1, 2], [2, 3], [3, 4], [4, 1]];
         const cosX = Math.cos(rx), sinX = Math.sin(rx);
         const cosY = Math.cos(ry), sinY = Math.sin(ry);
         const pts = verts.map(([vx, vy, vz]) => {
@@ -1260,7 +1266,7 @@
         });
         ctx.save();
         ctx.strokeStyle = strokeClr;
-        ctx.lineWidth = 1.1;
+        ctx.lineWidth = 1.15;
         ctx.beginPath();
         edges.forEach(([a, b]) => {
           ctx.moveTo(pts[a][0], pts[a][1]);
@@ -1271,9 +1277,20 @@
       };
       if (w > 760) {
         const solidClr = isDarkTheme ? "rgba(248, 250, 252, 0.14)" : "rgba(185, 28, 28, 0.14)";
-        const scrollAngle = scrollY * 0.0022;
-        drawWireSolid(w * 0.06, h * 0.34, 46, tNow * 0.35 + scrollAngle + camPitch, tNow * 0.48 + camYaw, solidClr);
-        drawWireSolid(w * 0.94, h * 0.62, 54, -tNow * 0.28 + scrollAngle, tNow * 0.42 - camYaw, solidClr);
+        const scrollAngle = smoothScroll * 0.0022;
+        drawWireMesh(w * 0.06, h * 0.34, 46, tNow * 0.35 + scrollAngle + camPitch, tNow * 0.48 + camYaw, solidClr, false);
+        drawWireMesh(w * 0.94, h * 0.62, 48, -tNow * 0.28 + scrollAngle, tNow * 0.42 - camYaw, solidClr, true);
+        // Subtle 3D gyroscopic ring floating softly
+        ctx.save();
+        ctx.translate(w * 0.08, h * 0.72);
+        ctx.rotate(tNow * 0.22 + scrollAngle);
+        ctx.scale(1, 0.38 + Math.sin(tNow * 0.3) * 0.12);
+        ctx.strokeStyle = solidClr;
+        ctx.lineWidth = 1.15;
+        ctx.beginPath();
+        ctx.arc(0, 0, 34, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
       }
 
       // Draw ambient soft particles
@@ -1668,7 +1685,7 @@
         playSfx(slot === q.ans ? "chime" : "tap");
         renderQotdBody();
         if (typeof buddyReact === "function") {
-          buddyReact(slot === q.ans ? "correct_answer" : "wrong_answer", { q, force: true });
+          buddyReact(slot === q.ans ? "correct_answer" : "wrong_answer", { q, force: true, manual: true });
         }
       });
     });
@@ -1733,12 +1750,12 @@
     document.getElementById("gate-traps-lbl").textContent = hi ? "🛡️ ट्रैप शब्द हाइलाइट करें" : "🛡️ Highlight Trap Words";
     document.getElementById("gate-ssc-lbl").textContent = hi ? "−0.25 नेगेटिव अभ्यास" : "−0.25 Negative Practice";
     const gcLbl = document.getElementById("gate-coach-lbl");
-    if (gcLbl) gcLbl.textContent = hi ? "🎧 हुडी बडी वॉइस कोच" : "🎧 Hoodie Buddy Voice Coach";
+    if (gcLbl) gcLbl.textContent = hi ? "🎧 कोच PULAK लाइव गाइड" : "🎧 Coach PULAK Voice Feedback";
     document.getElementById("gate-fs-lbl").textContent = hi ? "⛶ फ़ुलस्क्रीन मोड" : "⛶ Enter Fullscreen";
     document.getElementById("gate-cancel-btn").textContent = hi ? "रद्द करें" : "Cancel";
     document.getElementById("gate-enter-btn").textContent = hi ? "परीक्षा हॉल में प्रवेश करें →" : "Enter Exam Hall →";
     document.getElementById("gate-rules").innerHTML = hi
-      ? `<li>एकाग्र परीक्षा हॉल: होम पेज की पृष्ठभूमि एनीमेशन रुक जाती हैं, जबकि आपका 3D हुडी स्टडी बडी कोने में मित्रवत कोच की तरह साथ रहता है।</li>
+      ? `<li>एकाग्र परीक्षा हॉल: होम पेज की पृष्ठभूमि एनीमेशन रुक जाती हैं, जबकि कोच PULAK ऊपर-दाएँ कोने में लाइव मार्गदर्शन देते हैं।</li>
          <li>विकल्प संतुलित रूप से शफ़ल होते हैं (25 A / 25 B / 25 C / 25 D) और हर क्लिक पर स्वतः सेव होते हैं।</li>
          <li>शॉर्टकट: 1–4 / A–D उत्तर, ← / → आगे-पीछे, M चिह्नित करें, P रोकें, L भाषा बदलें।</li>`
       : `<li>Focused hall mode: front-page background animations pause while your 3D Hoodie Study Buddy stays in the corner as an optional voice mentor.</li>
@@ -1821,13 +1838,8 @@
     ];
   }
   function updateBuddyMessage(advance) {
-    if (typeof buddyReact === "function") {
-      if (advance) buddyTipIdx++;
-      buddyReact("tip", { force: !!advance });
-      return;
-    }
-    const textEl = document.getElementById("buddy-text");
-    const bubble = document.getElementById("buddy-bubble");
+    const textEl = document.getElementById("portal-buddy-text");
+    const bubble = document.getElementById("portal-buddy-bubble");
     if (!textEl || !bubble) return;
     const tips = getBuddyTips();
     if (advance) {
@@ -2019,9 +2031,6 @@
     showView("home");
     if (settings.motion !== false) startFxCanvas();
     playSfx(isNew ? "success" : "chime");
-    setTimeout(() => {
-      if (typeof buddyReact === "function") buddyReact("portal_greet", { force: true });
-    }, 450);
     if (isNew) {
       launchConfetti();
       openIdCardModal();
@@ -2357,15 +2366,20 @@
   function applyAvatarArt(av) {
     const pick = av === "male" ? "male" : "female";
     settings.avatar = pick;
-    settings.buddyStyle = pick === "male" ? "kdrama" : "light";
     const bImg = document.getElementById("buddy-avatar-img");
     if (bImg) bImg.src = avatarBuddySrc(pick);
+    const lImg = document.getElementById("login-art-img");
+    if (lImg) {
+      lImg.src = avatarHeroSrc(pick);
+      lImg.alt = pick === "male"
+        ? "Light Yagami inspired male student focused at study desk"
+        : "Mikasa Ackerman crimson-scarf study buddy at night desk";
+    }
     document.querySelectorAll("[data-avatar-pick]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.avatarPick === pick);
     });
     const sel = document.getElementById("set-avatar");
     if (sel) sel.value = pick;
-    if (typeof syncBuddyUi === "function") syncBuddyUi();
   }
 
   function applyTheme(theme) {
@@ -2540,61 +2554,89 @@
         </div>
       </div>`;
 
-    const ALL_EXAM_SCENES = [
-      {
-        cats: ["ssc", "banking", "railways", "other"],
-        src: "assets/real-cbt-exam-center.jpg?v=20270102k",
-        alt: "Modern Indian CBT examination hall with desktop monitors",
-        en: "All-India CBT Examination Center",
-        hi: "अखिल भारतीय CBT परीक्षा केंद्र",
-        sub: "SSC • Banking • Railways • Judiciary CBT",
-      },
-      {
-        cats: ["upsc_def", "state"],
-        src: "assets/real-upsc-study-desk.jpg?v=20270102k",
-        alt: "Aspirant late-night study desk with atlas and textbooks",
-        en: "Civil Services & PSC Midnight Desk",
-        hi: "सिविल सेवा एवं राज्य PSC अध्ययन डेस्क",
-        sub: "UPSC • MPPSC • UPPSC • GS & CSAT",
-      },
-      {
-        cats: ["entrance", "teaching"],
-        src: "assets/real-university-hall.jpg?v=20270102k",
-        alt: "Sunlit grand university and national academy atrium",
-        en: "National Academy & Exam Atrium",
-        hi: "राष्ट्रीय अकादमी एवं प्रवेश परीक्षा हॉल",
-        sub: "CUET • CLAT • GATE • NET • Teaching",
-      },
-      {
-        cats: ["court"],
-        src: "assets/real-courthouse.jpg?v=20270102k",
+    const SCENE_MAP = {
+      court_facade: {
+        src: "assets/real-courthouse.jpg?v=20270102m",
         alt: "Heritage Indian High Court building at golden hour",
-        en: "High Court & Judicial Services",
-        hi: "उच्च न्यायालय एवं न्यायिक सेवाएँ",
-        sub: "MPHC AG-3 • Steno • Civil Judge • RO/ARO",
+        en: "High Court & Judicial Campus",
+        hi: "उच्च न्यायालय परिसर",
       },
-      {
-        cats: ["upsc_def", "court", "state"],
-        src: "assets/real-law-library.jpg?v=20270102k",
-        alt: "Classical oak heritage reference library hall",
-        en: "Reference Library & Revision Hall",
-        hi: "संदर्भ पुस्तकालय एवं गहन रिवीज़न हॉल",
-        sub: "PYQ Analysis • Concept & Mistake Vault",
+      law_library: {
+        src: "assets/real-law-library.jpg?v=20270102m",
+        alt: "Classical oak heritage law library hall",
+        en: "Heritage Law Library",
+        hi: "विधि संदर्भ पुस्तकालय",
       },
-      {
-        cats: ["ssc", "court", "other"],
-        src: "assets/real-typing-hall.jpg?v=20270102k",
-        alt: "Hands typing on mechanical keyboard at walnut study desk",
-        en: "Typing, Coding & Skill Test Studio",
-        hi: "टाइपिंग व कौशल परीक्षा स्टूडियो",
-        sub: "Live WPM • Hindi/English • Steno Dictation",
+      typing_studio: {
+        src: "assets/real-typing-hall.jpg?v=20270102m",
+        alt: "Hands typing on mechanical keyboard at study desk",
+        en: "Typing & Steno Skill Hall",
+        hi: "टाइपिंग एवं स्टेनो हॉल",
       },
-    ];
-    const prioritizedScenes = ALL_EXAM_SCENES.slice().sort((a, b) => {
-      const am = a.cats.includes(activeMeta.cat) ? 0 : 1;
-      const bm = b.cats.includes(activeMeta.cat) ? 0 : 1;
-      return am - bm;
-    });
+      cbt_center: {
+        src: "assets/real-cbt-exam-center.jpg?v=20270102m",
+        alt: "Modern Indian CBT online examination hall",
+        en: "Online CBT Test Center",
+        hi: "ऑनलाइन CBT परीक्षा केंद्र",
+      },
+      banking_desk: {
+        src: "assets/real-banking-prep.jpg?v=20270102m",
+        alt: "Banking, finance and quantitative aptitude study desk",
+        en: "Banking & Finance Analytics Desk",
+        hi: "बैंकिंग एवं वित्तीय अध्ययन डेस्क",
+      },
+      railways_desk: {
+        src: "assets/real-railways-prep.jpg?v=20270102m",
+        alt: "Technical engineering and railways study workspace",
+        en: "Railways & Technical Prep Desk",
+        hi: "रेलवे एवं तकनीकी अभ्यास डेस्क",
+      },
+      upsc_desk: {
+        src: "assets/real-upsc-study-desk.jpg?v=20270102m",
+        alt: "Late-night Civil Services and PSC study desk with Indian atlas",
+        en: "Civil Services & GS Study Desk",
+        hi: "सिविल सेवा एवं GS अध्ययन डेस्क",
+      },
+      university_hall: {
+        src: "assets/real-university-hall.jpg?v=20270102m",
+        alt: "Sunlit grand academy and university examination atrium",
+        en: "National Academy & Exam Atrium",
+        hi: "राष्ट्रीय अकादमी एवं परीक्षा हॉल",
+      },
+      classic_desk: {
+        src: "assets/real-study-desk.jpg?v=20270102m",
+        alt: "Sunlit wooden study desk with reference volumes",
+        en: "Focused Study Chambers",
+        hi: "एकाग्र अध्ययन कक्ष",
+      },
+    };
+    const getExamCategoryScenes = (meta) => {
+      const cat = meta.cat || "court";
+      const id = meta.id || "";
+      if (cat === "court") {
+        if (id === "mp-civil-judge") return [SCENE_MAP.court_facade, SCENE_MAP.law_library];
+        return [SCENE_MAP.court_facade, SCENE_MAP.law_library, SCENE_MAP.typing_studio];
+      }
+      if (cat === "banking") return [SCENE_MAP.banking_desk, SCENE_MAP.cbt_center];
+      if (cat === "railways") return [SCENE_MAP.railways_desk, SCENE_MAP.cbt_center];
+      if (cat === "ssc") {
+        return /steno|chsl|sel/.test(id)
+          ? [SCENE_MAP.cbt_center, SCENE_MAP.typing_studio]
+          : [SCENE_MAP.cbt_center, SCENE_MAP.classic_desk];
+      }
+      if (cat === "upsc_def") return [SCENE_MAP.upsc_desk, SCENE_MAP.university_hall];
+      if (cat === "state") return [SCENE_MAP.upsc_desk, SCENE_MAP.cbt_center];
+      if (cat === "teaching") return [SCENE_MAP.university_hall, SCENE_MAP.classic_desk];
+      if (cat === "entrance") {
+        if (id === "clat") return [SCENE_MAP.law_library, SCENE_MAP.court_facade];
+        if (id === "cat") return [SCENE_MAP.banking_desk, SCENE_MAP.university_hall];
+        return [SCENE_MAP.university_hall, SCENE_MAP.cbt_center];
+      }
+      if (/isro-drdo/.test(id)) return [SCENE_MAP.railways_desk, SCENE_MAP.cbt_center];
+      if (/epfo|esic/.test(id)) return [SCENE_MAP.cbt_center, SCENE_MAP.typing_studio];
+      return [SCENE_MAP.cbt_center, SCENE_MAP.classic_desk];
+    };
+    const prioritizedScenes = getExamCategoryScenes(activeMeta);
     const buildExamReelHtml = (chipsHtml) => `
       <div class="hero-art-frame hero-reel-frame" id="hero-art-tilt" data-tilt3d="1">
         <div class="reel-slides" id="hero-reel-slides">
@@ -2616,45 +2658,53 @@
         <div class="reel-progress-bar"><div class="reel-progress-fill" id="hero-reel-progress"></div></div>
         <div class="hero-float-chips">${chipsHtml}</div>
       </div>`;
-    const buildJourneyRealmsHtml = (isLiveTrack) => `
+    const buildJourneyRealmsHtml = (isLiveTrack) => {
+      const cat = activeMeta.cat || "court";
+      const s0 = prioritizedScenes[0] || SCENE_MAP.cbt_center;
+      const s1 = prioritizedScenes[1] || s0;
+      const s2 = prioritizedScenes[2] || (cat === "court" ? SCENE_MAP.classic_desk : s0);
+      const s3 = SCENE_MAP.typing_studio;
+      const catTitle = hi ? (activeMeta.hi || activeMeta.name) : activeMeta.name;
+      return `
       <div class="section-heading-row editorial-heading">
-        <h2><span class="sec-idx">00</span>${hi ? "अखिल भारतीय प्रतियोगी परीक्षा संसार — 4 अध्याय" : "All-Exam Aspirant Realms — 3D Interactive"}</h2>
-        <span>${hi ? "सभी परीक्षाओं के लिए 3D अनुभव" : "SSC • UPSC • Banking • Court • Entrance"}</span>
+        <h2><span class="sec-idx">00</span>${escapeHtml(catTitle)} — ${hi ? "3D परीक्षा चरण" : "Interactive 3D Exam Track"}</h2>
+        <span>${hi ? "चयनित परीक्षा के अनुसार दृश्य" : "Curated for selected exam"}</span>
       </div>
       <div class="journey-grid">
         <button type="button" class="journey-card reveal-on-scroll" data-tilt3d="1" data-journey-action="${isLiveTrack ? "lvl-1" : "quick10"}">
-          <div class="journey-media"><img src="assets/real-cbt-exam-center.jpg?v=20270102k" alt="Modern Indian CBT examination hall" /></div>
+          <div class="journey-media"><img src="${s0.src}" alt="${escapeHtml(s0.alt)}" /></div>
           <div class="journey-overlay">
-            <span class="journey-tag">CBT ARENA • SPEED TEST</span>
-            <strong>${hi ? "SSC / बैंकिंग / रेलवे / कोर्ट CBT" : "Online CBT Exam Center"}</strong>
-            <span>${hi ? (isLiveTrack ? "लेवल 1 • मूल गति व सटीकता" : "10-प्रश्न त्वरित स्प्रिंट आज़माएँ") : (isLiveTrack ? "Mocks 1 & 6 • Core Speed" : "Launch 10-Q CBT Sprint")} →</span>
+            <span class="journey-tag">${isLiveTrack ? "STAGE 01 • LEVEL 1" : "STAGE 01 • WARM-UP"}</span>
+            <strong>${escapeHtml(hi ? s0.hi : s0.en)}</strong>
+            <span>${hi ? (isLiveTrack ? "लेवल 1 • मूल गति व सटीकता" : "10-प्रश्न त्वरित स्प्रिंट") : (isLiveTrack ? "Mocks 1 & 6 • Core Speed" : "Launch 10-Q CBT Sprint")} →</span>
           </div>
         </button>
         <button type="button" class="journey-card reveal-on-scroll" data-tilt3d="1" data-journey-action="${isLiveTrack ? "lvl-2" : "flashcards"}">
-          <div class="journey-media"><img src="assets/real-upsc-study-desk.jpg?v=20270102k" alt="Late-night aspirant desk for civil services and PSC" /></div>
+          <div class="journey-media"><img src="${s1.src}" alt="${escapeHtml(s1.alt)}" /></div>
           <div class="journey-overlay">
-            <span class="journey-tag">CIVIL &amp; STATE PSC • STANDARD</span>
-            <strong>${hi ? "UPSC / राज्य PSC एवं कोर GS" : "Midnight Scholar Desk"}</strong>
-            <span>${hi ? (isLiveTrack ? "लेवल 2 • मानक अभ्यास सेट" : "30 द्विभाषी फ़्लैशकार्ड दोहराएँ") : (isLiveTrack ? "Mocks 2, 4, 7, 8, 10" : "Spaced-Repetition Deck")} →</span>
+            <span class="journey-tag">${isLiveTrack ? "STAGE 02 • LEVEL 2" : "STAGE 02 • REVISION"}</span>
+            <strong>${escapeHtml(hi ? s1.hi : s1.en)}</strong>
+            <span>${hi ? (isLiveTrack ? "लेवल 2 • मानक अभ्यास सेट" : "30 फ़्लैशकार्ड दोहराएँ") : (isLiveTrack ? "Mocks 2, 4, 7, 8, 10" : "Spaced-Repetition Deck")} →</span>
           </div>
         </button>
         <button type="button" class="journey-card reveal-on-scroll" data-tilt3d="1" data-journey-action="${isLiveTrack ? "lvl-3" : "blueprint"}">
-          <div class="journey-media"><img src="assets/real-university-hall.jpg?v=20270102k" alt="National academy and university examination atrium" /></div>
+          <div class="journey-media"><img src="${s2.src}" alt="${escapeHtml(s2.alt)}" /></div>
           <div class="journey-overlay">
-            <span class="journey-tag">ACADEMY &amp; ENTRANCE • APEX</span>
-            <strong>${hi ? "न्यायिक, प्रवेश व उच्च स्तरीय मॉक" : "Grand Exam &amp; Lecture Atrium"}</strong>
-            <span>${hi ? (isLiveTrack ? "लेवल 3 • चैलेंजर रैंक सेट" : "परीक्षा ब्लूप्रिंट व रणनीति देखें") : (isLiveTrack ? "Mocks 3, 5 & 9 • Challenger" : "Exam Blueprint & Strategy")} →</span>
+            <span class="journey-tag">${isLiveTrack ? "STAGE 03 • LEVEL 3" : "STAGE 03 • BLUEPRINT"}</span>
+            <strong>${escapeHtml(hi ? s2.hi : s2.en)}</strong>
+            <span>${hi ? (isLiveTrack ? "लेवल 3 • चैलेंजर रैंक सेट" : "परीक्षा पैटर्न व रणनीति") : (isLiveTrack ? "Mocks 3, 5 & 9 • Challenger" : "Exam Strategy & Pattern")} →</span>
           </div>
         </button>
         <button type="button" class="journey-card reveal-on-scroll" data-tilt3d="1" data-journey-action="typing">
-          <div class="journey-media"><img src="assets/real-typing-hall.jpg?v=20270102k" alt="Hands typing at tactile mechanical keyboard" /></div>
+          <div class="journey-media"><img src="${s3.src}" alt="${escapeHtml(s3.alt)}" /></div>
           <div class="journey-overlay">
-            <span class="journey-tag">SKILL &amp; SPEED • ALL EXAMS</span>
-            <strong>${hi ? "टाइपिंग, स्टेनो व ऑडियो लैब" : "Typing &amp; Audio Dictation Hall"}</strong>
+            <span class="journey-tag">STAGE 04 • SKILL STUDIO</span>
+            <strong>${escapeHtml(hi ? s3.hi : s3.en)}</strong>
             <span>${hi ? "लाइव WPM एवं ऑडियो अभ्यास" : "Live WPM & Audio Dictation"} →</span>
           </div>
         </button>
       </div>`;
+    };
 
     // Strictly hide MPHC mocks whenever a different exam is selected
     if (!activeMeta.live) {
@@ -3659,7 +3709,7 @@
     const ebBtn = document.getElementById("exam-buddy-toggle-btn");
     if (ebBtn) {
       const coachOn = sess.coach !== false;
-      ebBtn.textContent = coachOn ? "🎧 Buddy ON" : "🎧 Strict";
+      ebBtn.textContent = coachOn ? "🎧 PULAK ON" : "🎧 Strict";
       ebBtn.classList.toggle("btn-soft", coachOn);
     }
     updateExamTimerDom();
@@ -5582,7 +5632,7 @@
       if (typeof syncBuddyUi === "function") syncBuddyUi();
       playSfx("tap");
       toast(activeExam.sess.coach
-        ? (settings.lang === "hi" ? "🎧 हुडी बडी लाइव कोच चालू" : "🎧 Hoodie Buddy Live Coach ON")
+        ? (settings.lang === "hi" ? "🎧 कोच PULAK लाइव गाइड चालू" : "🎧 Coach PULAK Live Feedback ON")
         : (settings.lang === "hi" ? "🤫 स्ट्रिक्ट साइलेंट मोड (केवल समय अलर्ट)" : "🤫 Strict Mode (Timer alerts only)"));
     });
     document.getElementById("exam-font-btn").addEventListener("click", () => {
@@ -6958,8 +7008,7 @@
     const dotEl = document.getElementById("buddy-mood-dot");
     if (txtEl) txtEl.textContent = bubbleText;
     if (tagEl) {
-      const persona = settings.buddyStyle === "kdrama" ? "MIN-JUN" : settings.buddyStyle === "cyber" ? "KAI" : "REN";
-      tagEl.textContent = `🎧 ${persona} • ${langCode === "hi" ? "हिंदी DOST" : "COACH"}`;
+      tagEl.textContent = `🎧 PULAK • ${langCode === "hi" ? "हिंदी COACH" : "COACH"}`;
     }
     if (bubble) {
       bubble.classList.remove("hidden", "mood-scolding", "mood-warning", "mood-happy", "mood-speaking");
@@ -6978,9 +7027,12 @@
       buddyMin = false;
       try { localStorage.setItem("mphc_buddy_min", "0"); } catch (_) {}
       if (sb) sb.classList.remove("is-min");
+      document.body.classList.remove("coach-min");
     }
 
-    if (settings.buddyVoice !== false && !o.silent && "speechSynthesis" in window) {
+    // Strict guard: speak out loud ONLY during mock/exam sessions OR explicit user chat/replay (never on login/refresh)
+    const shouldSpeakVoice = settings.buddyVoice !== false && !o.silent && (Boolean(activeExam) || Boolean(o.manual));
+    if (shouldSpeakVoice && "speechSynthesis" in window) {
       try {
         window.speechSynthesis.cancel();
         if (buddySpeechEndTimer) clearTimeout(buddySpeechEndTimer);
@@ -7156,13 +7208,13 @@
 
     if (eventType === "exam_start") {
       const msg = pickMsg([{
-        bubbleHi: `ऑल द बेस्ट ${name}! मैं यहीं कोने में हूँ — शांत रहो और फोकस से हल करो।`,
-        bubbleHinglish: `All the best ${name}! Main yahin corner me hoon — calm rehke phod do!`,
-        ttsHi: `ऑल द बेस्ट ${name}! मैं यहीं कोने में बैठा हूँ — शांत मन से हल करो!`,
-        en: `You've got this, ${name}! I'm right here—watch traps and pace cleanly.`,
-        ttsEn: `You've got this, ${name}! I'm right here in the corner—watch traps and keep a steady pace.`,
+        bubbleHi: `ऑल द बेस्ट ${name}! मैं यहीं ऊपर-दाएँ कोने में हूँ — शांत रहो और फोकस से हल करो।`,
+        bubbleHinglish: `All the best ${name}! Main PULAK yahin corner me hoon — calm rehke phod do!`,
+        ttsHi: `ऑल द बेस्ट ${name}! मैं पुलक यहीं कोने में हूँ — शांत मन से हल करो!`,
+        en: `You've got this, ${name}! I'm PULAK, right here—watch traps and pace cleanly.`,
+        ttsEn: `You've got this, ${name}! I'm Pulak right here—watch traps and keep a steady pace.`,
       }]);
-      buddySpeak(msg.bubble, msg.tts, lang, "happy", { logChat: true });
+      buddySpeak(msg.bubble, msg.tts, lang, "happy", { logChat: true, manual: !!c.manual });
       return;
     }
 
@@ -7215,7 +7267,7 @@
     // Default rotating study tip
     const tips = getBuddyTips();
     const tipTxt = tips[buddyTipIdx % tips.length];
-    buddySpeak(tipTxt, tipTxt, lang, "thinking", { logChat: false });
+    buddySpeak(tipTxt, tipTxt, lang, "thinking", { logChat: false, manual: !!c.manual, silent: !c.manual });
   }
 
   function askStudyBuddy(rawInput) {
@@ -7295,13 +7347,14 @@
 
     const bubble = lang === "hi" ? (uiHi ? replyHi : replyHinglish) : replyEn;
     const tts = lang === "hi" ? replyHi : replyEn;
-    buddySpeak(bubble, tts, lang, mood, { logChat: true, durationMs: 7000 });
+    buddySpeak(bubble, tts, lang, mood, { logChat: true, manual: true, durationMs: 7000 });
   }
 
   function syncBuddyUi() {
     const sb = document.getElementById("study-buddy");
     if (!sb) return;
     sb.classList.toggle("is-min", !!buddyMin);
+    document.body.classList.toggle("coach-min", !!buddyMin);
     const vBtn = document.getElementById("buddy-voice-toggle");
     const vMini = document.getElementById("buddy-voice-mini");
     const voiceOn = settings.buddyVoice !== false;
@@ -7325,10 +7378,8 @@
     document.querySelectorAll("[data-buddy-style]").forEach((b) => b.classList.toggle("active", b.dataset.buddyStyle === st));
     const pName = document.getElementById("buddy-panel-name");
     const bLbl = document.getElementById("buddy-btn-label");
-    const persona = st === "kdrama" ? "Min-jun • K-Drama Buddy" : st === "cyber" ? "Kai • Study Prodigy" : "Ren • Hoodie Strategist";
-    const shortName = st === "kdrama" ? "Min-jun" : st === "cyber" ? "Kai" : "Ren";
-    if (pName) pName.textContent = persona;
-    if (bLbl) bLbl.textContent = buddyMin ? `${shortName} +` : shortName;
+    if (pName) pName.textContent = "PULAK • Hoodie Strategist";
+    if (bLbl) bLbl.textContent = buddyMin ? "PULAK +" : "PULAK";
     const minBtn = document.getElementById("buddy-min-btn");
     if (minBtn) minBtn.textContent = buddyMin ? "+" : "−";
   }
@@ -7347,6 +7398,14 @@
     const chatForm = document.getElementById("buddy-chat-form");
     const chatInput = document.getElementById("buddy-chat-input");
     const micBtn = document.getElementById("buddy-mic-btn");
+    const pBuddyBtn = document.getElementById("portal-buddy-btn");
+    const pBuddyClose = document.getElementById("portal-buddy-close");
+
+    if (pBuddyBtn) pBuddyBtn.addEventListener("click", () => { playSfx("chime"); updateBuddyMessage(true); });
+    if (pBuddyClose) pBuddyClose.addEventListener("click", () => {
+      const pb = document.getElementById("portal-buddy-bubble");
+      if (pb) pb.classList.add("hidden");
+    });
 
     const togglePanel = (forceState) => {
       buddyPanelOpen = forceState !== undefined ? !!forceState : !buddyPanelOpen;
@@ -7358,8 +7417,8 @@
       if (buddyPanelOpen && !buddyChatLog.length) {
         const hi = resolveBuddyLang() === "hi";
         appendBuddyChat("buddy", hi
-          ? "नमस्ते! मैं तुम्हारा 3D हुडी स्टडी बडी हूँ — कोई भी डाउट, कमज़ोरी या रिवीज़न पूछो!"
-          : "Hey! I'm your 3D Hoodie Study Buddy. Ask about weak topics, revision tricks, or timer!");
+          ? "नमस्ते! मैं PULAK हूँ — परीक्षा के दौरान गलत उत्तर और समय पर लाइव गाइड करूँगा। अभी कोई सवाल पूछो!"
+          : "Hey! I'm PULAK, your 3D Hoodie Coach. I stay quiet here and coach live during mocks — ask me anything anytime!");
       }
       syncBuddyUi();
       playSfx("tap");
@@ -7373,7 +7432,7 @@
     });
     if (replayBtn) replayBtn.addEventListener("click", () => {
       if (buddyLastSpeech.bubble) {
-        buddySpeak(buddyLastSpeech.bubble, buddyLastSpeech.tts, buddyLastSpeech.lang, buddyLastSpeech.mood, { force: true });
+        buddySpeak(buddyLastSpeech.bubble, buddyLastSpeech.tts, buddyLastSpeech.lang, buddyLastSpeech.mood, { force: true, manual: true });
       }
     });
 
@@ -7384,7 +7443,7 @@
       playSfx("tap");
       if (settings.buddyVoice) {
         const lang = resolveBuddyLang();
-        buddySpeak(lang === "hi" ? "आवाज़ चालू है यार — चलो पढ़ते हैं!" : "Voice talker active—let's study sharp!", lang === "hi" ? "आवाज़ चालू है यार — चलो पढ़ते हैं!" : "Voice talker active—let's study sharp!", lang, "happy");
+        buddySpeak(lang === "hi" ? "आवाज़ चालू है यार — मॉक में साथ दूँगा!" : "Voice ON — I'm ready to coach during your mock!", lang === "hi" ? "आवाज़ चालू है यार — मॉक में साथ दूँगा!" : "Voice on—ready to coach during your mock!", lang, "happy", { manual: true });
       } else {
         try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch (_) {}
         buddyIsSpeaking = false;
@@ -7423,7 +7482,14 @@
         saveJson(STORE.settings, settings);
         syncBuddyUi();
         playSfx("tap");
-        buddyReact("portal_greet", { force: true, speakGreet: true });
+        const l = resolveBuddyLang();
+        buddySpeak(
+          l === "hi" ? "हिंदी मोड सेट! अब मॉक में ऐसे ही बात करूँगा।" : "English Coach ready for your next mock!",
+          l === "hi" ? "हिंदी मोड सेट! अब मॉक में ऐसे ही बात करूँगा।" : "English Coach ready for your next mock!",
+          l,
+          "happy",
+          { manual: true }
+        );
       });
     });
 
@@ -7492,14 +7558,11 @@
     }
 
     if (cvs) {
-      let clickReactAt = 0;
       cvs.addEventListener("pointerdown", () => {
-        clickReactAt = Date.now();
         buddyMood = "happy";
         buddyMoodUntil = Date.now() + 2000;
         playSfx("chime");
-        if (!buddyPanelOpen) togglePanel(true);
-        else buddyReact("tip", { force: true });
+        togglePanel(!buddyPanelOpen);
       });
     }
     if ("speechSynthesis" in window && typeof window.speechSynthesis.addEventListener === "function") {
@@ -7514,103 +7577,109 @@
     const ctx = cvs.getContext("2d");
     const size = () => {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const cw = Math.max(84, cvs.clientWidth || 130);
-      const ch = Math.max(92, cvs.clientHeight || 142);
+      const cw = Math.max(92, cvs.clientWidth || 146);
+      const ch = Math.max(100, cvs.clientHeight || 158);
       const tw = Math.round(cw * dpr);
       const th = Math.round(ch * dpr);
       if (cvs.width !== tw || cvs.height !== th) {
         cvs.width = tw;
         cvs.height = th;
       }
-      ctx.setTransform((cw / 130) * dpr, 0, 0, (ch / 142) * dpr, 0, 0);
+      ctx.setTransform((cw / 146) * dpr, 0, 0, (ch / 158) * dpr, 0, 0);
     };
     size();
     window.addEventListener("resize", size);
 
     const STYLES = {
       light: {
-        hair: "#3b1d12", hairHi: "#7c4228", hairShade: "#1c0d07",
-        eye: "#b45309", eyeHi: "#f59e0b",
-        hoodMain: "#1c1f29", hoodHi: "#2e3446", hoodDark: "#0b0d14",
-        rim: "#f43f5e", jean: "#1e293b", jeanDark: "#0f172a", shoe: "#e2e8f0",
+        hair: "#3c1d11", hairHi: "#8b4b2c", hairShade: "#1b0b05",
+        eye: "#b45309", eyeHi: "#fbbf24",
+        hoodMain: "#1c1f2b", hoodHi: "#32394f", hoodDark: "#0b0d14",
+        rim: "#f43f5e", laptopGlow: "#38bdf8", jean: "#1e293b", jeanDark: "#0f172a", shoe: "#f1f5f9",
       },
       kdrama: {
-        hair: "#111624", hairHi: "#475569", hairShade: "#070910",
+        hair: "#121726", hairHi: "#475569", hairShade: "#070910",
         eye: "#1d4ed8", eyeHi: "#60a5fa",
-        hoodMain: "#1e293b", hoodHi: "#334155", hoodDark: "#0f172a",
-        rim: "#38bdf8", jean: "#1f2937", jeanDark: "#111827", shoe: "#f8fafc",
+        hoodMain: "#1f2a3c", hoodHi: "#384a66", hoodDark: "#0e1522",
+        rim: "#38bdf8", laptopGlow: "#38bdf8", jean: "#1f2937", jeanDark: "#111827", shoe: "#ffffff",
       },
       cyber: {
         hair: "#2b2740", hairHi: "#818cf8", hairShade: "#131120",
         eye: "#6d28d9", eyeHi: "#c084fc",
-        hoodMain: "#1d1b2e", hoodHi: "#312e52", hoodDark: "#0d0c18",
-        rim: "#a78bfa", jean: "#1e1b33", jeanDark: "#0f0e1c", shoe: "#e0e7ff",
+        hoodMain: "#1e1b33", hoodHi: "#342f59", hoodDark: "#0d0b1a",
+        rim: "#a78bfa", laptopGlow: "#c084fc", jean: "#1e1b33", jeanDark: "#0f0e1c", shoe: "#e0e7ff",
       },
     };
 
-    let blinkCooldown = 140;
+    let blinkCooldown = 135;
     let t = 0;
 
     const drawIsoPedestal = (x, y, rimClr, breath) => {
       ctx.save();
-      // Drop shadow under 3D cube
-      const sg = ctx.createRadialGradient(x, y + 18, 2, x, y + 18, 46);
-      sg.addColorStop(0, "rgba(0,0,0,0.42)");
+      const sg = ctx.createRadialGradient(x, y + 20, 4, x, y + 20, 56);
+      sg.addColorStop(0, "rgba(0,0,0,0.46)");
       sg.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = sg;
       ctx.beginPath();
-      ctx.ellipse(x, y + 17, 46, 11, 0, 0, Math.PI * 2);
+      ctx.ellipse(x, y + 19, 54, 13, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      const dy = breath * 0.4;
-      // Top isometric face
+      const dy = breath * 0.45;
+      // Top illuminated bevelled platform
       ctx.beginPath();
-      ctx.moveTo(x, y - 16 + dy);
-      ctx.lineTo(x + 44, y - 2 + dy);
-      ctx.lineTo(x, y + 12 + dy);
-      ctx.lineTo(x - 44, y - 2 + dy);
+      ctx.moveTo(x, y - 18 + dy);
+      ctx.lineTo(x + 52, y - 1 + dy);
+      ctx.lineTo(x, y + 15 + dy);
+      ctx.lineTo(x - 52, y - 1 + dy);
       ctx.closePath();
-      const topG = ctx.createLinearGradient(x - 44, y - 16, x + 44, y + 12);
-      topG.addColorStop(0, "#334155");
-      topG.addColorStop(1, "#1e293b");
+      const topG = ctx.createLinearGradient(x - 52, y - 18, x + 52, y + 15);
+      topG.addColorStop(0, "#3b475c");
+      topG.addColorStop(0.5, "#1e293b");
+      topG.addColorStop(1, "#0f172a");
       ctx.fillStyle = topG;
       ctx.fill();
 
-      // Left lit face
+      // Front-left face
       ctx.beginPath();
-      ctx.moveTo(x - 44, y - 2 + dy);
-      ctx.lineTo(x, y + 12 + dy);
-      ctx.lineTo(x, y + 23 + dy);
-      ctx.lineTo(x - 44, y + 9 + dy);
+      ctx.moveTo(x - 52, y - 1 + dy);
+      ctx.lineTo(x, y + 15 + dy);
+      ctx.lineTo(x, y + 27 + dy);
+      ctx.lineTo(x - 52, y + 11 + dy);
       ctx.closePath();
-      ctx.fillStyle = "#182234";
+      ctx.fillStyle = "#162032";
       ctx.fill();
 
-      // Right shaded face
+      // Front-right shaded face
       ctx.beginPath();
-      ctx.moveTo(x + 44, y - 2 + dy);
-      ctx.lineTo(x, y + 12 + dy);
-      ctx.lineTo(x, y + 23 + dy);
-      ctx.lineTo(x + 44, y + 9 + dy);
+      ctx.moveTo(x + 52, y - 1 + dy);
+      ctx.lineTo(x, y + 15 + dy);
+      ctx.lineTo(x, y + 27 + dy);
+      ctx.lineTo(x + 52, y + 11 + dy);
       ctx.closePath();
-      ctx.fillStyle = "#0d1320";
+      ctx.fillStyle = "#0a101d";
       ctx.fill();
 
-      // Glowing 3D neon seam around bevel
+      // Neon perimeter rim
       ctx.strokeStyle = rimClr;
-      ctx.globalAlpha = 0.72;
-      ctx.lineWidth = 1.4;
+      ctx.shadowColor = rimClr;
+      ctx.shadowBlur = 7;
+      ctx.globalAlpha = 0.86;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(x - 44, y - 2 + dy);
-      ctx.lineTo(x, y + 12 + dy);
-      ctx.lineTo(x + 44, y - 2 + dy);
+      ctx.moveTo(x - 52, y - 1 + dy);
+      ctx.lineTo(x, y + 15 + dy);
+      ctx.lineTo(x + 52, y - 1 + dy);
       ctx.stroke();
       ctx.restore();
     };
 
-    const drawHoloSolid = (cx, cy, sizeRad, rx, ry, color) => {
-      const verts = [[0, -1.25, 0], [1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1], [0, 1.25, 0]];
-      const edges = [[0, 1], [0, 2], [0, 3], [0, 4], [5, 1], [5, 2], [5, 3], [5, 4], [1, 2], [2, 3], [3, 4], [4, 1]];
+    const drawHoloMesh = (cx, cy, sizeRad, rx, ry, color, isCube) => {
+      const verts = isCube
+        ? [[-0.8,-0.8,-0.8],[0.8,-0.8,-0.8],[0.8,0.8,-0.8],[-0.8,0.8,-0.8],[-0.8,-0.8,0.8],[0.8,-0.8,0.8],[0.8,0.8,0.8],[-0.8,0.8,0.8]]
+        : [[0, -1.25, 0], [1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1], [0, 1.25, 0]];
+      const edges = isCube
+        ? [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]]
+        : [[0, 1], [0, 2], [0, 3], [0, 4], [5, 1], [5, 2], [5, 3], [5, 4], [1, 2], [2, 3], [3, 4], [4, 1]];
       const cX = Math.cos(rx), sX = Math.sin(rx), cY = Math.cos(ry), sY = Math.sin(ry);
       const pts = verts.map(([vx, vy, vz]) => {
         const x1 = vx * cY - vz * sY;
@@ -7623,8 +7692,8 @@
       ctx.save();
       ctx.strokeStyle = color;
       ctx.shadowColor = color;
-      ctx.shadowBlur = 6;
-      ctx.lineWidth = 1.25;
+      ctx.shadowBlur = 7;
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
       edges.forEach(([a, b]) => { ctx.moveTo(pts[a][0], pts[a][1]); ctx.lineTo(pts[b][0], pts[b][1]); });
       ctx.stroke();
@@ -7635,8 +7704,8 @@
       const sb = document.getElementById("study-buddy");
       if (sb && !sb.classList.contains("hidden") && !buddyMin) {
         size();
-        ctx.clearRect(0, 0, 130, 142);
-        t += 0.045;
+        ctx.clearRect(0, 0, 146, 158);
+        t += 0.046;
 
         const now = Date.now();
         const activeMood = buddyIsSpeaking ? (buddyMood === "scolding" || buddyMood === "warning" ? buddyMood : "speaking")
@@ -7647,372 +7716,465 @@
           : activeMood === "warning" ? "#f59e0b"
           : activeMood === "happy" ? "#10b981"
           : st.rim;
+        const scrClr = activeMood === "scolding" ? "#fb7185" : st.laptopGlow;
 
-        const breath = Math.sin(t * 0.9) * 1.4;
-        const headBob = activeMood === "scolding" ? Math.sin(t * 3.1) * 1.2 : breath * 0.85;
+        const breath = Math.sin(t * 0.9) * 1.45;
+        const headBob = activeMood === "scolding" ? Math.sin(t * 3.2) * 1.3 : breath * 0.82;
 
-        // Blink timer
         blinkCooldown--;
         const isBlink = blinkCooldown <= 0 && blinkCooldown > -7;
-        if (blinkCooldown < -7) blinkCooldown = 110 + Math.floor(Math.random() * 140);
+        if (blinkCooldown < -7) blinkCooldown = 108 + Math.floor(Math.random() * 145);
 
-        // Gaze offset toward cursor
         const rect = cvs.getBoundingClientRect();
-        const dxG = fxPointer.x > 0 ? Math.max(-1, Math.min(1, (fxPointer.x - (rect.left + rect.width * 0.5)) / 240)) : -0.25;
-        const dyG = fxPointer.y > 0 ? Math.max(-1, Math.min(1, (fxPointer.y - (rect.top + rect.height * 0.35)) / 240)) : 0;
+        const dxG = fxPointer.x > 0 ? Math.max(-1, Math.min(1, (fxPointer.x - (rect.left + rect.width * 0.5)) / 220)) : -0.22;
+        const dyG = fxPointer.y > 0 ? Math.max(-1, Math.min(1, (fxPointer.y - (rect.top + rect.height * 0.35)) / 220)) : 0;
 
-        // 1) Orbiting 3D Holo-Diamond (background upper-left)
-        drawHoloSolid(20, 34 + Math.sin(t * 1.1) * 3, 10, t * 0.7, t * 0.95, auraClr);
+        // 1) Two orbiting 3D geometric frames (Octahedron + Wire Cube)
+        drawHoloMesh(20, 36 + Math.sin(t * 1.1) * 3, 10, t * 0.75, t * 1.0, auraClr, false);
+        drawHoloMesh(126, 46 + Math.cos(t * 0.9) * 2.5, 8.5, -t * 0.6, t * 0.8, scrClr, true);
 
-        // 2) Mood Aura Halo behind hoodie
+        // 2) Mood Aura Halo
         ctx.save();
-        const aura = ctx.createRadialGradient(67, 68, 8, 67, 68, 52);
-        aura.addColorStop(0, auraClr + "44");
+        const aura = ctx.createRadialGradient(74, 74, 10, 74, 74, 62);
+        aura.addColorStop(0, auraClr + "4a");
         aura.addColorStop(1, "rgba(0,0,0,0)");
         ctx.fillStyle = aura;
         ctx.beginPath();
-        ctx.arc(67, 68, 52, 0, Math.PI * 2);
+        ctx.arc(74, 74, 62, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
 
-        // 3) 3D Isometric Desk Pedestal
-        drawIsoPedestal(66, 114, auraClr, breath * 0.4);
+        // 3) 3D Isometric Desk Platform
+        drawIsoPedestal(74, 126, auraClr, breath * 0.4);
 
-        // 4) Sitting Legs + Sneakers on 3D Pedestal
+        const by = 90 + breath * 0.6;
+        const hy = 56 + headBob;
+
+        // 4) Ergonomic High-Back Studio Chair silhouette behind PULAK
         ctx.save();
-        const by = 82 + breath * 0.6;
+        const chairG = ctx.createLinearGradient(50, hy - 22, 98, by + 18);
+        chairG.addColorStop(0, "#273043");
+        chairG.addColorStop(1, "#0f1522");
+        ctx.fillStyle = chairG;
+        ctx.strokeStyle = "rgba(8, 10, 16, 0.82)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(52, hy - 14);
+        ctx.quadraticCurveTo(74, hy - 34, 96, hy - 14);
+        ctx.lineTo(100, by + 12);
+        ctx.lineTo(48, by + 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Gaming chair side wing accent stripe
+        ctx.strokeStyle = auraClr;
+        ctx.globalAlpha = 0.55;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(54, hy - 4);
+        ctx.lineTo(52, by + 6);
+        ctx.moveTo(94, hy - 4);
+        ctx.lineTo(96, by + 6);
+        ctx.stroke();
+        ctx.restore();
+
+        // 5) Seated Legs + Stylized High-Top Sneakers on Deck
+        ctx.save();
+        ctx.strokeStyle = "rgba(8, 10, 16, 0.85)";
+        ctx.lineWidth = 1.1;
         // Right folded horizontal leg
         ctx.fillStyle = st.jeanDark;
         ctx.beginPath();
-        ctx.ellipse(76, by + 23, 18, 7.5, -0.1, 0, Math.PI * 2);
+        ctx.ellipse(86, by + 26, 20, 8, -0.08, 0, Math.PI * 2);
         ctx.fill();
-        // Raised left knee (classic anime strategist sitting pose!)
-        const kneeGrad = ctx.createLinearGradient(38, by + 4, 62, by + 28);
-        kneeGrad.addColorStop(0, st.jean);
-        kneeGrad.addColorStop(1, st.jeanDark);
-        ctx.fillStyle = kneeGrad;
+        ctx.stroke();
+        // Left raised knee
+        const kneeG = ctx.createLinearGradient(42, by + 4, 68, by + 32);
+        kneeG.addColorStop(0, st.jean);
+        kneeG.addColorStop(1, st.jeanDark);
+        ctx.fillStyle = kneeG;
         ctx.beginPath();
-        ctx.moveTo(57, by + 16);
-        ctx.quadraticCurveTo(44, by + 2, 41, by + 16);
-        ctx.lineTo(39, by + 31);
-        ctx.lineTo(54, by + 32);
+        ctx.moveTo(64, by + 18);
+        ctx.quadraticCurveTo(49, by + 2, 46, by + 18);
+        ctx.lineTo(44, by + 34);
+        ctx.lineTo(61, by + 35);
         ctx.closePath();
         ctx.fill();
-        // Chunky sneakers
+        ctx.stroke();
+        // Sneaker
         ctx.fillStyle = st.shoe;
         ctx.beginPath();
-        ctx.roundRect ? ctx.roundRect(33, by + 29, 17, 7, 3) : ctx.rect(33, by + 29, 17, 7);
+        ctx.roundRect ? ctx.roundRect(38, by + 31, 19, 8, 3.5) : ctx.rect(38, by + 31, 19, 8);
         ctx.fill();
+        ctx.stroke();
         ctx.fillStyle = auraClr;
-        ctx.fillRect(34, by + 34, 15, 2);
+        ctx.fillRect(39, by + 37, 17, 2);
         ctx.restore();
 
-        // 5) Raised Sculpted 3D Hoodie Hood Back + Torso
+        // 6) Raised Oversized 3D Hoodie + Torso + Cowl Folds
         ctx.save();
-        const hy = 52 + headBob;
-        // Outer raised hoodie silhouette framing head/neck
-        const hoodBackG = ctx.createRadialGradient(54, hy - 14, 4, 67, hy + 4, 34);
+        const hoodBackG = ctx.createRadialGradient(60, hy - 14, 4, 74, hy + 4, 38);
         hoodBackG.addColorStop(0, st.hoodHi);
         hoodBackG.addColorStop(0.55, st.hoodMain);
         hoodBackG.addColorStop(1, st.hoodDark);
         ctx.fillStyle = hoodBackG;
+        ctx.strokeStyle = "rgba(8, 10, 16, 0.85)";
+        ctx.lineWidth = 1.25;
         ctx.beginPath();
-        ctx.moveTo(39, by + 6);
-        ctx.bezierCurveTo(37, hy + 2, 41, hy - 31, 67, hy - 31);
-        ctx.bezierCurveTo(93, hy - 31, 97, hy + 2, 95, by + 8);
+        ctx.moveTo(43, by + 6);
+        ctx.bezierCurveTo(40, hy + 2, 44, hy - 34, 74, hy - 34);
+        ctx.bezierCurveTo(104, hy - 34, 108, hy + 2, 105, by + 8);
         ctx.closePath();
         ctx.fill();
-        // Rim light along hood crest
+        ctx.stroke();
+
+        // Neon rim crest along top edge of raised hood
         ctx.strokeStyle = auraClr;
-        ctx.globalAlpha = activeMood === "idle" ? 0.55 : 0.92;
-        ctx.lineWidth = 1.6;
+        ctx.globalAlpha = activeMood === "idle" ? 0.65 : 0.95;
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.moveTo(41, hy - 2);
-        ctx.bezierCurveTo(43, hy - 30, 91, hy - 30, 93, hy - 2);
+        ctx.moveTo(45, hy - 2);
+        ctx.bezierCurveTo(47, hy - 32, 101, hy - 32, 103, hy - 2);
         ctx.stroke();
         ctx.globalAlpha = 1;
 
-        // Hoodie Torso with 3D volumetric shading
-        const bodyG = ctx.createRadialGradient(58, by + 2, 4, 67, by + 12, 30);
+        // Torso with laptop glow bounce + cel outline
+        const bodyG = ctx.createRadialGradient(65, by + 2, 4, 74, by + 13, 33);
         bodyG.addColorStop(0, st.hoodHi);
-        bodyG.addColorStop(0.6, st.hoodMain);
+        bodyG.addColorStop(0.62, st.hoodMain);
         bodyG.addColorStop(1, st.hoodDark);
         ctx.fillStyle = bodyG;
+        ctx.strokeStyle = "rgba(8, 10, 16, 0.85)";
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.moveTo(45, by - 4);
-        ctx.lineTo(89, by - 4);
-        ctx.quadraticCurveTo(94, by + 18, 86, by + 24);
-        ctx.lineTo(48, by + 24);
-        ctx.quadraticCurveTo(40, by + 16, 45, by - 4);
+        ctx.moveTo(50, by - 4);
+        ctx.lineTo(98, by - 4);
+        ctx.quadraticCurveTo(103, by + 20, 95, by + 26);
+        ctx.lineTo(53, by + 26);
+        ctx.quadraticCurveTo(45, by + 18, 50, by - 4);
         ctx.closePath();
         ctx.fill();
+        ctx.stroke();
 
-        // Kangaroo pocket & hoodie drawstrings
-        ctx.strokeStyle = "rgba(0,0,0,0.38)";
+        // Sculpted draped hoodie collar & subtle 'P' chest emblem
+        ctx.fillStyle = st.hoodHi;
+        ctx.beginPath();
+        ctx.ellipse(74, by - 3, 18, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = auraClr;
+        ctx.font = "800 6.5px system-ui, sans-serif";
+        ctx.fillText("P", 84, by + 8);
+
+        // Kangaroo pocket & swinging drawstrings
+        ctx.strokeStyle = "rgba(0,0,0,0.45)";
         ctx.lineWidth = 1.3;
         ctx.beginPath();
-        ctx.moveTo(56, by + 11);
-        ctx.lineTo(78, by + 11);
-        ctx.lineTo(81, by + 20);
-        ctx.lineTo(53, by + 20);
+        ctx.moveTo(62, by + 12);
+        ctx.lineTo(86, by + 12);
+        ctx.lineTo(89, by + 22);
+        ctx.lineTo(59, by + 22);
         ctx.closePath();
         ctx.stroke();
-        ctx.strokeStyle = "#e2e8f0";
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = "#f1f5f9";
+        ctx.lineWidth = 1.6;
         ctx.lineCap = "round";
-        const sway = Math.sin(t * 1.4) * 1.3;
+        const sway = Math.sin(t * 1.45) * 1.4;
         ctx.beginPath();
-        ctx.moveTo(61, by - 1);
-        ctx.quadraticCurveTo(60 + sway, by + 8, 59 + sway, by + 14);
-        ctx.moveTo(73, by - 1);
-        ctx.quadraticCurveTo(74 + sway, by + 8, 75 + sway, by + 14);
+        ctx.moveTo(67, by - 1);
+        ctx.quadraticCurveTo(66 + sway, by + 9, 65 + sway, by + 15);
+        ctx.moveTo(81, by - 1);
+        ctx.quadraticCurveTo(82 + sway, by + 9, 83 + sway, by + 15);
         ctx.stroke();
 
-        // Left arm resting casually over raised knee
+        // Left arm resting casually on knee / deck
         ctx.fillStyle = st.hoodMain;
+        ctx.strokeStyle = "rgba(8, 10, 16, 0.85)";
+        ctx.lineWidth = 1.1;
         ctx.beginPath();
-        ctx.roundRect ? ctx.roundRect(39, by + 2, 16, 9, 4.5) : ctx.rect(39, by + 2, 16, 9);
+        ctx.roundRect ? ctx.roundRect(43, by + 2, 18, 9.5, 4.8) : ctx.rect(43, by + 2, 18, 9.5);
         ctx.fill();
-        ctx.fillStyle = "#f2c3a4";
+        ctx.stroke();
+        ctx.fillStyle = "#f5c8a8";
         ctx.beginPath();
-        ctx.arc(41, by + 9, 3.6, 0, Math.PI * 2);
+        ctx.arc(44, by + 10, 3.8, 0, Math.PI * 2);
         ctx.fill();
 
-        // Right arm: holds stylus/wrist-watch depending on mood!
-        const armAng = activeMood === "warning" ? -0.45 : activeMood === "scolding" ? -0.35 + Math.sin(t * 6) * 0.12 : 0.18;
+        // Right arm: smartwatch / gesturing smart stylus
+        const armAng = activeMood === "warning" ? -0.48 : activeMood === "scolding" ? -0.38 + Math.sin(t * 6.2) * 0.14 : 0.16;
         ctx.save();
-        ctx.translate(86, by + 2);
+        ctx.translate(95, by + 2);
         ctx.rotate(armAng);
         ctx.fillStyle = st.hoodMain;
+        ctx.strokeStyle = "rgba(8, 10, 16, 0.85)";
+        ctx.lineWidth = 1.1;
         ctx.beginPath();
-        ctx.roundRect ? ctx.roundRect(-5, -2, 14, 9, 4) : ctx.rect(-5, -2, 14, 9);
+        ctx.roundRect ? ctx.roundRect(-6, -2, 15, 9.5, 4.5) : ctx.rect(-6, -2, 15, 9.5);
         ctx.fill();
-        ctx.fillStyle = "#f2c3a4";
+        ctx.stroke();
+        ctx.fillStyle = "#f5c8a8";
         ctx.beginPath();
-        ctx.arc(-5, 3, 3.5, 0, Math.PI * 2);
+        ctx.arc(-6, 3.5, 3.7, 0, Math.PI * 2);
         ctx.fill();
         if (activeMood === "warning") {
           ctx.fillStyle = "#fbbf24";
-          ctx.fillRect(-3, 0, 4, 5);
+          ctx.fillRect(-3.5, 0, 4.5, 5.5);
         } else {
-          // Glowing tablet stylus / pen
           ctx.strokeStyle = auraClr;
-          ctx.lineWidth = 1.6;
+          ctx.lineWidth = 1.8;
           ctx.beginPath();
-          ctx.moveTo(-7, 4);
-          ctx.lineTo(-14, -4);
+          ctx.moveTo(-8, 4.5);
+          ctx.lineTo(-16, -4.5);
           ctx.stroke();
         }
         ctx.restore();
 
-        // Sleek neckband headphones on collar
+        // Glowing 3D Studio Headphones around neck
         ctx.strokeStyle = "#94a3b8";
-        ctx.lineWidth = 2.6;
+        ctx.lineWidth = 2.8;
         ctx.beginPath();
-        ctx.arc(67, by - 4, 15, 0.2, Math.PI - 0.2);
+        ctx.arc(74, by - 4, 16.5, 0.2, Math.PI - 0.2);
         ctx.stroke();
-        ctx.fillStyle = "#1e293b";
+        ctx.fillStyle = "#111827";
         ctx.strokeStyle = auraClr;
-        ctx.lineWidth = 1.2;
-        [[52, by + 2], [82, by + 2]].forEach(([hx, hp]) => {
+        ctx.lineWidth = 1.4;
+        [[58, by + 3], [90, by + 3]].forEach(([hx, hp]) => {
           ctx.beginPath();
-          ctx.ellipse(hx, hp, 3.8, 5.2, 0, 0, Math.PI * 2);
+          ctx.ellipse(hx, hp, 4.2, 5.8, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
         });
         ctx.restore();
 
-        // 6) Neck & 3D-Shaded Light-Yagami / K-Drama Head
+        // 7) Neck & Refined 3D Light Yagami / K-Drama Head
         ctx.save();
-        ctx.fillStyle = "#dfae8d";
-        ctx.fillRect(62, hy + 13, 10, 9);
+        ctx.fillStyle = "#e0ad8c";
+        ctx.fillRect(68.5, hy + 14, 11, 10);
 
-        // Dark inner hood shadow behind ears/hair
+        // Hood inner shadow depth
         ctx.fillStyle = "#08090f";
         ctx.beginPath();
-        ctx.arc(67, hy - 2, 20, 0, Math.PI * 2);
+        ctx.arc(74, hy - 2, 22, 0, Math.PI * 2);
         ctx.fill();
 
         // Ears
-        ctx.fillStyle = "#e8b999";
+        ctx.fillStyle = "#ebb998";
         ctx.beginPath();
-        ctx.ellipse(48.5, hy + 1, 2.5, 4.8, -0.1, 0, Math.PI * 2);
-        ctx.ellipse(85.5, hy + 1, 2.5, 4.8, 0.1, 0, Math.PI * 2);
+        ctx.ellipse(53.5, hy + 1.5, 2.7, 5, -0.1, 0, Math.PI * 2);
+        ctx.ellipse(94.5, hy + 1.5, 2.7, 5, 0.1, 0, Math.PI * 2);
         ctx.fill();
 
-        // Sculpted jawline face with 3D directional lighting
-        const skinG = ctx.createRadialGradient(62, hy - 3, 2, 67, hy, 20);
-        skinG.addColorStop(0, "#ffeadb");
-        skinG.addColorStop(0.65, "#f3c7a7");
-        skinG.addColorStop(1, "#d69f7e");
+        // Jaw & cheekbones with 3D rim light & subtle ink outline
+        const skinG = ctx.createRadialGradient(69, hy - 3, 2, 74, hy, 22);
+        skinG.addColorStop(0, "#ffecdf");
+        skinG.addColorStop(0.65, "#f4c9a8");
+        skinG.addColorStop(1, "#d59d7c");
         ctx.fillStyle = skinG;
+        ctx.strokeStyle = "rgba(8, 10, 16, 0.72)";
+        ctx.lineWidth = 1.05;
         ctx.beginPath();
-        ctx.moveTo(50, hy - 8);
-        ctx.quadraticCurveTo(50, hy + 9, 67, hy + 17);
-        ctx.quadraticCurveTo(84, hy + 9, 84, hy - 8);
-        ctx.quadraticCurveTo(84, hy - 20, 67, hy - 20);
-        ctx.quadraticCurveTo(50, hy - 20, 50, hy - 8);
+        ctx.moveTo(55, hy - 8);
+        ctx.quadraticCurveTo(55, hy + 10, 74, hy + 19);
+        ctx.quadraticCurveTo(93, hy + 10, 93, hy - 8);
+        ctx.quadraticCurveTo(93, hy - 22, 74, hy - 22);
+        ctx.quadraticCurveTo(55, hy - 22, 55, hy - 8);
         ctx.closePath();
         ctx.fill();
+        ctx.stroke();
 
-        // Soft cheek warmth
-        ctx.fillStyle = "rgba(244, 63, 94, 0.11)";
+        // Subtle upward bounce glow from glowing laptop on chin
+        ctx.fillStyle = scrClr + "22";
         ctx.beginPath();
-        ctx.ellipse(56, hy + 4, 4, 2, 0, 0, Math.PI * 2);
-        ctx.ellipse(78, hy + 4, 4, 2, 0, 0, Math.PI * 2);
+        ctx.ellipse(74, hy + 14, 10, 4, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Expressive Eyes (tracking cursor + mood expressions!)
-        const eyeOffsets = [59, 75];
-        eyeOffsets.forEach((ex, side) => {
+        // Cheekbone warmth
+        ctx.fillStyle = "rgba(244, 63, 94, 0.12)";
+        ctx.beginPath();
+        ctx.ellipse(61, hy + 4.5, 4.5, 2.2, 0, 0, Math.PI * 2);
+        ctx.ellipse(87, hy + 4.5, 4.5, 2.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Expressive Eyes with cursor tracking & mood acting
+        [65, 83].forEach((ex, side) => {
           const ey = hy + 0.5;
           if (isBlink) {
-            ctx.strokeStyle = "#1e1b18";
-            ctx.lineWidth = 1.9;
-            ctx.beginPath();
-            ctx.moveTo(ex - 4, ey);
-            ctx.quadraticCurveTo(ex, ey + 1.8, ex + 4, ey);
-            ctx.stroke();
-          } else if (activeMood === "happy") {
-            ctx.strokeStyle = "#1e1b18";
+            ctx.strokeStyle = "#14110f";
             ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.arc(ex, ey + 1, 3.6, Math.PI * 1.1, Math.PI * 1.9);
+            ctx.moveTo(ex - 4.4, ey);
+            ctx.quadraticCurveTo(ex, ey + 2, ex + 4.4, ey);
+            ctx.stroke();
+          } else if (activeMood === "happy") {
+            ctx.strokeStyle = "#14110f";
+            ctx.lineWidth = 2.1;
+            ctx.beginPath();
+            ctx.arc(ex, ey + 1.2, 3.9, Math.PI * 1.1, Math.PI * 1.9);
             ctx.stroke();
           } else {
-            // Crisp sclera + iris + anime catchlight
             ctx.fillStyle = "#ffffff";
             ctx.beginPath();
-            ctx.ellipse(ex, ey, 4.1, 3.4, 0, 0, Math.PI * 2);
+            ctx.ellipse(ex, ey, 4.5, 3.7, 0, 0, Math.PI * 2);
             ctx.fill();
 
             const irisClr = activeMood === "scolding" ? "#dc2626" : st.eye;
-            const irisGlow = activeMood === "scolding" ? "#fbbf24" : st.eyeHi;
-            const ig = ctx.createLinearGradient(ex, ey - 3, ex, ey + 3);
+            const irisGlow = activeMood === "scolding" ? "#fde047" : st.eyeHi;
+            const ig = ctx.createLinearGradient(ex, ey - 3.5, ex, ey + 3.5);
             ig.addColorStop(0, irisClr);
             ig.addColorStop(1, irisGlow);
             ctx.fillStyle = ig;
             ctx.beginPath();
-            ctx.arc(ex + dxG * 1.1, ey + dyG * 0.8, 2.55, 0, Math.PI * 2);
+            ctx.arc(ex + dxG * 1.2, ey + dyG * 0.9, 2.75, 0, Math.PI * 2);
             ctx.fill();
 
-            ctx.fillStyle = "#090a0f";
+            ctx.fillStyle = "#08090e";
             ctx.beginPath();
-            ctx.arc(ex + dxG * 1.1, ey + dyG * 0.8, 1.1, 0, Math.PI * 2);
+            ctx.arc(ex + dxG * 1.2, ey + dyG * 0.9, 1.2, 0, Math.PI * 2);
             ctx.fill();
 
+            // Double anime catchlights
             ctx.fillStyle = "#ffffff";
             ctx.beginPath();
-            ctx.arc(ex - 1 + dxG * 0.5, ey - 1.2, 0.9, 0, Math.PI * 2);
+            ctx.arc(ex - 1.1 + dxG * 0.5, ey - 1.3, 1.0, 0, Math.PI * 2);
+            ctx.arc(ex + 1.0 + dxG * 0.4, ey + 1.1, 0.5, 0, Math.PI * 2);
             ctx.fill();
 
-            // Upper sharp anime eyelash
             ctx.strokeStyle = "#14110f";
-            ctx.lineWidth = 1.7;
+            ctx.lineWidth = 1.9;
             ctx.beginPath();
-            ctx.moveTo(ex - 4.4, ey - 1.8);
-            ctx.quadraticCurveTo(ex, ey - 4.2, ex + 4.4, ey - 1.6);
+            ctx.moveTo(ex - 4.8, ey - 2);
+            ctx.quadraticCurveTo(ex, ey - 4.6, ex + 4.8, ey - 1.8);
             ctx.stroke();
           }
-          // Mood-aware eyebrows
+          // Eyebrows
           ctx.strokeStyle = st.hairShade;
-          ctx.lineWidth = 1.6;
+          ctx.lineWidth = 1.75;
           ctx.beginPath();
           if (activeMood === "scolding") {
-            if (side === 0) { ctx.moveTo(ex - 4, ey - 7.5); ctx.lineTo(ex + 3.5, ey - 4.8); }
-            else { ctx.moveTo(ex - 3.5, ey - 4.8); ctx.lineTo(ex + 4, ey - 7.5); }
+            if (side === 0) { ctx.moveTo(ex - 4.5, ey - 8.2); ctx.lineTo(ex + 3.8, ey - 5.2); }
+            else { ctx.moveTo(ex - 3.8, ey - 5.2); ctx.lineTo(ex + 4.5, ey - 8.2); }
           } else if (activeMood === "warning") {
-            if (side === 0) { ctx.moveTo(ex - 4, ey - 6); ctx.lineTo(ex + 3.5, ey - 7.6); }
-            else { ctx.moveTo(ex - 3.5, ey - 7.6); ctx.lineTo(ex + 4, ey - 6); }
+            if (side === 0) { ctx.moveTo(ex - 4.5, ey - 6.4); ctx.lineTo(ex + 3.8, ey - 8.2); }
+            else { ctx.moveTo(ex - 3.8, ey - 8.2); ctx.lineTo(ex + 4.5, ey - 6.4); }
           } else {
-            ctx.moveTo(ex - 3.8, ey - 6.2);
-            ctx.quadraticCurveTo(ex, ey - 7.4, ex + 3.8, ey - 6.2);
+            ctx.moveTo(ex - 4.2, ey - 6.6);
+            ctx.quadraticCurveTo(ex, ey - 8.0, ex + 4.2, ey - 6.6);
           }
           ctx.stroke();
         });
 
-        // Minimal crisp anime nose shadow
-        ctx.strokeStyle = "rgba(160, 102, 72, 0.65)";
-        ctx.lineWidth = 1.1;
+        // Sharp nose bridge + subtle chin lip shadow
+        ctx.strokeStyle = "rgba(160, 102, 72, 0.7)";
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.moveTo(67, hy + 2.5);
-        ctx.lineTo(66, hy + 5.8);
+        ctx.moveTo(74, hy + 2.5);
+        ctx.lineTo(73, hy + 6.4);
         ctx.stroke();
 
-        // Lip-Synced Mouth!
-        const my = hy + 10.6;
+        // Lip-Synced Animated Mouth
+        const my = hy + 11.4;
         if (buddyIsSpeaking) {
-          const openH = 1.8 + Math.abs(Math.sin(t * 7.5)) * 3.1;
+          const openH = 1.9 + Math.abs(Math.sin(t * 7.8)) * 3.3;
           ctx.fillStyle = "#7f1d1d";
           ctx.beginPath();
-          ctx.ellipse(67, my, 3.6, openH, 0, 0, Math.PI * 2);
+          ctx.ellipse(74, my, 3.8, openH, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.fillStyle = "#fb7185";
           ctx.beginPath();
-          ctx.ellipse(67, my + openH * 0.45, 2.1, openH * 0.35, 0, 0, Math.PI * 2);
+          ctx.ellipse(74, my + openH * 0.45, 2.2, openH * 0.35, 0, 0, Math.PI * 2);
           ctx.fill();
         } else if (activeMood === "scolding") {
           ctx.strokeStyle = "#7c3f34";
-          ctx.lineWidth = 1.5;
+          ctx.lineWidth = 1.6;
           ctx.beginPath();
-          ctx.moveTo(63.5, my + 0.8);
-          ctx.quadraticCurveTo(67, my - 1.2, 70.5, my + 0.8);
+          ctx.moveTo(70, my + 1);
+          ctx.quadraticCurveTo(74, my - 1.3, 78, my + 1);
           ctx.stroke();
         } else if (activeMood === "happy") {
           ctx.strokeStyle = "#7c3f34";
-          ctx.lineWidth = 1.5;
+          ctx.lineWidth = 1.6;
           ctx.beginPath();
-          ctx.arc(67, my - 1.5, 4, 0.25, Math.PI - 0.25);
+          ctx.arc(74, my - 1.5, 4.3, 0.25, Math.PI - 0.25);
           ctx.stroke();
         } else {
-          // Cool slight confident smirk
           ctx.strokeStyle = "#8a4b3d";
-          ctx.lineWidth = 1.3;
+          ctx.lineWidth = 1.35;
           ctx.beginPath();
-          ctx.moveTo(64, my);
-          ctx.quadraticCurveTo(68, my + 1.2, 71, my - 0.7);
+          ctx.moveTo(70.5, my);
+          ctx.quadraticCurveTo(75, my + 1.3, 78.5, my - 0.8);
           ctx.stroke();
         }
 
-        // Layered Light-Yagami / K-Drama Bangs framing forehead
-        const hairG = ctx.createLinearGradient(52, hy - 24, 82, hy + 2);
+        // Layered Light-Yagami / K-Drama Hair Bangs + Ink Rim
+        const hairG = ctx.createLinearGradient(56, hy - 26, 92, hy + 2);
         hairG.addColorStop(0, st.hairHi);
-        hairG.addColorStop(0.5, st.hair);
+        hairG.addColorStop(0.48, st.hair);
         hairG.addColorStop(1, st.hairShade);
         ctx.fillStyle = hairG;
+        ctx.strokeStyle = "rgba(8, 10, 16, 0.85)";
+        ctx.lineWidth = 1.1;
         ctx.beginPath();
-        ctx.moveTo(49, hy - 6);
-        ctx.bezierCurveTo(48, hy - 24, 86, hy - 24, 85, hy - 6);
-        // Jagged stylish center-parted K-drama bangs!
-        ctx.lineTo(82, hy - 3);
-        ctx.lineTo(79, hy - 10);
-        ctx.lineTo(74, hy - 2);
-        ctx.lineTo(68.5, hy - 11);
-        ctx.lineTo(64, hy - 1.5);
-        ctx.lineTo(59, hy - 10);
-        ctx.lineTo(54, hy - 2.5);
+        ctx.moveTo(54, hy - 6);
+        ctx.bezierCurveTo(53, hy - 27, 95, hy - 27, 94, hy - 6);
+        ctx.lineTo(90, hy - 3);
+        ctx.lineTo(86, hy - 11);
+        ctx.lineTo(81, hy - 1.5);
+        ctx.lineTo(75, hy - 12);
+        ctx.lineTo(70, hy - 1.5);
+        ctx.lineTo(65, hy - 11);
+        ctx.lineTo(59, hy - 2.5);
         ctx.closePath();
         ctx.fill();
+        ctx.stroke();
 
-        // Glossy anime hair sheen
-        ctx.strokeStyle = "rgba(255,255,255,0.22)";
-        ctx.lineWidth = 1.8;
+        // Glossy anime hair sheen streak
+        ctx.strokeStyle = "rgba(255,255,255,0.28)";
+        ctx.lineWidth = 1.9;
         ctx.beginPath();
-        ctx.moveTo(56, hy - 14);
-        ctx.quadraticCurveTo(67, hy - 17, 77, hy - 13);
+        ctx.moveTo(61, hy - 15);
+        ctx.quadraticCurveTo(74, hy - 19, 86, hy - 14);
         ctx.stroke();
         ctx.restore();
 
-        // 7) Live Soundwave Equalizer Arcs when Buddy Talks!
+        // 8) Foreground Floating 3D Glowing Tablet / Laptop on Deck
+        ctx.save();
+        const lx = 74, ly = by + 25;
+        // Laptop base
+        ctx.fillStyle = "#1e293b";
+        ctx.strokeStyle = "rgba(8,10,16,0.9)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(lx - 13, ly + 1);
+        ctx.lineTo(lx + 11, ly + 1);
+        ctx.lineTo(lx + 16, ly + 7);
+        ctx.lineTo(lx - 17, ly + 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Glowing angled lid
+        ctx.fillStyle = "#0f172a";
+        ctx.beginPath();
+        ctx.moveTo(lx - 14, ly + 2);
+        ctx.lineTo(lx + 12, ly + 2);
+        ctx.lineTo(lx + 9, ly - 10);
+        ctx.lineTo(lx - 11, ly - 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = scrClr;
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+        ctx.restore();
+
+        // 9) Animated Soundwave Rings when PULAK Speaks
         if (buddyIsSpeaking) {
           ctx.save();
           ctx.strokeStyle = auraClr;
-          ctx.lineWidth = 1.5;
+          ctx.lineWidth = 1.6;
           for (let wIdx = 0; wIdx < 2; wIdx++) {
-            const prog = ((t * 1.4 + wIdx * 0.5) % 1);
-            ctx.globalAlpha = (1 - prog) * 0.85;
+            const prog = ((t * 1.45 + wIdx * 0.5) % 1);
+            ctx.globalAlpha = (1 - prog) * 0.9;
             ctx.beginPath();
-            ctx.arc(96, hy + 2, 7 + prog * 11, -0.7, 0.7);
+            ctx.arc(105, hy + 2, 7 + prog * 12, -0.75, 0.75);
             ctx.stroke();
           }
           ctx.restore();

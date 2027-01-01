@@ -8,14 +8,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="MPHC CBT" />
-  <link rel="manifest" href="manifest.webmanifest?v=20270102k" />
+  <link rel="manifest" href="manifest.webmanifest?v=20270102m" />
   <link rel="apple-touch-icon" href="assets/icon-192.png" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <meta name="description" content="Bilingual (English | Hindi) All-India Competitive &amp; MPHC District Court CBT Test Series Portal — 10 Full Mock Sets, Flashcards with Spaced Repetition, Typing &amp; Dictation Lab, 3D Hoodie Study Buddy Voice Agent, Scratchpad, 10 Themes, Custom Test Builder, Mistake Notebook, and Performance Analytics." />
   <title>Competitive &amp; MPHC CBT — Candidate Portal &amp; Study Buddy</title>
-  <link rel="stylesheet" href="styles.css?v=20270102k" />
+  <link rel="stylesheet" href="styles.css?v=20270102m" />
 </head>
 <body>
   <!-- Portal Shell (strictly hidden & locked until candidate signs in) -->
@@ -142,6 +142,18 @@
     </div>
 
     <button type="button" class="back-top-btn hidden" id="back-top-btn" aria-label="Back to top" title="Back to top">↑</button>
+
+    <!-- Classic Portal Study Buddy (Mikasa / Light Yagami • bottom-right on portal pages) -->
+    <div id="portal-study-buddy" class="portal-study-buddy" aria-live="polite">
+      <div class="buddy-bubble hidden" id="portal-buddy-bubble">
+        <button type="button" class="buddy-close" id="portal-buddy-close" aria-label="Dismiss study tip">×</button>
+        <div class="buddy-text" id="portal-buddy-text">Stay focused — consistency clears every exam!</div>
+      </div>
+      <button type="button" class="psb-avatar-btn" id="portal-buddy-btn" title="Study Buddy (Mikasa / Light) — tap for tip">
+        <img id="buddy-avatar-img" src="assets/study-buddy-male.jpg?v=20270101e" alt="Study buddy portrait" />
+        <span class="buddy-dot"></span>
+      </button>
+    </div>
   </div>
 
   <!-- Full-Screen Exam CBT Shell -->
@@ -163,7 +175,7 @@
         </div>
         <button class="btn btn-sm" id="exam-marking-btn" title="Toggle marking scheme">MPHC +1/0</button>
         <button class="btn btn-sm" id="exam-traps-btn" title="Toggle trap word highlights (T)">🛡️ Traps</button>
-        <button class="btn btn-sm btn-soft" id="exam-buddy-toggle-btn" title="Toggle 3D Hoodie Study Buddy Voice &amp; Mentor Coach">🎧 Buddy</button>
+        <button class="btn btn-sm btn-soft" id="exam-buddy-toggle-btn" title="Toggle Coach PULAK Live Answer Coaching">🎧 PULAK</button>
         <button class="btn btn-sm" id="exam-scratch-btn" title="Toggle Tablet Rough-Work Scratchpad (S)">✏ Rough</button>
         <button class="btn btn-sm" id="exam-font-btn" title="Cycle question text size">A±</button>
         <button class="btn btn-sm" id="exam-zen-btn" title="Toggle Zen Focus Mode (Z)">◎ Zen</button>
@@ -251,23 +263,46 @@
     </div>
   </div>
 
-  <!-- Persistent 3D Sitting Hoodie Study Buddy & Bilingual Voice Talker Agent (Portal + Inside Mock Exams) -->
-  <aside id="study-buddy" class="study-buddy hidden" aria-label="3D Study Buddy and Voice Talker Agent">
-    <div id="buddy-agent-panel" class="buddy-panel hidden" role="dialog" aria-label="Study Buddy Console">
+  <!-- Persistent Upper-Right 3D Hoodie Voice Coach PULAK (Portal + Inside Mock Exams) -->
+  <aside id="study-buddy" class="study-buddy coach-upper-right hidden" aria-label="Coach PULAK 3D Voice Agent">
+    <div class="buddy-stage" id="buddy-stage">
+      <canvas id="hoodie-buddy-canvas" class="hoodie-buddy-canvas" width="296" height="324" title="Coach PULAK — tap to open console"></canvas>
+      <div class="buddy-action-bar">
+        <button type="button" class="buddy-avatar-btn" id="buddy-avatar-btn" title="Open Coach PULAK Console">
+          <span class="buddy-wave" id="buddy-wave-anim"><i></i><i></i><i></i></span>
+          <span id="buddy-btn-label">PULAK</span>
+        </button>
+        <button type="button" class="buddy-voice-mini" id="buddy-voice-mini" title="Mute / Unmute Coach PULAK Voice" aria-label="Mute or unmute Coach PULAK voice">🔊</button>
+        <button type="button" class="buddy-min-btn" id="buddy-min-btn" title="Minimize / Restore Coach PULAK" aria-label="Minimize Coach PULAK">−</button>
+      </div>
+    </div>
+
+    <div class="buddy-bubble hidden" id="buddy-bubble" aria-live="polite">
+      <div class="bb-top">
+        <span class="bb-speaker" id="buddy-speaker-tag">🎧 PULAK • COACH</span>
+        <div class="bb-btns">
+          <button type="button" class="bb-mini-btn" id="buddy-replay-btn" title="Speak again">↻</button>
+          <button type="button" class="buddy-close" id="buddy-close-btn" aria-label="Dismiss message">×</button>
+        </div>
+      </div>
+      <div class="buddy-text" id="buddy-text">Chalo mock dein! Ready when you start.</div>
+    </div>
+
+    <div id="buddy-agent-panel" class="buddy-panel hidden" role="dialog" aria-label="Coach PULAK Console">
       <div class="bp-head">
         <div class="bp-title-wrap">
           <span class="bp-status-dot" id="buddy-mood-dot"></span>
           <div>
-            <strong id="buddy-panel-name">Ren • Study Strategist</strong>
-            <small id="buddy-panel-sub">3D Hoodie Voice Companion • Portal &amp; Exam</small>
+            <strong id="buddy-panel-name">PULAK • Hoodie Strategist</strong>
+            <small id="buddy-panel-sub">3D Voice Coach • Mock &amp; Focus Helper</small>
           </div>
         </div>
-        <button type="button" class="buddy-close" id="buddy-panel-close" aria-label="Close Study Buddy panel">✕</button>
+        <button type="button" class="buddy-close" id="buddy-panel-close" aria-label="Close Coach PULAK panel">✕</button>
       </div>
 
       <div class="bp-controls">
-        <button type="button" class="bp-pill active" id="buddy-voice-toggle" title="Toggle spoken friend voice">🔊 Voice ON</button>
-        <div class="bp-lang-seg" role="group" aria-label="Buddy voice language">
+        <button type="button" class="bp-pill active" id="buddy-voice-toggle" title="Toggle spoken voice">🔊 Voice ON</button>
+        <div class="bp-lang-seg" role="group" aria-label="PULAK voice language">
           <button type="button" data-buddy-lang="auto" class="active">Auto</button>
           <button type="button" data-buddy-lang="hi">हिंदी</button>
           <button type="button" data-buddy-lang="en">EN</button>
@@ -276,7 +311,7 @@
       </div>
 
       <div class="bp-style-row">
-        <span>Hoodie Vibe:</span>
+        <span>PULAK Fit:</span>
         <button type="button" class="bp-style-chip active" data-buddy-style="light">Crimson Kira</button>
         <button type="button" class="bp-style-chip" data-buddy-style="kdrama">Seoul Midnight</button>
         <button type="button" class="bp-style-chip" data-buddy-style="cyber">Indigo Focus</button>
@@ -293,33 +328,10 @@
       <div class="bp-chat-log" id="buddy-chat-log"></div>
 
       <form class="bp-input-row" id="buddy-chat-form" autocomplete="off">
-        <button type="button" class="bp-mic-btn" id="buddy-mic-btn" title="Talk to Study Buddy via Microphone">🎙</button>
-        <input type="text" id="buddy-chat-input" maxlength="180" placeholder="Ask buddy… e.g. revise kya karu? / motivate" />
+        <button type="button" class="bp-mic-btn" id="buddy-mic-btn" title="Talk to PULAK via Microphone">🎙</button>
+        <input type="text" id="buddy-chat-input" maxlength="180" placeholder="Ask PULAK… e.g. revise kya karu? / motivate" />
         <button type="submit" class="bp-send-btn" aria-label="Send message">→</button>
       </form>
-    </div>
-
-    <div class="buddy-bubble hidden" id="buddy-bubble" aria-live="polite">
-      <div class="bb-top">
-        <span class="bb-speaker" id="buddy-speaker-tag">🎧 REN • VOICE</span>
-        <div class="bb-btns">
-          <button type="button" class="bb-mini-btn" id="buddy-replay-btn" title="Speak again">↻</button>
-          <button type="button" class="buddy-close" id="buddy-close-btn" aria-label="Dismiss message">×</button>
-        </div>
-      </div>
-      <div class="buddy-text" id="buddy-text">Chalo padhai shuru karein! Tap me anytime.</div>
-    </div>
-
-    <div class="buddy-stage" id="buddy-stage">
-      <canvas id="hoodie-buddy-canvas" class="hoodie-buddy-canvas" width="260" height="284" title="Tap Study Buddy to talk &amp; open coaching console"></canvas>
-      <div class="buddy-action-bar">
-        <button type="button" class="buddy-avatar-btn" id="buddy-avatar-btn" title="Open Study Buddy &amp; Voice Agent">
-          <span class="buddy-wave" id="buddy-wave-anim"><i></i><i></i><i></i></span>
-          <span id="buddy-btn-label">Study Buddy</span>
-        </button>
-        <button type="button" class="buddy-voice-mini" id="buddy-voice-mini" title="Mute / Unmute Buddy Voice" aria-label="Mute or unmute buddy voice">🔊</button>
-        <button type="button" class="buddy-min-btn" id="buddy-min-btn" title="Minimize / Restore Buddy" aria-label="Minimize Study Buddy">−</button>
-      </div>
     </div>
   </aside>
 
@@ -373,14 +385,14 @@
           <input id="set-exam-date" type="date" />
         </div>
         <div class="field">
-          <label for="set-avatar">3D Study Buddy Hoodie</label>
+          <label for="set-avatar">Study Buddy (Login &amp; Desk)</label>
           <select id="set-avatar">
-            <option value="female">Crimson Kira Hoodie (Light Vibe)</option>
-            <option value="male">Seoul Midnight Hoodie (K-Drama)</option>
+            <option value="female">Mikasa — Red Scarf Night Desk (Female)</option>
+            <option value="male">Light Yagami — Rainy Desk (Male)</option>
           </select>
         </div>
         <div class="field">
-          <label for="set-buddy-lang">Buddy Voice Language</label>
+          <label for="set-buddy-lang">Coach PULAK Voice Language</label>
           <select id="set-buddy-lang">
             <option value="auto">Auto (Matches UI / Question)</option>
             <option value="hi">हिंदी दोस्ती (Hindi / Hinglish)</option>
@@ -393,15 +405,15 @@
 
       <div class="toggle-row">
         <div>
-          <strong>🎧 Voice Talker Study Buddy</strong>
-          <small>Your 3D hoodie companion speaks friendly reminders on wrong picks &amp; slow exam timer.</small>
+          <strong>🎧 Coach PULAK Voice During Mocks</strong>
+          <small>Speaks live friendly guidance on wrong answers &amp; slow exam timers (silent on login/refresh).</small>
         </div>
         <input id="set-buddy-voice" type="checkbox" style="width:18px;height:18px;" />
       </div>
 
       <div class="toggle-row">
         <div>
-          <strong>⚡ Live Exam Answer Coaching</strong>
+          <strong>⚡ Coach PULAK Live Answer Coaching</strong>
           <small>Alerts you immediately on wrong selections in practice &amp; mocks (turn off for strict silent mode).</small>
         </div>
         <input id="set-buddy-coach" type="checkbox" style="width:18px;height:18px;" />
@@ -482,7 +494,7 @@
   <div id="login-gate" class="login-gate" role="dialog" aria-modal="true" aria-labelledby="login-heading">
     <div class="login-card">
       <div class="login-art">
-        <img id="login-art-img" src="assets/real-university-hall.jpg?v=20270102k" alt="Sunlit competitive examination and national academy hall" />
+        <img id="login-art-img" src="assets/study-hero-male.jpg?v=20270102m" alt="Light Yagami inspired male student focused at study desk" />
         <div class="login-art-veil"></div>
         <div class="login-art-overlay">
           <div class="login-emblem-row">
@@ -533,13 +545,13 @@
           <div class="avatar-pick-wrap">
             <span class="avatar-pick-label" id="lbl-avatar-pick">Study Buddy Vibe</span>
             <div class="avatar-pick-row" role="group" aria-label="Choose study buddy gender">
-              <button type="button" class="avatar-pick-btn active" data-avatar-pick="female">
-                <img src="assets/study-buddy-female.jpg?v=20270101a" alt="" />
-                <span>Female</span>
+              <button type="button" class="avatar-pick-btn active" data-avatar-pick="male">
+                <img src="assets/study-buddy-male.jpg?v=20270101e" alt="Light Yagami study buddy" />
+                <span>Light (Male)</span>
               </button>
-              <button type="button" class="avatar-pick-btn" data-avatar-pick="male">
-                <img src="assets/study-buddy-male.jpg?v=20270101e" alt="" />
-                <span>Male</span>
+              <button type="button" class="avatar-pick-btn" data-avatar-pick="female">
+                <img src="assets/study-buddy-female.jpg?v=20270101a" alt="Mikasa study buddy" />
+                <span>Mikasa (Female)</span>
               </button>
             </div>
           </div>
@@ -578,13 +590,13 @@
           <div class="avatar-pick-wrap">
             <span class="avatar-pick-label">Study Buddy Vibe</span>
             <div class="avatar-pick-row" role="group" aria-label="Choose study buddy gender">
-              <button type="button" class="avatar-pick-btn active" data-avatar-pick="female">
-                <img src="assets/study-buddy-female.jpg?v=20270101a" alt="" />
-                <span>Female</span>
+              <button type="button" class="avatar-pick-btn active" data-avatar-pick="male">
+                <img src="assets/study-buddy-male.jpg?v=20270101e" alt="Light Yagami study buddy" />
+                <span>Light (Male)</span>
               </button>
-              <button type="button" class="avatar-pick-btn" data-avatar-pick="male">
-                <img src="assets/study-buddy-male.jpg?v=20270101e" alt="" />
-                <span>Male</span>
+              <button type="button" class="avatar-pick-btn" data-avatar-pick="female">
+                <img src="assets/study-buddy-female.jpg?v=20270101a" alt="Mikasa study buddy" />
+                <span>Mikasa (Female)</span>
               </button>
             </div>
           </div>
@@ -650,7 +662,7 @@
       <div class="gate-toggles">
         <label class="gate-toggle-chip"><input type="checkbox" id="gate-traps" checked /> <span id="gate-traps-lbl">🛡️ Highlight Trap Words</span></label>
         <label class="gate-toggle-chip"><input type="checkbox" id="gate-ssc" /> <span id="gate-ssc-lbl">−0.25 Negative Practice</span></label>
-        <label class="gate-toggle-chip"><input type="checkbox" id="gate-coach" checked /> <span id="gate-coach-lbl">🎧 Hoodie Buddy Voice Coach</span></label>
+        <label class="gate-toggle-chip"><input type="checkbox" id="gate-coach" checked /> <span id="gate-coach-lbl">🎧 Coach PULAK Voice Feedback</span></label>
         <label class="gate-toggle-chip"><input type="checkbox" id="gate-fs" /> <span id="gate-fs-lbl">⛶ Enter Fullscreen</span></label>
         <label class="gate-toggle-chip"><input type="checkbox" id="gate-strict" /> <span id="gate-strict-lbl">🔒 Strict Tab-Switch Alert</span></label>
       </div>
@@ -838,7 +850,7 @@
   </div>
 
   <!-- Manifest loaded as JS so double-click file:// works without CORS -->
-  <script src="mocks/manifest.js?v=20270102k"></script>
-  <script src="app.js?v=20270102k"></script>
+  <script src="mocks/manifest.js?v=20270102m"></script>
+  <script src="app.js?v=20270102m"></script>
 </body>
 </html>
