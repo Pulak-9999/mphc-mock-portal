@@ -5568,3 +5568,145 @@ html[data-widgets="min"] .study-buddy { bottom: calc(48px + env(safe-area-inset-
   .hero-greet-main { font-size: 1.42rem; }
   .hero-card-minimal .hero-desc { font-size: 0.86rem; margin-bottom: 14px; }
 }
+
+/* ─── v16: Editorial / Non-AI Aesthetic Pass + Smart Hero + Daily Goals ─── */
+body {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Devanagari", "Kohinoor Devanagari", sans-serif;
+}
+h1, h2, h3, .brand-name, .hero-greet-main, .mock-card-title {
+  font-family: "Plus Jakarta Sans", "Inter", "Noto Sans Devanagari", sans-serif;
+}
+.timer-pill, .q-stopwatch, .kpi-val, .pal-btn, .score-ring-num, .cd-num, .pomo-time, .hero-stat-tag {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Architectural editorial surfaces — crisp hairline framing, subtle dot grid, no mushy SaaS glow */
+.hero-card.hero-card-minimal {
+  background-color: var(--surface) !important;
+  background-image: radial-gradient(color-mix(in srgb, var(--border) 62%, transparent) 1px, transparent 1px) !important;
+  background-size: 20px 20px !important;
+  border: 1px solid var(--border) !important;
+  border-left: 3px solid var(--primary) !important;
+  border-radius: 12px !important;
+  box-shadow: var(--shadow-sm) !important;
+  backdrop-filter: none !important;
+}
+.hero-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.hero-card-minimal .hero-meta-pills { margin-bottom: 0; }
+.hero-card-minimal .hero-pill {
+  background: var(--surface-alt);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  border-radius: 6px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+}
+.hero-live-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.hero-stat-tag {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  border: 1px solid color-mix(in srgb, var(--primary) 26%, transparent);
+}
+.hero-cta-btn {
+  border-radius: 8px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.01em;
+}
+.hero-card-minimal .btn { border-radius: 8px; }
+
+/* Slim 3-dot Daily Micro-Goal row */
+.hero-daily-goals {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 2px 0 12px;
+}
+.hdg-label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-soft);
+  margin-right: 2px;
+}
+.hdg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+.hdg-item:hover { border-color: var(--primary); color: var(--text); }
+.hdg-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--text-soft);
+  background: transparent;
+  transition: all 0.18s ease;
+}
+.hdg-item.done {
+  border-color: color-mix(in srgb, var(--success) 48%, var(--border));
+  background: var(--success-soft);
+  color: var(--success);
+}
+.hdg-item.done .hdg-dot {
+  border-color: var(--success);
+  background: var(--success);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--success) 25%, transparent);
+}
+.greeting-tip-btn {
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  transition: color 0.14s ease;
+}
+.greeting-tip-btn:hover { color: var(--text-muted); }
+
+/* Sharper, calmer non-generic surfaces across cards & buttons */
+.kpi-card, .level-track-card, .sec-drill-card, .mock-card, .studio-card, .deck-card, .panel, .question-card, .modal-box {
+  border-radius: 10px !important;
+}
+.btn { border-radius: 8px; }
+.name-glow {
+  background: none !important;
+  -webkit-text-fill-color: currentColor !important;
+  color: var(--primary) !important;
+  animation: none !important;
+}
+.countdown-panel {
+  border-radius: 10px !important;
+  border: 1px solid var(--border) !important;
+  background: var(--surface) !important;
+}
+.hero-art-frame {
+  border-radius: 10px !important;
+  border: 1px solid var(--border) !important;
+}

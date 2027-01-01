@@ -999,6 +999,49 @@
     modal.classList.remove("hidden");
     setTimeout(() => { try { inp.focus(); } catch (_) {} }, 30);
   }
+  // Daily 3-dot micro-goal tracker (local date keyed)
+  function todayKey() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+  function getDailyGoals() {
+    const raw = loadJson("mphc_portal_daily_goals_v1", {});
+    const k = todayKey();
+    if (!raw || raw.date !== k) return { date: k, qotd: false, fc: false, session: false };
+    return raw;
+  }
+  function markDailyGoal(field) {
+    const g = getDailyGoals();
+    if (!g[field]) {
+      g[field] = true;
+      saveJson("mphc_portal_daily_goals_v1", g);
+      // Light up inline goal pill immediately if present on home
+      const el = document.querySelector(`[data-goal-id="${field}"]`);
+      if (el) el.classList.add("done");
+    }
+  }
+  function getWeakestSectionFromHistory() {
+    const secTot = [0, 0, 0, 0, 0];
+    const secOk = [0, 0, 0, 0, 0];
+    for (const h of history) {
+      const arr = Array.isArray(h.secSummary) ? h.secSummary : (Array.isArray(h.secStats) ? h.secStats : null);
+      if (arr) {
+        arr.forEach((st, idx) => {
+          const sid = st && typeof st.id === "number" ? st.id : idx;
+          if (sid >= 0 && sid < 5 && st) {
+            secTot[sid] += (st.correct || 0) + (st.wrong || 0);
+            secOk[sid] += st.correct || 0;
+          }
+        });
+      }
+    }
+    const ranked = [0, 1, 2, 3, 4]
+      .filter((id) => secTot[id] >= 5)
+      .map((id) => ({ id, acc: Math.round((secOk[id] / secTot[id]) * 100) }))
+      .sort((a, b) => a.acc - b.acc);
+    return ranked.length ? ranked[0] : null;
+  }
+
   function getTimeGreetingHtml() {
     const h = new Date().getHours();
     const display = (activeUser && activeUser.username) || settings.candidateUsername || settings.candidateName || "Candidate";
@@ -1454,6 +1497,7 @@
       btn.addEventListener("click", () => {
         const slot = Number(btn.dataset.qotdOpt);
         qotdCurrent.answeredSlot = slot;
+        markDailyGoal("qotd");
         playSfx(slot === q.ans ? "chime" : "tap");
         renderQotdBody();
       });
@@ -2508,24 +2552,53 @@
 
     const savedBookmarkCount = Object.keys(bookmarks || {}).length;
     const tipText = getBuddyTips()[buddyTipIdx % getBuddyTips().length];
+    const heroStreak = computeDailyStreak();
+    const dailyGoals = getDailyGoals();
+    const weakestSec = getWeakestSectionFromHistory();
+
+    // Smart Primary CTA: Resume unfinished mock -> Drill weakest section (<70%) -> Start Practice
+    let smartCtaHtml = "";
+    if (latestSess && latestMock) {
+      const doneCnt = Object.keys(latestSess.answers || {}).length;
+      smartCtaHtml = `<button class="btn btn-primary btn-lg hero-cta-btn" data-resume-mock="${escapeHtml(latestMock.id)}">${hi ? `जारी रखें (${doneCnt}/${latestMock.questionCount})` : `Resume Mock (${doneCnt}/${latestMock.questionCount})`} →</button>`;
+    } else if (weakestSec && weakestSec.acc < 70) {
+      smartCtaHtml = `<button class="btn btn-primary btn-lg hero-cta-btn" data-sec-drill="${weakestSec.id}">${hi ? `कमज़ोर सुधारें: ${escapeHtml(secName(weakestSec.id, true))} (${weakestSec.acc}%)` : `Fix ${escapeHtml(secName(weakestSec.id, true))} (${weakestSec.acc}%)`} →</button>`;
+    } else if (flagship) {
+      smartCtaHtml = `<button class="btn btn-primary btn-lg hero-cta-btn" data-start-mock="${escapeHtml(flagship.id)}">${escapeHtml(t("startNewBtn"))}</button>`;
+    }
 
     container.innerHTML = `
       ${examSwitchStrip}
       <div class="hero-card hero-card-minimal">
         <div class="hero-left">
-          <div class="hero-meta-pills">
-            <span class="hero-pill">${stats.totalMocks} ${hi ? "मॉक टेस्ट" : "Full Mocks"}</span>
-            <span class="hero-pill">${hi ? "लेवल 1–3" : "Levels 1–3"}</span>
-            <span class="hero-pill">EN | हिंदी</span>
+          <div class="hero-top-row">
+            <div class="hero-meta-pills">
+              <span class="hero-pill">${stats.totalMocks} ${hi ? "मॉक" : "Mocks"}</span>
+              <span class="hero-pill">${hi ? "लेवल 1–3" : "L1–L3"}</span>
+              <span class="hero-pill">EN / हिंदी</span>
+            </div>
+            ${(heroStreak > 0 || stats.avgPct !== null) ? `
+              <div class="hero-live-stats">
+                ${heroStreak > 0 ? `<span class="hero-stat-tag">🔥 ${heroStreak}d</span>` : ""}
+                ${stats.avgPct !== null ? `<span class="hero-stat-tag">AVG ${stats.avgPct.toFixed(0)}%</span>` : ""}
+              </div>` : ""}
           </div>
           <h1 class="hero-title">${getTimeGreetingHtml()}</h1>
           <p class="hero-desc">${escapeHtml(t("heroDesc"))}</p>
 
           <div class="hero-actions">
-            ${flagship ? `<button class="btn btn-primary btn-lg btn-shine" data-start-mock="${escapeHtml(flagship.id)}">${escapeHtml(t("startNewBtn"))}</button>` : ""}
+            ${smartCtaHtml}
             <button class="btn btn-lg" data-goto-view="blueprint">${settings.lang === "hi" ? "परीक्षा पैटर्न" : "Blueprint"}</button>
           </div>
-          <div class="greeting-tip">${escapeHtml(tipText)}</div>
+
+          <div class="hero-daily-goals" aria-label="Today's micro goals">
+            <span class="hdg-label">${hi ? "आज का लक्ष्य" : "Today"}</span>
+            <button type="button" class="hdg-item ${dailyGoals.qotd ? "done" : ""}" data-goal-id="qotd" data-goal-jump="qotd"><i class="hdg-dot"></i><span>${hi ? "1 प्रश्न" : "Daily Q"}</span></button>
+            <button type="button" class="hdg-item ${dailyGoals.fc ? "done" : ""}" data-goal-id="fc" data-goal-jump="fc"><i class="hdg-dot"></i><span>${hi ? "फ़्लैशकार्ड" : "Flashcards"}</span></button>
+            <button type="button" class="hdg-item ${dailyGoals.session ? "done" : ""}" data-goal-id="session" data-goal-jump="session"><i class="hdg-dot"></i><span>${hi ? "1 अभ्यास" : "1 Session"}</span></button>
+          </div>
+
+          <button type="button" class="greeting-tip greeting-tip-btn" id="hero-tip-cycle" title="Tap for next tip">${escapeHtml(tipText)}</button>
         </div>
 
         <div class="hero-visual">
@@ -2760,6 +2833,26 @@
     if (hFcBtn) hFcBtn.addEventListener("click", () => { labTab = "flashcards"; showView("tools"); });
     const hTpBtn = document.getElementById("home-type-btn");
     if (hTpBtn) hTpBtn.addEventListener("click", () => { labTab = "typing"; showView("tools"); });
+    const tipCycleBtn = document.getElementById("hero-tip-cycle");
+    if (tipCycleBtn) {
+      tipCycleBtn.addEventListener("click", () => {
+        buddyTipIdx = (buddyTipIdx + 1) % getBuddyTips().length;
+        tipCycleBtn.textContent = getBuddyTips()[buddyTipIdx];
+        playSfx("tap");
+      });
+    }
+    container.querySelectorAll("[data-goal-jump]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const g = btn.dataset.goalJump;
+        playSfx("tap");
+        if (g === "fc") { labTab = "flashcards"; showView("tools"); }
+        else if (g === "session") { launchWeakTopicQuiz(); }
+        else {
+          const qb = document.getElementById("qotd-body");
+          if (qb && qb.scrollIntoView) qb.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      });
+    });
 
     const qotdNext = document.getElementById("qotd-next-btn");
     if (qotdNext) {
@@ -3633,6 +3726,7 @@
     history.unshift(resultRecord);
     if (history.length > 250) history = history.slice(0, 250);
     saveJson(STORE.history, history);
+    markDailyGoal("session");
     sbPushAttempt(resultRecord);
     sbScheduleStateSync();
 
@@ -5289,6 +5383,7 @@
     srData[cardId] = { interval, ease: Math.round(ease * 100) / 100, reps, due };
     saveJson("mphc_portal_fc_sr_v1", srData);
     saveJson("mphc_portal_fc_known_v1", fcKnown);
+    markDailyGoal("fc");
     sbScheduleStateSync();
   }
   function isCardDue(c) {
@@ -5878,7 +5973,8 @@
     const isDark = () => DARK_THEMES.has(settings.theme);
 
     let starsCaught = 0;
-    let puppyX = w - 60;
+    let puppyX = 64;
+    let puppyDir = 1; // 1 = running right, -1 = running left
     let runPhase = 0;
     let hopY = 0;
     let hopVy = 0;
@@ -5891,14 +5987,16 @@
     const bursts = [];
     const spawnStar = (xPos, yPos) => {
       stars.push({
-        x: xPos !== undefined ? xPos : Math.random() * Math.max(120, w - 160) + 60,
-        y: yPos !== undefined ? yPos : 14 + Math.random() * 20,
-        r: 4.5 + Math.random() * 3.5,
+        x: xPos !== undefined ? xPos : Math.random() * Math.max(120, w - 120) + 60,
+        y: yPos !== undefined ? yPos : -8 - Math.random() * 24,
+        vy: 0.28 + Math.random() * 0.38,
+        vx: (Math.random() - 0.5) * 0.22,
+        r: 4.2 + Math.random() * 3.2,
         color: starPalette[Math.floor(Math.random() * starPalette.length)],
         tw: Math.random() * Math.PI * 2,
       });
     };
-    for (let i = 0; i < 6; i++) spawnStar();
+    for (let i = 0; i < 8; i++) spawnStar(undefined, Math.random() * 38);
 
     const addBurst = (x, y, color, count) => {
       for (let i = 0; i < count; i++) {
@@ -5927,7 +6025,7 @@
       ctx.restore();
     };
 
-    const drawPuppy = (x, y, phase, blinking, darkMode) => {
+    const drawPuppy = (x, y, phase, blinking, darkMode, dir) => {
       // Theme-adaptive coat: white puppy on dark themes, black puppy on light themes
       const coat = darkMode ? "#f8fafc" : "#1c1f24";
       const coatShade = darkMode ? "#cbd5e1" : "#343a44";
@@ -5939,6 +6037,8 @@
 
       ctx.save();
       ctx.translate(x, y - bounce);
+      // Artwork natively faces LEFT; flip horizontally when running RIGHT
+      if (dir === 1) ctx.scale(-1, 1);
 
       // Soft ground shadow
       ctx.fillStyle = darkMode ? "rgba(0,0,0,0.38)" : "rgba(22,38,31,0.14)";
@@ -6072,14 +6172,22 @@
       if (!activeExam && settings.motion !== false && document.getElementById("portal-shell") && !document.getElementById("portal-shell").classList.contains("hidden")) {
         ctx.clearRect(0, 0, w, h);
 
-        // Move puppy smoothly RIGHT -> LEFT and wrap seamlessly
+        // Move puppy smoothly LEFT <-> RIGHT, turning around at both edges
         const speed = 1.38;
-        puppyX -= speed;
-        if (puppyX < -42) {
-          puppyX = w + 38;
-          if (stars.length < 6) spawnStar();
+        puppyX += speed * puppyDir;
+        const leftBound = 58;
+        const rightBound = Math.max(leftBound + 40, w - 58);
+        if (puppyX >= rightBound) {
+          puppyX = rightBound;
+          puppyDir = -1;
+        } else if (puppyX <= leftBound) {
+          puppyX = leftBound;
+          puppyDir = 1;
         }
         runPhase += 0.24;
+
+        // Keep stars continuously falling from the top
+        if (stars.length < 8 && Math.random() < 0.04) spawnStar();
 
         // Hop physics
         hopY += hopVy;
@@ -6098,25 +6206,35 @@
         }
         if (heartPop > 0) heartPop = Math.max(0, heartPop - 0.025);
 
-        // Draw galaxy stars & check puppy grab
+        // Head position in current facing direction
+        const headX = puppyX + (puppyDir === 1 ? 12 : -12);
+
+        // Draw falling galaxy stars & check puppy grab
         for (let i = stars.length - 1; i >= 0; i--) {
           const st = stars[i];
           st.tw += 0.08;
+          st.y += st.vy || 0.42;
+          st.x += (st.vx || 0) + Math.sin(st.tw * 0.5) * 0.14;
+          if (st.y > h + 8) {
+            st.y = -8 - Math.random() * 16;
+            st.x = Math.random() * Math.max(120, w - 120) + 60;
+            continue;
+          }
           const sr = st.r * (0.88 + 0.16 * Math.sin(st.tw));
           drawStar(st.x, st.y, sr, st.color, st.tw * 0.2);
 
-          // Puppy hops slightly toward nearby star!
-          const dx = st.x - (puppyX - 10);
-          if (dx > -18 && dx < 12 && hopY === 0 && st.y < 32) {
+          // Puppy hops playfully when a falling star nears head!
+          const dx = st.x - headX;
+          if (Math.abs(dx) < 22 && hopY === 0 && st.y > 10 && st.y < 36) {
             hopVy = -3.8;
           }
-          if (Math.hypot(st.x - (puppyX - 12), st.y - (34 + hopY)) < 24) {
+          if (Math.hypot(st.x - headX, st.y - (34 + hopY)) < 25) {
             addBurst(st.x, st.y, st.color, 8);
             stars.splice(i, 1);
             starsCaught++;
             blinkTimer = Math.max(blinkTimer, 10);
             if (countEl) countEl.textContent = String(starsCaught);
-            setTimeout(() => { if (stars.length < 7) spawnStar(); }, 700);
+            spawnStar();
           }
         }
 
@@ -6134,7 +6252,7 @@
           ctx.restore();
         }
 
-        drawPuppy(puppyX, 37 + hopY, runPhase, blinking, isDark());
+        drawPuppy(puppyX, 37 + hopY, runPhase, blinking, isDark(), puppyDir);
       }
       requestAnimationFrame(tick);
     };
