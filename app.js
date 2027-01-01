@@ -86,9 +86,10 @@
       pause: "Pause",
       paletteTitle: "Question Palette",
       legAnswered: "Answered",
+      legNotAnswered: "Not Ans",
       legMarked: "Marked",
       legAnsMark: "Ans & Marked",
-      legUnvisited: "Unattempted",
+      legUnvisited: "Not Visited",
       prev: "Prev",
       clear: "Clear",
       markNext: "Mark & Next",
@@ -169,9 +170,10 @@
       pause: "रोकें",
       paletteTitle: "प्रश्न पैलेट",
       legAnswered: "उत्तर दिया",
+      legNotAnswered: "अनुत्तरित",
       legMarked: "चिह्नित",
       legAnsMark: "उत्तर + चिह्नित",
-      legUnvisited: "शेष",
+      legUnvisited: "अदेखा",
       prev: "पिछला",
       clear: "मिटाएँ",
       markNext: "चिह्नित करें",
@@ -647,10 +649,29 @@
       if (currentView === "home") renderHome();
     } catch (_) {}
   }
+  function setSyncStatus(state, label) {
+    const pill = document.getElementById("sync-status-pill");
+    if (!pill) return;
+    pill.classList.remove("synced", "syncing", "error", "offline");
+    pill.classList.add(state);
+    const lbl = pill.querySelector(".sync-lbl");
+    if (lbl) lbl.textContent = label || (state === "synced" ? "Synced" : state === "syncing" ? "Syncing" : state === "error" ? "Sync err" : state === "offline" ? "Offline" : "Local");
+    pill.title = state === "synced" ? "Cloud synced with Supabase" : state === "syncing" ? "Syncing changes to cloud…" : state === "error" ? "Cloud sync failed — saved locally" : state === "offline" ? "Offline mode — saved locally" : "Stored locally on this device";
+  }
+
+  // Personal question notes store (keyed by bookmarkKey(q))
+  let qNotes = loadJson("mphc_portal_qnotes_v1", {});
+  let srData = loadJson("mphc_portal_fc_sr_v1", {}); // cardId -> { interval, ease, reps, due }
+  let customTestSrc = "all";
+  let peekOtherLang = false;
+  let strictModeFlag = false;
+  let tabSwitchCount = 0;
+
   async function sbPushAttempt(rec) {
     if (!sbSession || !activeUser || !activeUser.isCloud) return;
+    setSyncStatus("syncing", "Syncing");
     try {
-      await sbFetch("/rest/v1/attempts", {
+      const res = await sbFetch("/rest/v1/attempts", {
         method: "POST",
         headers: { Prefer: "return=minimal" },
         body: JSON.stringify({
@@ -673,14 +694,21 @@
           submitted_at: rec.submittedAt || new Date().toISOString(),
         }),
       }, true);
-    } catch (_) {}
+      setSyncStatus(res.ok ? "synced" : "error");
+    } catch (_) {
+      setSyncStatus(navigator.onLine ? "error" : "offline");
+    }
   }
   function sbScheduleStateSync() {
-    if (!sbSession || !activeUser || !activeUser.isCloud) return;
+    if (!sbSession || !activeUser || !activeUser.isCloud) {
+      setSyncStatus(navigator.onLine ? "local" : "offline", navigator.onLine ? "Local" : "Offline");
+      return;
+    }
+    setSyncStatus("syncing", "Syncing");
     if (sbSyncTimer) clearTimeout(sbSyncTimer);
     sbSyncTimer = setTimeout(async () => {
       try {
-        await sbFetch("/rest/v1/user_state?on_conflict=user_id", {
+        const res = await sbFetch("/rest/v1/user_state?on_conflict=user_id", {
           method: "POST",
           headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
           body: JSON.stringify({
@@ -694,7 +722,10 @@
             updated_at: new Date().toISOString(),
           }),
         }, true);
-      } catch (_) {}
+        setSyncStatus(res.ok ? "synced" : "error");
+      } catch (_) {
+        setSyncStatus(navigator.onLine ? "error" : "offline");
+      }
     }, 900);
   }
   async function sbFetchMockQuestions(mockId) {
@@ -2144,6 +2175,9 @@
     document.querySelectorAll(".nav-pill[data-view]").forEach((b) => {
       b.classList.toggle("active", b.dataset.view === name || (name === "results" && b.dataset.view === "home"));
     });
+    document.querySelectorAll(".mbn-btn[data-view]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.view === name || (name === "results" && b.dataset.view === "home"));
+    });
     updateNavCounts();
     renderActiveView();
     setTimeout(syncNavGlideBar, 20);
@@ -2652,6 +2686,7 @@
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn btn-sm btn-primary" id="home-weak-quiz-btn">🎯 ${settings.lang === "hi" ? "ऑटो-क्विज़ (20 प्रश्न)" : "Weak-Topic Quiz"}</button>
+          <button type="button" class="btn btn-sm btn-soft" id="home-custom-test-btn">🛠 ${settings.lang === "hi" ? "कस्टम टेस्ट" : "Custom Builder"}</button>
           <button type="button" class="btn btn-sm" id="home-fc-btn">🃏 ${settings.lang === "hi" ? "फ़्लैशकार्ड" : "Flashcards"}</button>
           <button type="button" class="btn btn-sm" id="home-type-btn">⌨ ${settings.lang === "hi" ? "टाइपिंग WPM" : "Typing Lab"}</button>
         </div>
@@ -2710,6 +2745,8 @@
 
     const wqBtn = document.getElementById("home-weak-quiz-btn");
     if (wqBtn) wqBtn.addEventListener("click", () => launchWeakTopicQuiz());
+    const ctBtn = document.getElementById("home-custom-test-btn");
+    if (ctBtn) ctBtn.addEventListener("click", () => openCustomTestModal());
     const topExBtn = document.getElementById("top-change-exam-btn");
     if (topExBtn) topExBtn.addEventListener("click", openExamsModal);
     const hFcBtn = document.getElementById("home-fc-btn");
@@ -2922,17 +2959,28 @@
           questionCount: questions.length,
           currentIdx: 0,
           answers: {}, // origIdx -> shuffledOptionSlot (0..3)
+          firstAnswers: {}, // origIdx -> first selected slot for flip audit
           marked: {},  // origIdx -> true
+          visited: { 0: true }, // 5-state palette: visited vs not visited
+          eliminated: {}, // origIdx -> [slots crossed out]
+          confidence: {}, // origIdx -> "sure" | "guess"
           times: {},   // origIdx -> seconds spent
           timeLeft: (entry.durationMin || 120) * 60,
           marking: settings.marking,
           traps: settings.traps,
+          strict: strictModeFlag,
           updatedAt: Date.now(),
         };
         sessions[mockId] = sess;
         saveJson(STORE.sessions, sessions);
       }
 
+      if (!sess.visited) sess.visited = { [sess.currentIdx || 0]: true };
+      if (!sess.firstAnswers) sess.firstAnswers = Object.assign({}, sess.answers);
+      if (!sess.eliminated) sess.eliminated = {};
+      if (!sess.confidence) sess.confidence = {};
+      peekOtherLang = false;
+      tabSwitchCount = 0;
       const shuffles = buildBalancedShuffles(questions, sess.seed);
       activeExam = {
         entry,
@@ -2973,13 +3021,20 @@
       questionCount: questions.length,
       currentIdx: 0,
       answers: {},
+      firstAnswers: {},
       marked: {},
+      visited: { 0: true },
+      eliminated: {},
+      confidence: {},
       times: {},
       timeLeft: entry.durationMin * 60,
       marking: settings.marking,
       traps: settings.traps,
+      strict: false,
       updatedAt: Date.now(),
     };
+    peekOtherLang = false;
+    tabSwitchCount = 0;
     activeExam = { entry, questions, shuffles, sess, paused: false, qTimerDisplay: 0 };
     enterExamShell();
   }
@@ -3046,6 +3101,8 @@
     stopExamTick();
     const sd = document.getElementById("scratchpad-drawer");
     if (sd) sd.classList.add("hidden");
+    const pw = document.getElementById("sec-pace-wrap");
+    if (pw) pw.remove();
     activeExam = null;
     showView("home");
     if (settings.motion !== false) startFxCanvas();
@@ -3135,6 +3192,27 @@
     bar.querySelectorAll("[data-jump-idx]").forEach((btn) => {
       btn.addEventListener("click", () => goToQuestion(Number(btn.dataset.jumpIdx)));
     });
+    // Section pacing bar (recommended time share based on question count)
+    const curBucket = activeBuckets.find((b) => b.id === curSec);
+    if (curBucket && questions.length) {
+      const totalDur = (activeExam.entry.durationMin || 120) * 60;
+      const budget = Math.max(60, Math.round(totalDur * (curBucket.idxs.length / questions.length)));
+      const used = curBucket.idxs.reduce((acc, i) => acc + (sess.times[i] || 0), 0);
+      const pct = Math.min(100, Math.round((used / budget) * 100));
+      const over = used > budget;
+      let paceEl = document.getElementById("sec-pace-wrap");
+      if (!paceEl) {
+        paceEl = document.createElement("div");
+        paceEl.id = "sec-pace-wrap";
+        paceEl.className = "sec-pace-wrap";
+        bar.insertAdjacentElement("afterend", paceEl);
+      }
+      paceEl.innerHTML = `
+        <span>${escapeHtml(secName(curSec, true))} ${settings.lang === "hi" ? "गति" : "pace"}: <strong>${formatShortTime(used)}</strong> / ${formatShortTime(budget)}</span>
+        <div class="sec-pace-track"><div class="sec-pace-fill ${over ? "over" : ""}" style="width:${pct}%"></div></div>
+        ${sess.strict ? `<span class="strict-badge" id="strict-tab-badge">🔒 ${tabSwitchCount} ${settings.lang === "hi" ? "स्विच" : "switches"}</span>` : ""}
+      `;
+    }
   }
 
   function renderExamQuestion() {
@@ -3151,6 +3229,12 @@
 
     const stage = document.getElementById("exam-question-stage");
     const starred = isBookmarked(q);
+    const otherLang = settings.lang === "hi" ? "en" : "hi";
+    const otherStem = otherLang === "hi" ? (q.hi_q || "") : (q.en_q || "");
+    const elimArr = (sess.eliminated && sess.eliminated[idx]) || [];
+    const conf = sess.confidence ? sess.confidence[idx] : null;
+    const noteKey = bookmarkKey(q);
+    const curNote = qNotes[noteKey] || "";
     const slideCls = lastQSlideDir === "next" ? "q-slide-next" : lastQSlideDir === "prev" ? "q-slide-prev" : "";
     lastQSlideDir = "";
     stage.innerHTML = `
@@ -3161,39 +3245,107 @@
             <span class="q-topic-pill">${escapeHtml(q.topic || secName(q.sec, true))}</span>
             <span class="q-marking-pill">${sess.marking === "ssc" ? "+1.0 / −0.25" : "+1.0 / 0.0"}</span>
           </div>
-          <div style="display:flex;align-items:center;gap:8px;">
-            <button class="q-star-btn ${starred ? "active" : ""}" id="q-bookmark-btn" title="Bookmark question for revision">${starred ? "★" : "☆"} ${settings.lang === "hi" ? (starred ? "सहेजा" : "बुकमार्क") : (starred ? "Starred" : "Star")}</button>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            ${otherStem ? `<button type="button" class="q-star-btn ${peekOtherLang ? "active" : ""}" id="q-peek-btn" title="Peek question in ${otherLang === "hi" ? "Hindi" : "English"}">${otherLang === "hi" ? "हिं" : "EN"}</button>` : ""}
+            <button type="button" class="q-star-btn ${starred ? "active" : ""}" id="q-bookmark-btn" title="Bookmark question (B)">${starred ? "★" : "☆"} ${settings.lang === "hi" ? (starred ? "सहेजा" : "बुकमार्क") : (starred ? "Starred" : "Star")}</button>
             <span class="q-stopwatch ${qt > 90 ? "slow" : ""}" id="q-stopwatch">⌛ ${formatClock(qt)}${qt > 90 ? (settings.lang === "hi" ? " (धीमा)" : " (Slow)") : ""}</span>
           </div>
         </div>
 
         <div class="q-stem">${highlightTraps(stem, sess.traps)}</div>
+        ${(peekOtherLang && otherStem) ? `<div class="q-peek-box"><strong>${otherLang === "hi" ? "हिंदी अनुवाद" : "English Translation"}</strong>${highlightTraps(otherStem, sess.traps)}</div>` : ""}
 
         <div class="options-list">
           ${shuf.order.map((origOptIdx, slot) => {
             const label = (optsArr && optsArr[origOptIdx] !== undefined) ? optsArr[origOptIdx] : (q.en_opts[origOptIdx] || "");
             const isSel = selected === slot;
-            return `<button class="opt-btn ${isSel ? "selected" : ""}" data-select-slot="${slot}">
-              <span class="opt-key">${letters[slot]}</span>
-              <span class="opt-text">${escapeHtml(label)}</span>
-            </button>`;
+            const isElim = elimArr.includes(slot);
+            return `<div class="opt-row">
+              <button type="button" class="opt-btn ${isSel ? "selected" : ""} ${isElim ? "eliminated" : ""}" data-select-slot="${slot}">
+                <span class="opt-key">${letters[slot]}</span>
+                <span class="opt-text">${escapeHtml(label)}</span>
+              </button>
+              <button type="button" class="opt-elim-btn ${isElim ? "active" : ""}" data-elim-slot="${slot}" title="${settings.lang === "hi" ? "विकल्प काटें" : "Eliminate option"}" aria-label="Eliminate option ${letters[slot]}">×</button>
+            </div>`;
           }).join("")}
+        </div>
+
+        <div class="q-aux-bar">
+          <div class="q-conf-group">
+            <span>${settings.lang === "hi" ? "आत्मविश्वास:" : "Confidence:"}</span>
+            <button type="button" class="conf-chip sure ${conf === "sure" ? "active" : ""}" data-conf="sure">✓ ${settings.lang === "hi" ? "पक्का" : "Sure"}</button>
+            <button type="button" class="conf-chip guess ${conf === "guess" ? "active" : ""}" data-conf="guess">? ${settings.lang === "hi" ? "अंदाज़ा" : "50-50"}</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-ghost" id="q-note-toggle" style="font-size:0.74rem;padding:4px 8px;">📝 ${curNote ? (settings.lang === "hi" ? "नोट संपादित करें" : "Edit Note") : (settings.lang === "hi" ? "नोट जोड़ें" : "Add Note")}</button>
+        </div>
+        <div class="q-note-wrap ${curNote ? "" : "hidden"}" id="q-note-wrap">
+          <input type="text" id="q-note-input" maxlength="240" value="${escapeHtml(curNote)}" placeholder="${settings.lang === "hi" ? "अपनी शॉर्ट ट्रिक या याद रखने का संकेत लिखें…" : "Jot a quick memory trick for this question…"}" />
+          <button type="button" class="btn btn-sm btn-soft" id="q-note-save">${settings.lang === "hi" ? "सेव" : "Save"}</button>
         </div>
 
         <div class="kb-hint-row">
           <span><kbd class="kbd">1-4</kbd> / <kbd class="kbd">A-D</kbd> ${settings.lang === "hi" ? "विकल्प चुनें" : "Select option"}</span>
           <span><kbd class="kbd">←</kbd> <kbd class="kbd">→</kbd> ${settings.lang === "hi" ? "आगे/पीछे" : "Navigate"}</span>
           <span><kbd class="kbd">M</kbd> ${settings.lang === "hi" ? "चिह्नित करें" : "Mark & Next"}</span>
+          <span><kbd class="kbd">B</kbd> ${settings.lang === "hi" ? "स्टार" : "Star"}</span>
           <span><kbd class="kbd">P</kbd> ${settings.lang === "hi" ? "रोकें" : "Pause"}</span>
           <span><kbd class="kbd">L</kbd> EN/हिं</span>
           <span><kbd class="kbd">T</kbd> Traps</span>
+          <span><kbd class="kbd">?</kbd> ${settings.lang === "hi" ? "शॉर्टकट" : "Keys"}</span>
         </div>
-        <div class="exam-swipe-hint">${settings.lang === "hi" ? "💡 टैबलेट टिप: अगला/पिछला प्रश्न देखने के लिए बाएँ या दाएँ स्वाइप करें" : "💡 Tablet tip: swipe left or right to switch questions"}</div>
+        <div class="exam-swipe-hint">${settings.lang === "hi" ? "💡 टैबलेट टिप: प्रश्न बदलने हेतु स्वाइप करें; विकल्प काटने हेतु × दबाएँ" : "💡 Tip: swipe left/right to navigate; tap × or right-click an option to cross it out"}</div>
       </div>
     `;
 
+    const toggleElim = (slot) => {
+      if (!sess.eliminated) sess.eliminated = {};
+      const list = Array.isArray(sess.eliminated[idx]) ? sess.eliminated[idx].slice() : [];
+      const pos = list.indexOf(slot);
+      if (pos >= 0) list.splice(pos, 1);
+      else list.push(slot);
+      sess.eliminated[idx] = list;
+      playSfx("tap");
+      renderExamQuestion();
+      persistActiveSession();
+    };
+
     stage.querySelectorAll("[data-select-slot]").forEach((btn) => {
       btn.addEventListener("click", () => selectOption(Number(btn.dataset.selectSlot)));
+      btn.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        toggleElim(Number(btn.dataset.selectSlot));
+      });
+    });
+    stage.querySelectorAll("[data-elim-slot]").forEach((btn) => {
+      btn.addEventListener("click", () => toggleElim(Number(btn.dataset.elimSlot)));
+    });
+    stage.querySelectorAll("[data-conf]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!sess.confidence) sess.confidence = {};
+        const val = btn.dataset.conf;
+        if (sess.confidence[idx] === val) delete sess.confidence[idx];
+        else sess.confidence[idx] = val;
+        playSfx("tap");
+        renderExamQuestion();
+        persistActiveSession();
+      });
+    });
+    const peekBtn = document.getElementById("q-peek-btn");
+    if (peekBtn) peekBtn.addEventListener("click", () => { peekOtherLang = !peekOtherLang; playSfx("tap"); renderExamQuestion(); });
+    const noteToggle = document.getElementById("q-note-toggle");
+    const noteWrap = document.getElementById("q-note-wrap");
+    const noteInp = document.getElementById("q-note-input");
+    const noteSave = document.getElementById("q-note-save");
+    if (noteToggle && noteWrap) noteToggle.addEventListener("click", () => {
+      noteWrap.classList.toggle("hidden");
+      if (!noteWrap.classList.contains("hidden") && noteInp) noteInp.focus();
+    });
+    if (noteSave && noteInp) noteSave.addEventListener("click", () => {
+      const txt = noteInp.value.trim();
+      if (txt) qNotes[noteKey] = txt;
+      else delete qNotes[noteKey];
+      saveJson("mphc_portal_qnotes_v1", qNotes);
+      toast(txt ? (settings.lang === "hi" ? "नोट सेव किया गया 📝" : "Personal note saved 📝") : (settings.lang === "hi" ? "नोट हटाया गया" : "Note cleared"), 1800);
     });
     const bmBtn = document.getElementById("q-bookmark-btn");
     if (bmBtn) {
@@ -3210,17 +3362,20 @@
   function renderExamPalette() {
     if (!activeExam) return;
     const { questions, sess } = activeExam;
-    let answered = 0, marked = 0, ansMarked = 0;
+    let answered = 0, marked = 0, ansMarked = 0, notAns = 0;
+    const visitedMap = sess.visited || {};
     const grid = document.getElementById("exam-palette-grid");
     grid.innerHTML = questions.map((_, i) => {
       const hasAns = sess.answers[i] !== undefined;
       const isMark = !!sess.marked[i];
+      const isVis = !!visitedMap[i];
       if (hasAns && isMark) ansMarked++;
       else if (hasAns) answered++;
       else if (isMark) marked++;
+      else if (isVis) notAns++;
       const cls = [
         "pal-btn",
-        hasAns && isMark ? "ans-marked" : hasAns ? "answered" : isMark ? "marked" : "",
+        hasAns && isMark ? "ans-marked" : hasAns ? "answered" : isMark ? "marked" : isVis ? "not-answered" : "",
         i === sess.currentIdx ? "current" : "",
       ].filter(Boolean).join(" ");
       return `<button class="${cls}" data-pal-idx="${i}">${i + 1}</button>`;
@@ -3233,9 +3388,9 @@
       });
     });
 
-    const un = questions.length - answered - marked - ansMarked;
+    const unvisited = questions.length - answered - marked - ansMarked - notAns;
     document.getElementById("exam-palette-stats").innerHTML =
-      `<span>✅ ${answered + ansMarked}</span><span>🟣 ${marked + ansMarked}</span><span>⬜ ${un}</span>`;
+      `<span title="Answered">✅ ${answered + ansMarked}</span><span title="Visited, not answered">🟥 ${notAns}</span><span title="Marked">🟣 ${marked + ansMarked}</span><span title="Not visited">⬜ ${unvisited}</span>`;
   }
 
   function goToQuestion(idx) {
@@ -3245,6 +3400,9 @@
     if (clamped > prev) lastQSlideDir = "next";
     else if (clamped < prev) lastQSlideDir = "prev";
     activeExam.sess.currentIdx = clamped;
+    if (!activeExam.sess.visited) activeExam.sess.visited = {};
+    activeExam.sess.visited[clamped] = true;
+    peekOtherLang = false;
     renderExamSections();
     renderExamQuestion();
     renderExamPalette();
@@ -3253,6 +3411,8 @@
   function selectOption(slot) {
     if (!activeExam || activeExam.paused) return;
     const idx = activeExam.sess.currentIdx;
+    if (!activeExam.sess.firstAnswers) activeExam.sess.firstAnswers = {};
+    if (activeExam.sess.firstAnswers[idx] === undefined) activeExam.sess.firstAnswers[idx] = slot;
     activeExam.sess.answers[idx] = slot;
     renderExamSections();
     renderExamQuestion();
@@ -3319,6 +3479,7 @@
     const negPenalty = sess.marking === "ssc" ? 0.25 : 0;
 
     let correct = 0, wrong = 0, skipped = 0, slowCount = 0;
+    let flipRightToWrong = 0, flipWrongToRight = 0, guessRight = 0, guessTotal = 0, sureWrong = 0;
     let totalTimeSpent = 0;
     const secStats = [0, 1, 2, 3, 4].map((id) => ({
       id, total: 0, attempted: 0, correct: 0, wrong: 0, skipped: 0, time: 0, score: 0,
@@ -3327,6 +3488,8 @@
     const items = questions.map((q, i) => {
       const shuf = shuffles[i];
       const userSlot = sess.answers[i];
+      const firstSlot = sess.firstAnswers ? sess.firstAnswers[i] : undefined;
+      const conf = sess.confidence ? sess.confidence[i] : null;
       const isMarked = !!sess.marked[i];
       const tSpent = sess.times[i] || 0;
       totalTimeSpent += tSpent;
@@ -3339,18 +3502,29 @@
       if (userSlot === undefined) {
         skipped++;
         secStats[sid].skipped++;
-      } else if (userSlot === shuf.ans) {
-        correct++;
-        status = "correct";
-        secStats[sid].attempted++;
-        secStats[sid].correct++;
-        secStats[sid].score += 1;
       } else {
-        wrong++;
-        status = "wrong";
-        secStats[sid].attempted++;
-        secStats[sid].wrong++;
-        secStats[sid].score -= negPenalty;
+        if (firstSlot !== undefined && firstSlot !== userSlot) {
+          if (firstSlot === shuf.ans && userSlot !== shuf.ans) flipRightToWrong++;
+          else if (firstSlot !== shuf.ans && userSlot === shuf.ans) flipWrongToRight++;
+        }
+        if (conf === "guess") {
+          guessTotal++;
+          if (userSlot === shuf.ans) guessRight++;
+        }
+        if (userSlot === shuf.ans) {
+          correct++;
+          status = "correct";
+          secStats[sid].attempted++;
+          secStats[sid].correct++;
+          secStats[sid].score += 1;
+        } else {
+          if (conf === "sure") sureWrong++;
+          wrong++;
+          status = "wrong";
+          secStats[sid].attempted++;
+          secStats[sid].wrong++;
+          secStats[sid].score -= negPenalty;
+        }
       }
 
       return {
@@ -3359,6 +3533,8 @@
         order: shuf.order,
         correctSlot: shuf.ans,
         userSlot: userSlot === undefined ? null : userSlot,
+        firstSlot: firstSlot === undefined ? null : firstSlot,
+        conf,
         status,
         marked: isMarked,
         time: tSpent,
@@ -3427,6 +3603,12 @@
       wrong,
       skipped,
       slowCount,
+      flipRightToWrong,
+      flipWrongToRight,
+      guessRight,
+      guessTotal,
+      sureWrong,
+      tabSwitches: tabSwitchCount,
       timeSpent: totalTimeSpent,
       secSummary: secStats.filter((s) => s.total > 0).map((s) => ({
         id: s.id,
@@ -3649,6 +3831,7 @@
                 ${exp ? `<div class="exp-box"><strong>💡 ${settings.lang === "hi" ? "व्याख्या:" : "Explanation:"}</strong> ${escapeHtml(exp)}</div>` : ""}
                 ${trick ? `<div class="trick-box">⚡ <strong>${settings.lang === "hi" ? "10-सेकंड ट्रिक:" : "10-Second Trick:"}</strong> ${escapeHtml(trick)}</div>` : ""}
                 ${trap ? `<div class="trap-box">🛡️ <strong>${settings.lang === "hi" ? "एग्जाम ट्रैप अलर्ट:" : "Exam Trap Alert:"}</strong> ${escapeHtml(trap)}</div>` : ""}
+                ${qNotes[bookmarkKey(it.q)] ? `<div class="rev-note-box">📝 <strong>${settings.lang === "hi" ? "आपका नोट:" : "Your Note:"}</strong> ${escapeHtml(qNotes[bookmarkKey(it.q)])}</div>` : ""}
               </article>
             `;
           }).join("")
@@ -3692,6 +3875,15 @@
         <div class="kpi-card"><div class="kpi-label">${settings.lang === "hi" ? "छोड़े" : "Skipped"}</div><div class="kpi-val">${r.skipped}</div></div>
         <div class="kpi-card"><div class="kpi-label">${settings.lang === "hi" ? "औसत समय/प्र." : "Avg Time/Q"}</div><div class="kpi-val review">${Math.round(avgQ)}s</div><div class="kpi-sub">${r.slowCount} slow (&gt;90s)</div></div>
       </div>
+
+      ${(r.flipRightToWrong || r.flipWrongToRight || r.guessTotal || r.sureWrong || r.tabSwitches) ? `
+      <div class="flip-audit-strip">
+        <div class="flip-card bad"><span>${settings.lang === "hi" ? "सही → गलत बदलाव" : "Flipped Right → Wrong"}</span><strong>${r.flipRightToWrong || 0}</strong></div>
+        <div class="flip-card good"><span>${settings.lang === "hi" ? "गलत → सही बदलाव" : "Flipped Wrong → Right"}</span><strong>${r.flipWrongToRight || 0}</strong></div>
+        <div class="flip-card warn"><span>${settings.lang === "hi" ? "50-50 अंदाज़ा सटीकता" : "50-50 Guess Accuracy"}</span><strong>${r.guessTotal ? Math.round(((r.guessRight || 0) / r.guessTotal) * 100) + "% (" + (r.guessRight || 0) + "/" + r.guessTotal + ")" : "—"}</strong></div>
+        <div class="flip-card bad"><span>${settings.lang === "hi" ? "अति-आत्मविश्वास त्रुटि" : "Sure-Tagged Wrong"}</span><strong>${r.sureWrong || 0}</strong></div>
+        ${r.tabSwitches ? `<div class="flip-card warn"><span>${settings.lang === "hi" ? "टैब स्विच" : "Tab Switches"}</span><strong>${r.tabSwitches}</strong></div>` : ""}
+      </div>` : ""}
 
       <div class="charts-grid">
         <div class="panel">${secAccChart}</div>
@@ -4002,22 +4194,24 @@
     const full = history.filter((h) => !h.isDrill);
     const ordered = full.slice().reverse(); // oldest -> newest for trend line
 
-    // Cumulative section stats
-    const secAgg = [0, 1, 2, 3, 4].map((id) => ({ id, attempted: 0, correct: 0, wrong: 0 }));
+    // Cumulative section stats (with time for Quadrant chart)
+    const secAgg = [0, 1, 2, 3, 4].map((id) => ({ id, attempted: 0, correct: 0, wrong: 0, total: 0, time: 0 }));
     full.forEach((h) => {
       (h.secSummary || []).forEach((s) => {
         if (secAgg[s.id]) {
           secAgg[s.id].attempted += s.attempted || 0;
           secAgg[s.id].correct += s.correct || 0;
           secAgg[s.id].wrong += s.wrong || 0;
+          secAgg[s.id].total += s.total || 0;
+          secAgg[s.id].time += s.time || 0;
         }
       });
     });
 
-    // Sparkline SVG
+    // Smooth Gradient Area Score Trend SVG
     let trendHtml = `<div style="color:var(--text-muted);font-size:0.86rem;padding:24px 0;text-align:center;">${settings.lang === "hi" ? "ट्रेंड देखने के लिए कम से कम 1 मॉक पूरा करें।" : "Complete at least 1 full mock to view your score trend."}</div>`;
     if (ordered.length >= 1) {
-      const W = 520, H = 180, padL = 36, padR = 16, padT = 18, padB = 28;
+      const W = 520, H = 190, padL = 36, padR = 16, padT = 18, padB = 28;
       const plotW = W - padL - padR;
       const plotH = H - padT - padB;
       const pts = ordered.map((h, i) => {
@@ -4026,17 +4220,95 @@
         return { x, y, h };
       });
       const poly = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+      const area = pts.length > 1
+        ? `${pts[0].x.toFixed(1)},${(padT + plotH).toFixed(1)} ${poly} ${pts[pts.length - 1].x.toFixed(1)},${(padT + plotH).toFixed(1)}`
+        : "";
       trendHtml = `
         <svg class="svg-chart" viewBox="0 0 ${W} ${H}">
+          <defs>
+            <linearGradient id="trendGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.30"/>
+              <stop offset="100%" stop-color="var(--primary)" stop-opacity="0.01"/>
+            </linearGradient>
+          </defs>
           ${[0, 25, 50, 75, 100].map((v) => {
             const y = padT + (1 - v / 100) * plotH;
-            return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--border-subtle)" stroke-dasharray="${v === 75 ? "4 4" : ""}"/>
-                    <text x="4" y="${y + 4}" font-size="10" fill="var(--text-soft)">${v}%</text>`;
+            return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${v === 75 ? "var(--success)" : "var(--border-subtle)"}" stroke-dasharray="${v === 75 ? "5 4" : ""}" stroke-opacity="${v === 75 ? "0.7" : "1"}"/>
+                    <text x="4" y="${y + 4}" font-size="10" fill="${v === 75 ? "var(--success)" : "var(--text-soft)"}">${v}%</text>`;
           }).join("")}
-          ${ordered.length > 1 ? `<polyline fill="none" stroke="var(--primary)" stroke-width="2.5" stroke-linejoin="round" points="${poly}"/>` : ""}
-          ${pts.map((p) => `<circle cx="${p.x}" cy="${p.y}" r="4.5" fill="var(--primary)" stroke="var(--surface)" stroke-width="2"><title>${escapeHtml(p.h.title)}: ${p.h.pct}%</title></circle>`).join("")}
+          ${area ? `<polygon fill="url(#trendGrad)" points="${area}"/>` : ""}
+          ${ordered.length > 1 ? `<polyline fill="none" stroke="var(--primary)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" points="${poly}"/>` : ""}
+          ${pts.map((p) => `<circle cx="${p.x}" cy="${p.y}" r="5" fill="var(--primary)" stroke="var(--surface)" stroke-width="2.2"><title>${escapeHtml(p.h.title)}: ${p.h.pct}% (${p.h.score}/${p.h.total})</title></circle>`).join("")}
+          <text x="${W - padR}" y="${padT + 0.25 * plotH - 4}" text-anchor="end" font-size="9" fill="var(--success)" font-weight="700">Target 75%</text>
         </svg>`;
     }
+
+    // Time vs Accuracy 2x2 Quadrant SVG
+    const qPts = secAgg.filter((s) => s.attempted > 0 && s.total > 0).map((s) => ({
+      name: secName(s.id, true),
+      acc: Math.round((s.correct / s.attempted) * 100),
+      avgSec: Math.round(s.time / s.total),
+    }));
+    let quadHtml = `<div style="color:var(--text-muted);font-size:0.86rem;padding:24px 0;text-align:center;">${settings.lang === "hi" ? "क्वाड्रेंट विश्लेषण के लिए 1 पूर्ण मॉक पूरा करें।" : "Complete 1 full mock to unlock your Time vs Accuracy quadrant."}</div>`;
+    if (qPts.length) {
+      const W = 480, H = 220, padL = 42, padR = 16, padT = 18, padB = 30;
+      const pW = W - padL - padR, pH = H - padT - padB;
+      const maxT = Math.max(90, ...qPts.map((p) => p.avgSec + 10));
+      const midX = padL + (60 / maxT) * pW;
+      const midY = padT + (1 - 70 / 100) * pH;
+      quadHtml = `
+        <svg class="svg-chart" viewBox="0 0 ${W} ${H}">
+          <rect x="${padL}" y="${padT}" width="${midX - padL}" height="${midY - padT}" fill="var(--success)" fill-opacity="0.06"/>
+          <rect x="${midX}" y="${padT}" width="${W - padR - midX}" height="${midY - padT}" fill="var(--primary)" fill-opacity="0.05"/>
+          <rect x="${padL}" y="${midY}" width="${midX - padL}" height="${padT + pH - midY}" fill="var(--warning)" fill-opacity="0.06"/>
+          <rect x="${midX}" y="${midY}" width="${W - padR - midX}" height="${padT + pH - midY}" fill="var(--danger)" fill-opacity="0.06"/>
+          <line x1="${midX}" y1="${padT}" x2="${midX}" y2="${padT + pH}" stroke="var(--border)" stroke-dasharray="4 4"/>
+          <line x1="${padL}" y1="${midY}" x2="${W - padR}" y2="${midY}" stroke="var(--border)" stroke-dasharray="4 4"/>
+          <text x="${padL + 6}" y="${padT + 13}" font-size="9" fill="var(--success)" font-weight="700">STRONG (Fast &amp; High Acc)</text>
+          <text x="${W - padR - 6}" y="${padT + 13}" text-anchor="end" font-size="9" fill="var(--primary)" font-weight="700">NEED SPEED</text>
+          <text x="${padL + 6}" y="${padT + pH - 6}" font-size="9" fill="var(--warning)" font-weight="700">TRAPS / RUSHED</text>
+          <text x="${W - padR - 6}" y="${padT + pH - 6}" text-anchor="end" font-size="9" fill="var(--danger)" font-weight="700">WEAK CONCEPT</text>
+          <text x="${padL - 6}" y="${padT + 4}" text-anchor="end" font-size="9" fill="var(--text-soft)">100%</text>
+          <text x="${padL - 6}" y="${midY + 3}" text-anchor="end" font-size="9" fill="var(--text-soft)">70%</text>
+          <text x="${padL - 6}" y="${padT + pH}" text-anchor="end" font-size="9" fill="var(--text-soft)">0%</text>
+          <text x="${padL}" y="${H - 8}" font-size="9" fill="var(--text-soft)">0s/Q</text>
+          <text x="${midX}" y="${H - 8}" text-anchor="middle" font-size="9" fill="var(--text-soft)">60s/Q</text>
+          <text x="${W - padR}" y="${H - 8}" text-anchor="end" font-size="9" fill="var(--text-soft)">${maxT}s/Q</text>
+          ${qPts.map((p) => {
+            const x = padL + (Math.min(maxT, p.avgSec) / maxT) * pW;
+            const y = padT + (1 - p.acc / 100) * pH;
+            const clr = p.acc >= 70 ? (p.avgSec <= 60 ? "var(--success)" : "var(--primary)") : (p.avgSec <= 60 ? "var(--warning)" : "var(--danger)");
+            return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="7" fill="${clr}" stroke="var(--surface)" stroke-width="2"><title>${escapeHtml(p.name)}: ${p.acc}% acc, ${p.avgSec}s/Q</title></circle>
+                    <text x="${x.toFixed(1)}" y="${(y - 10).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--text)">${escapeHtml(p.name)}</text>`;
+          }).join("")}
+        </svg>`;
+    }
+
+    // 12-week Daily Activity Heatmap
+    const dayCounts = {};
+    history.forEach((h) => {
+      if (!h.submittedAt) return;
+      const d = new Date(h.submittedAt);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      dayCounts[key] = (dayCounts[key] || 0) + (h.total || 20);
+    });
+    const hmCells = [];
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    for (let i = 83; i >= 0; i--) {
+      const dt = new Date(today.getTime() - i * 86400000);
+      const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+      const qn = dayCounts[key] || 0;
+      const lvl = qn === 0 ? 0 : qn < 25 ? 1 : qn < 60 ? 2 : qn < 110 ? 3 : 4;
+      hmCells.push(`<div class="hm-cell hm-lvl-${lvl}" title="${key}: ${qn} questions practiced"></div>`);
+    }
+    const hmHtml = `
+      <div class="heatmap-wrap"><div class="heatmap-grid">${hmCells.join("")}</div></div>
+      <div class="hm-legend">
+        <span>Less</span>
+        <span class="hm-cell hm-lvl-0"></span><span class="hm-cell hm-lvl-1"></span><span class="hm-cell hm-lvl-2"></span><span class="hm-cell hm-lvl-3"></span><span class="hm-cell hm-lvl-4"></span>
+        <span>More</span>
+      </div>`;
 
     const q = historySearch.trim().toLowerCase();
     const filteredHist = history.filter((h) => !q || (h.title + " " + h.titleHi).toLowerCase().includes(q));
@@ -4068,6 +4340,17 @@
               <div class="acc-bar-track"><div class="acc-bar-fill" style="width:${pct}%"></div></div>
             </div>`;
           }).join("")}
+        </div>
+      </div>
+
+      <div class="charts-grid">
+        <div class="panel">
+          <div class="panel-head"><h3>${settings.lang === "hi" ? "समय बनाम सटीकता क्वाड्रेंट" : "Time vs Accuracy Quadrant"}</h3></div>
+          ${quadHtml}
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h3>${settings.lang === "hi" ? "पिछले 12 सप्ताह का अभ्यास" : "12-Week Study Heatmap"}</h3></div>
+          ${hmHtml}
         </div>
       </div>
 
@@ -4283,8 +4566,50 @@
   // ─── Global Event Wiring ───
   function initEvents() {
     document.getElementById("brand-home").addEventListener("click", () => showView("home"));
-    document.querySelectorAll(".nav-pill[data-view]").forEach((btn) => {
+    document.querySelectorAll(".nav-pill[data-view], .mbn-btn[data-view]").forEach((btn) => {
       btn.addEventListener("click", () => showView(btn.dataset.view));
+    });
+    // Password show/hide toggles on login/register forms
+    document.querySelectorAll("[data-toggle-pw]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const inp = document.getElementById(btn.dataset.togglePw);
+        if (!inp) return;
+        const show = inp.type === "password";
+        inp.type = show ? "text" : "password";
+        btn.textContent = show ? "🙈" : "👁";
+        btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
+      });
+    });
+    // Shortcuts modal opener
+    const scOpen = document.getElementById("shortcuts-open-btn");
+    if (scOpen) scOpen.addEventListener("click", () => {
+      const m = document.getElementById("shortcuts-modal");
+      if (m) m.classList.remove("hidden");
+    });
+    // Collapsible ambient puppy / buddy toggle
+    const widPref = (() => { try { return localStorage.getItem("mphc_widgets_mode") || "full"; } catch (_) { return "full"; } })();
+    document.documentElement.setAttribute("data-widgets", widPref);
+    const pupTog = document.getElementById("puppy-toggle-btn");
+    if (pupTog) {
+      pupTog.textContent = widPref === "min" ? "+" : "−";
+      pupTog.addEventListener("click", () => {
+        const next = document.documentElement.getAttribute("data-widgets") === "min" ? "full" : "min";
+        document.documentElement.setAttribute("data-widgets", next);
+        pupTog.textContent = next === "min" ? "+" : "−";
+        try { localStorage.setItem("mphc_widgets_mode", next); } catch (_) {}
+      });
+    }
+    // Online/Offline sync status listener
+    window.addEventListener("offline", () => setSyncStatus("offline", "Offline"));
+    window.addEventListener("online", () => setSyncStatus(sbSession && activeUser && activeUser.isCloud ? "synced" : "local"));
+    // Strict mode tab-switch alert
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && activeExam && !activeExam.paused && activeExam.sess.strict) {
+        tabSwitchCount++;
+        const b = document.getElementById("strict-tab-badge");
+        if (b) b.textContent = `🔒 ${tabSwitchCount} ${settings.lang === "hi" ? "स्विच" : "switches"}`;
+        toast(settings.lang === "hi" ? `चेतावनी: परीक्षा के दौरान टैब बदला गया (${tabSwitchCount})` : `Proctor warning: tab switch detected (${tabSwitchCount})`, 3500);
+      }
     });
     document.querySelectorAll(".segmented button[data-lang]").forEach((btn) => {
       btn.addEventListener("click", () => applyLanguage(btn.dataset.lang));
@@ -4580,6 +4905,8 @@
       settings.marking = document.getElementById("gate-ssc").checked ? "ssc" : "mphc";
       saveJson(STORE.settings, settings);
       const wantFs = !!document.getElementById("gate-fs").checked;
+      const gStrict = document.getElementById("gate-strict");
+      strictModeFlag = !!(gStrict && gStrict.checked);
       document.getElementById("exam-gate-modal").classList.add("hidden");
       if (wantFs) { try { document.documentElement.requestFullscreen(); } catch (_) {} }
       playSfx("tap");
@@ -4681,7 +5008,18 @@
         if (sd) sd.classList.add("hidden");
         const em = document.getElementById("exams-modal");
         if (em) em.classList.add("hidden");
+        const ctm = document.getElementById("custom-test-modal");
+        if (ctm) ctm.classList.add("hidden");
+        const kbm = document.getElementById("shortcuts-modal");
+        if (kbm) kbm.classList.add("hidden");
         closeMobilePalette();
+        return;
+      }
+      const tagAny = (e.target && e.target.tagName) || "";
+      if (e.key === "?" && tagAny !== "INPUT" && tagAny !== "TEXTAREA" && tagAny !== "SELECT") {
+        e.preventDefault();
+        const kbm = document.getElementById("shortcuts-modal");
+        if (kbm) kbm.classList.toggle("hidden");
         return;
       }
       if (!activeExam) return;
@@ -4695,6 +5033,11 @@
       else if (e.key === "ArrowRight") { e.preventDefault(); goToQuestion(activeExam.sess.currentIdx + 1); }
       else if (e.key === "ArrowLeft") { e.preventDefault(); goToQuestion(activeExam.sess.currentIdx - 1); }
       else if (k === "m") { e.preventDefault(); markAndNext(); }
+      else if (k === "b") {
+        e.preventDefault();
+        const curQ = activeExam.questions[activeExam.sess.currentIdx];
+        if (curQ) { const now = toggleBookmark(curQ); playSfx(now ? "chime" : "tap"); renderExamQuestion(); }
+      }
       else if (k === "l") { e.preventDefault(); applyLanguage(settings.lang === "en" ? "hi" : "en"); }
       else if (k === "t") { e.preventDefault(); activeExam.sess.traps = !activeExam.sess.traps; renderExamHeader(); renderExamQuestion(); }
       else if (k === "s") { e.preventDefault(); toggleScratchpad(); }
@@ -4761,18 +5104,81 @@
     ],
   };
 
+  // ─── Custom Test Builder ───
+  function openCustomTestModal() {
+    const m = document.getElementById("custom-test-modal");
+    if (!m) return;
+    const grid = document.getElementById("ct-sec-grid");
+    if (grid) {
+      grid.innerHTML = SECTIONS.map((s) =>
+        `<label class="ct-sec-chip"><input type="checkbox" value="${s.id}" checked /><span>${escapeHtml(settings.lang === "hi" ? s.hi : s.en)}</span></label>`
+      ).join("");
+    }
+    const mk = document.getElementById("ct-marking");
+    if (mk) mk.value = settings.marking || "mphc";
+    m.classList.remove("hidden");
+  }
+  async function launchCustomTestFromModal() {
+    const count = Number((document.getElementById("ct-count") || {}).value || 20);
+    const dur = Math.max(5, Math.min(120, Number((document.getElementById("ct-dur") || {}).value || 24)));
+    const marking = (document.getElementById("ct-marking") || {}).value || "mphc";
+    const secIds = Array.from(document.querySelectorAll("#ct-sec-grid input:checked")).map((i) => Number(i.value));
+    if (!secIds.length) return toast(settings.lang === "hi" ? "कम से कम 1 अनुभाग चुनें।" : "Select at least 1 section.");
+    document.getElementById("custom-test-modal").classList.add("hidden");
+    let pool = [];
+    if (customTestSrc === "mistakes") {
+      pool = mistakes.filter((x) => !x.mastered && x.q && secIds.includes(x.q.sec)).map((x) => x.q);
+    } else if (customTestSrc === "bookmarks") {
+      pool = Object.values(bookmarks || {}).filter((b) => b && b.q && secIds.includes(b.q.sec)).map((b) => b.q);
+    } else {
+      const mocks = getAllMocks();
+      if (!mocks.length) return toast("No mocks loaded yet");
+      setLoading(true, settings.lang === "hi" ? "कस्टम टेस्ट तैयार हो रहा है…" : "Assembling custom test…");
+      try {
+        const seen = new Set();
+        for (const entry of mocks) {
+          const payload = await loadMockPayload(entry);
+          for (const q of (payload.questions || [])) {
+            const k = (q.en_q || "").trim().toLowerCase();
+            if (!seen.has(k) && secIds.includes(q.sec)) { seen.add(k); pool.push(q); }
+          }
+        }
+      } catch (err) {
+        setLoading(false);
+        return toast("Error: " + err.message, 4000);
+      }
+      setLoading(false);
+    }
+    if (!pool.length) return toast(settings.lang === "hi" ? "इस स्रोत में कोई प्रश्न नहीं मिला।" : "No questions found for this source & section filter.");
+    const rng = mulberry32(Math.floor(Math.random() * 2147483647) || 777);
+    shuffleInPlace(pool, rng);
+    const chosen = pool.slice(0, count);
+    const prevMarking = settings.marking;
+    settings.marking = marking;
+    launchDrill(`Custom Drill (${chosen.length} Qs)`, `कस्टम ड्रिल (${chosen.length} प्रश्न)`, chosen, null);
+    if (activeExam) {
+      activeExam.entry.durationMin = dur;
+      activeExam.sess.timeLeft = dur * 60;
+      activeExam.sess.marking = marking;
+      renderExamHeader();
+    }
+    settings.marking = prevMarking;
+  }
+
   async function launchWeakTopicQuiz() {
     const mocks = getAllMocks();
     if (!mocks.length) return toast(settings.lang === "hi" ? "कोई मॉक उपलब्ध नहीं" : "No mocks loaded yet");
-    // Score each section's accuracy from candidate history
+    // Score each section's accuracy from candidate history (supports both secSummary & legacy secStats)
     const secTot = [0, 0, 0, 0, 0];
     const secOk = [0, 0, 0, 0, 0];
     for (const h of history) {
-      if (Array.isArray(h.secStats)) {
-        h.secStats.forEach((st, i) => {
-          if (i < 5 && st) {
-            secTot[i] += (st.correct || 0) + (st.wrong || 0) + (st.skipped || 0);
-            secOk[i] += st.correct || 0;
+      const arr = Array.isArray(h.secSummary) ? h.secSummary : (Array.isArray(h.secStats) ? h.secStats : null);
+      if (arr) {
+        arr.forEach((st, idx) => {
+          const sid = st && typeof st.id === "number" ? st.id : idx;
+          if (sid >= 0 && sid < 5 && st) {
+            secTot[sid] += (st.correct || 0) + (st.wrong || 0);
+            secOk[sid] += st.correct || 0;
           }
         });
       }
@@ -4842,6 +5248,7 @@
     el.querySelectorAll("[data-lab-tab]").forEach((b) => {
       b.addEventListener("click", () => {
         if (typingTimerHandle) { clearInterval(typingTimerHandle); typingTimerHandle = null; }
+        if (typeof stopDictation === "function") stopDictation();
         labTab = b.dataset.labTab;
         playSfx("tap");
         renderToolsLab();
@@ -4851,20 +5258,64 @@
     else renderTypingPane();
   }
 
+  function rateFlashcard(cardId, rating) {
+    // SM-2 lightweight spaced repetition
+    const now = Date.now();
+    const DAY = 86400000;
+    const prev = srData[cardId] || { interval: 0, ease: 2.5, reps: 0, due: 0 };
+    let { interval, ease, reps } = prev;
+    let due = now;
+    if (rating === "again") {
+      reps = 0; interval = 0; ease = Math.max(1.3, ease - 0.2); due = now + 60000;
+      delete fcKnown[cardId];
+    } else if (rating === "hard") {
+      reps = reps + 1; interval = Math.max(1, Math.round((interval || 1) * 1.2)); ease = Math.max(1.3, ease - 0.15); due = now + interval * DAY;
+      fcKnown[cardId] = 1;
+    } else if (rating === "good") {
+      reps = reps + 1; interval = reps === 1 ? 1 : reps === 2 ? 3 : Math.round(interval * ease); due = now + interval * DAY;
+      fcKnown[cardId] = 1;
+    } else {
+      reps = reps + 1; interval = reps === 1 ? 4 : Math.round(Math.max(interval, 2) * ease * 1.3); ease = Math.min(3.0, ease + 0.15); due = now + interval * DAY;
+      fcKnown[cardId] = 1;
+    }
+    srData[cardId] = { interval, ease: Math.round(ease * 100) / 100, reps, due };
+    saveJson("mphc_portal_fc_sr_v1", srData);
+    saveJson("mphc_portal_fc_known_v1", fcKnown);
+    sbScheduleStateSync();
+  }
+  function isCardDue(c) {
+    const rec = srData[c.id];
+    if (!rec) return !fcKnown[c.id];
+    return (rec.due || 0) <= Date.now();
+  }
   function renderFlashcardsPane() {
     const body = document.getElementById("lab-body");
     if (!body) return;
     const hi = settings.lang === "hi";
-    const cats = ["all", "MP GK", "Legal Maxims", "Hindi", "English", "Computer"];
-    const deck = fcCat === "all" ? FLASHCARDS : FLASHCARDS.filter((c) => c.cat === fcCat);
+    const cats = ["all", "due", "MP GK", "Legal Maxims", "Hindi", "English", "Computer"];
+    const dueTotal = FLASHCARDS.filter(isCardDue).length;
+    const deck = fcCat === "all"
+      ? FLASHCARDS
+      : fcCat === "due"
+        ? FLASHCARDS.filter(isCardDue)
+        : FLASHCARDS.filter((c) => c.cat === fcCat);
+    if (!deck.length) {
+      body.innerHTML = `<div class="fc-cats">
+        ${cats.map((c) => `<button type="button" class="fc-cat-pill ${fcCat === c ? "active" : ""}" data-fc-cat="${escapeHtml(c)}">${c === "all" ? (hi ? "सभी (30)" : "All (30)") : c === "due" ? (hi ? `आज देय (${dueTotal})` : `Due (${dueTotal})`) : escapeHtml(c)}</button>`).join("")}
+      </div>
+      <div class="empty-state"><h3>🎉 ${hi ? "आज के सभी कार्ड पूर्ण!" : "All caught up for today!"}</h3><p>${hi ? "अन्य श्रेणी चुनें या सभी कार्ड दोहराएँ।" : "Switch to All cards to review ahead of schedule."}</p></div>`;
+      body.querySelectorAll("[data-fc-cat]").forEach((b) => b.addEventListener("click", () => { fcCat = b.dataset.fcCat; fcIdx = 0; fcFlipped = false; renderFlashcardsPane(); }));
+      return;
+    }
     if (fcIdx >= deck.length) fcIdx = 0;
     if (fcIdx < 0) fcIdx = deck.length - 1;
     const card = deck[fcIdx];
+    const rec = srData[card.id];
     const knownCount = FLASHCARDS.filter((c) => fcKnown[c.id]).length;
     const isKnown = !!fcKnown[card.id];
     body.innerHTML = `
       <div class="fc-cats">
-        ${cats.map((c) => `<button type="button" class="fc-cat-pill ${fcCat === c ? "active" : ""}" data-fc-cat="${escapeHtml(c)}">${c === "all" ? (hi ? "सभी (30)" : "All (30)") : escapeHtml(c)}</button>`).join("")}
+        ${cats.map((c) => `<button type="button" class="fc-cat-pill ${fcCat === c ? "active" : ""}" data-fc-cat="${escapeHtml(c)}">${c === "all" ? (hi ? "सभी (30)" : "All (30)") : c === "due" ? (hi ? `⏰ आज देय (${dueTotal})` : `⏰ Due (${dueTotal})`) : escapeHtml(c)}</button>`).join("")}
         <span style="margin-left:auto;align-self:center;font-size:0.8rem;font-weight:700;color:var(--success);">✓ ${knownCount}/${FLASHCARDS.length} ${hi ? "पक्का" : "mastered"}</span>
       </div>
       <div class="fc-stage">
@@ -4872,7 +5323,7 @@
           <div class="fc-face fc-front">
             <div class="fc-face-top">
               <span class="badge badge-lvl2">${escapeHtml(card.cat)}</span>
-              <span style="font-size:0.78rem;color:var(--text-soft);">${fcIdx + 1} / ${deck.length}</span>
+              <span style="font-size:0.78rem;color:var(--text-soft);">${fcIdx + 1} / ${deck.length}${rec && rec.interval ? ` • ${rec.interval}d` : ""}</span>
             </div>
             <div>
               <div class="fc-main-text">${escapeHtml(hi ? card.frontHi : card.frontEn)}</div>
@@ -4883,22 +5334,25 @@
           <div class="fc-face fc-back">
             <div class="fc-face-top">
               <span class="badge badge-lvl1">ANSWER</span>
-              <span style="font-size:0.78rem;color:var(--text-soft);">${isKnown ? "✓ Mastered" : "Review"}</span>
+              <span style="font-size:0.78rem;color:var(--text-soft);">${isKnown ? "✓ Scheduled" : "Review"}</span>
             </div>
             <div>
               <div class="fc-main-text" style="font-size:1.08rem;">${escapeHtml(hi ? card.backHi : card.backEn)}</div>
               <div class="fc-sub-text">${escapeHtml(hi ? card.backEn : card.backHi)}</div>
             </div>
-            <div class="fc-hint">${hi ? "वापस प्रश्न देखने हेतु टैप करें" : "Tap again to flip back"}</div>
+            <div class="fc-hint">${hi ? "नीचे अपनी याददाश्त चुनें (Spaced Repetition)" : "Rate recall below to schedule next review"}</div>
           </div>
         </div>
       </div>
-      <div class="fc-controls">
+      <div class="sr-rate-row" role="group" aria-label="Spaced repetition rating">
+        <button type="button" class="sr-btn again" data-sr-rate="again"><span>${hi ? "फिर से" : "Again"}</span><small>1 min</small></button>
+        <button type="button" class="sr-btn hard" data-sr-rate="hard"><span>${hi ? "कठिन" : "Hard"}</span><small>1 day</small></button>
+        <button type="button" class="sr-btn good" data-sr-rate="good"><span>${hi ? "अच्छा" : "Good"}</span><small>${rec && rec.reps >= 1 ? Math.max(3, Math.round((rec.interval || 1) * (rec.ease || 2.5))) + "d" : "1 day"}</small></button>
+        <button type="button" class="sr-btn easy" data-sr-rate="easy"><span>${hi ? "आसान" : "Easy"}</span><small>${rec && rec.reps >= 1 ? Math.round(Math.max(rec.interval || 2, 2) * (rec.ease || 2.5) * 1.3) + "d" : "4 days"}</small></button>
+      </div>
+      <div class="fc-controls" style="margin-top:12px;">
         <button type="button" class="btn" id="fc-prev">← ${hi ? "पिछला" : "Prev"}</button>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="btn ${isKnown ? "btn-soft" : "btn-primary"}" id="fc-mark-known">${isKnown ? (hi ? "↺ रिव्यू में डालें" : "↺ Unmark") : (hi ? "✓ याद हो गया" : "✓ Got It")}</button>
-          <button type="button" class="btn" id="fc-shuffle">🔀 ${hi ? "क्रम बदलें" : "Shuffle"}</button>
-        </div>
+        <button type="button" class="btn" id="fc-shuffle">🔀 ${hi ? "क्रम बदलें" : "Shuffle"}</button>
         <button type="button" class="btn" id="fc-next">${hi ? "अगला" : "Next"} →</button>
       </div>
     `;
@@ -4909,51 +5363,97 @@
     body.querySelectorAll("[data-fc-cat]").forEach((b) => b.addEventListener("click", () => {
       fcCat = b.dataset.fcCat; fcIdx = 0; fcFlipped = false; renderFlashcardsPane();
     }));
+    body.querySelectorAll("[data-sr-rate]").forEach((b) => b.addEventListener("click", () => {
+      const r = b.dataset.srRate;
+      rateFlashcard(card.id, r);
+      playSfx(r === "again" ? "tap" : "chime");
+      fcIdx++; fcFlipped = false;
+      renderFlashcardsPane();
+    }));
     document.getElementById("fc-prev").addEventListener("click", () => { fcIdx--; fcFlipped = false; playSfx("tap"); renderFlashcardsPane(); });
     document.getElementById("fc-next").addEventListener("click", () => { fcIdx++; fcFlipped = false; playSfx("tap"); renderFlashcardsPane(); });
     document.getElementById("fc-shuffle").addEventListener("click", () => {
       fcIdx = Math.floor(Math.random() * deck.length); fcFlipped = false; playSfx("tap"); renderFlashcardsPane();
     });
-    document.getElementById("fc-mark-known").addEventListener("click", () => {
-      if (fcKnown[card.id]) delete fcKnown[card.id];
-      else { fcKnown[card.id] = 1; playSfx("chime"); fcIdx++; fcFlipped = false; }
-      saveJson("mphc_portal_fc_known_v1", fcKnown);
-      sbScheduleStateSync();
-      renderFlashcardsPane();
-    });
   }
 
+  let typingNoBackspace = false;
+  let typingCustomText = "";
+  let typingShowCustom = false;
+  let dictationWpm = 80;
+  function stopDictation() {
+    try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch (_) {}
+  }
+  function buildWordDiffHtml(expected, typed) {
+    const ew = expected.trim().split(/\s+/).filter(Boolean);
+    const tw = typed.trim().split(/\s+/).filter(Boolean);
+    const out = [];
+    for (let i = 0; i < Math.max(ew.length, tw.length); i++) {
+      if (i < ew.length && i < tw.length) {
+        if (ew[i] === tw[i]) out.push(`<span class="dw-ok">${escapeHtml(ew[i])}</span>`);
+        else out.push(`<span class="dw-bad">${escapeHtml(tw[i])}</span> <span class="dw-miss">${escapeHtml(ew[i])}</span>`);
+      } else if (i < ew.length) {
+        out.push(`<span class="dw-miss">${escapeHtml(ew[i])}</span>`);
+      } else {
+        out.push(`<span class="dw-bad">${escapeHtml(tw[i])}</span>`);
+      }
+    }
+    return out.join(" ");
+  }
   function renderTypingPane() {
     const body = document.getElementById("lab-body");
     if (!body) return;
+    stopDictation();
     const hi = settings.lang === "hi";
     const list = TYPING_PASSAGES[typingLang] || TYPING_PASSAGES.en;
-    const passage = list[typingPassageIdx % list.length];
+    const passage = (typingCustomText && typingCustomText.trim().length >= 20)
+      ? typingCustomText.trim()
+      : list[typingPassageIdx % list.length];
     typingStartedAt = null;
     typingFinished = false;
     if (typingTimerHandle) { clearInterval(typingTimerHandle); typingTimerHandle = null; }
     body.innerHTML = `
       <div class="kpi-strip typing-kpi-strip" style="margin-bottom:14px;">
         <div class="kpi-card"><div class="kpi-label">${hi ? "शेष समय" : "Time Left"}</div><div class="kpi-val primary" id="tp-time">${formatClock(typingDurSec)}</div><div class="kpi-sub">${typingDurSec / 60} min drill</div></div>
-        <div class="kpi-card"><div class="kpi-label">Net WPM</div><div class="kpi-val" id="tp-wpm">0</div><div class="kpi-sub">${hi ? "शब्द/मिनट" : "words / min"}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Net WPM</div><div class="kpi-val" id="tp-wpm">0</div><div class="kpi-sub" id="tp-gross">Gross 0 • 0 KPH</div></div>
         <div class="kpi-card"><div class="kpi-label">${hi ? "सटीकता" : "Accuracy"}</div><div class="kpi-val success" id="tp-acc">100%</div><div class="kpi-sub" id="tp-err">0 errors</div></div>
         <div class="kpi-card"><div class="kpi-label">${hi ? "सर्वश्रेष्ठ WPM" : "Best WPM"}</div><div class="kpi-val" id="tp-best">${typingBestWpm[typingLang] || 0}</div><div class="kpi-sub">${typingLang.toUpperCase()}</div></div>
       </div>
       <div class="typing-bar">
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
           <button type="button" class="btn btn-sm ${typingLang === "en" ? "btn-primary" : ""}" data-tp-lang="en">English</button>
           <button type="button" class="btn btn-sm ${typingLang === "hi" ? "btn-primary" : ""}" data-tp-lang="hi">हिंदी (Unicode)</button>
+          <label class="gate-toggle-chip" style="padding:4px 9px;font-size:0.74rem;"><input type="checkbox" id="tp-nobs" ${typingNoBackspace ? "checked" : ""} /> <span>${hi ? "बैकस्पेस लॉक" : "No Backspace"}</span></label>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           ${[60, 120, 180, 300].map((d) => `<button type="button" class="btn btn-sm ${typingDurSec === d ? "btn-soft" : ""}" data-tp-dur="${d}">${d / 60}m</button>`).join("")}
+          <button type="button" class="btn btn-sm" id="tp-custom-toggle">✎ ${hi ? "कस्टम" : "Custom"}</button>
           <button type="button" class="btn btn-sm" id="tp-new-btn">↻ ${hi ? "नया अनुच्छेद" : "Next Passage"}</button>
+        </div>
+      </div>
+      <div class="dictation-bar">
+        <label>🎧 ${hi ? "स्टेनो ऑडियो डिक्टेशन:" : "Steno Audio Dictation:"}</label>
+        <select id="tp-dict-speed" class="theme-select" style="padding:4px 8px;font-size:0.76rem;">
+          ${[60, 80, 100, 120].map((w) => `<option value="${w}" ${dictationWpm === w ? "selected" : ""}>${w} WPM</option>`).join("")}
+        </select>
+        <button type="button" class="btn btn-sm btn-soft" id="tp-dict-play">▶ ${hi ? "सुनें" : "Play"}</button>
+        <button type="button" class="btn btn-sm" id="tp-dict-stop">■ ${hi ? "रोकें" : "Stop"}</button>
+        <small style="color:var(--text-soft);margin-left:auto;">${"speechSynthesis" in window ? (hi ? "ब्राउज़र वॉइस" : "Uses browser TTS") : "TTS unavailable"}</small>
+      </div>
+      <div class="tp-custom-box ${typingShowCustom ? "" : "hidden"}" id="tp-custom-box">
+        <textarea id="tp-custom-input" placeholder="${hi ? "अपना कोई भी पैराग्राफ़ यहाँ पेस्ट करें (कम से कम 20 अक्षर)…" : "Paste any legal/exam paragraph here (min. 20 characters)…"}">${escapeHtml(typingCustomText)}</textarea>
+        <div style="display:flex;gap:8px;justify-content:flex-end;">
+          <button type="button" class="btn btn-sm" id="tp-custom-clear">${hi ? "रीसेट" : "Reset Default"}</button>
+          <button type="button" class="btn btn-sm btn-primary" id="tp-custom-apply">${hi ? "लागू करें" : "Use Passage"}</button>
         </div>
       </div>
       <div class="typing-passage" id="tp-passage"></div>
       <textarea id="tp-input" class="typing-input" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="${hi ? "यहाँ टाइप करना शुरू करें — टाइमर अपने-आप शुरू होगा…" : "Start typing here — timer starts on your first keystroke…"}"></textarea>
+      <div id="tp-diff-wrap"></div>
     `;
     const passEl = document.getElementById("tp-passage");
     const inpEl = document.getElementById("tp-input");
+    const diffWrap = document.getElementById("tp-diff-wrap");
     const paintPassage = (typed) => {
       let html = "";
       for (let i = 0; i < passage.length; i++) {
@@ -4973,18 +5473,24 @@
         if (typed[i] === passage[i]) correct++;
         else errors++;
       }
-      const wpm = Math.max(0, Math.round((correct / 5) / (elapsedSec / 60)));
+      const mins = elapsedSec / 60;
+      const grossWpm = Math.max(0, Math.round((typed.length / 5) / mins));
+      const wpm = Math.max(0, Math.round((correct / 5) / mins));
+      const kph = Math.max(0, Math.round(typed.length / (elapsedSec / 3600)));
       const acc = typed.length ? Math.round((correct / typed.length) * 100) : 100;
       const tEl = document.getElementById("tp-time");
       if (tEl) tEl.textContent = formatClock(leftSec);
       const wEl = document.getElementById("tp-wpm");
       if (wEl) wEl.textContent = String(wpm);
+      const gEl = document.getElementById("tp-gross");
+      if (gEl) gEl.textContent = `Gross ${grossWpm} • ${kph} KPH`;
       const aEl = document.getElementById("tp-acc");
       if (aEl) aEl.textContent = acc + "%";
       const eEl = document.getElementById("tp-err");
       if (eEl) eEl.textContent = `${errors} ${errors === 1 ? "error" : "errors"}`;
       if ((leftSec === 0 || typed.length >= passage.length) && typingStartedAt && !typingFinished) {
         typingFinished = true;
+        stopDictation();
         if (typingTimerHandle) { clearInterval(typingTimerHandle); typingTimerHandle = null; }
         inpEl.disabled = true;
         if (wpm > (typingBestWpm[typingLang] || 0)) {
@@ -4994,11 +5500,19 @@
           const bEl = document.getElementById("tp-best");
           if (bEl) bEl.textContent = String(wpm);
         }
+        if (diffWrap) {
+          diffWrap.innerHTML = `<div class="diff-box"><div style="font-size:0.78rem;font-weight:700;color:var(--text-muted);margin-bottom:6px;">${hi ? "शब्द-दर-शब्द अंतर समीक्षा (हरा = सही, लाल = गलत, पीला = अपेक्षित)" : "Word-by-word Diff (green = match, red = typed wrong, amber = expected)"}</div>${buildWordDiffHtml(passage, typed)}</div>`;
+        }
         playSfx("success");
-        toast(`Typing complete! ${wpm} WPM • ${acc}% accuracy`, 4500);
+        toast(`Typing complete! ${wpm} Net WPM (Gross ${grossWpm}) • ${acc}%`, 4500);
       }
     };
     paintPassage("");
+    inpEl.addEventListener("keydown", (e) => {
+      if (typingNoBackspace && (e.key === "Backspace" || e.key === "Delete")) {
+        e.preventDefault();
+      }
+    });
     inpEl.addEventListener("input", () => {
       if (typingFinished) return;
       if (!typingStartedAt && inpEl.value.length > 0) {
@@ -5008,14 +5522,40 @@
       paintPassage(inpEl.value);
       updateMetrics();
     });
+    document.getElementById("tp-nobs").addEventListener("change", (e) => { typingNoBackspace = !!e.target.checked; });
+    document.getElementById("tp-custom-toggle").addEventListener("click", () => {
+      typingShowCustom = !typingShowCustom;
+      document.getElementById("tp-custom-box").classList.toggle("hidden", !typingShowCustom);
+    });
+    document.getElementById("tp-custom-apply").addEventListener("click", () => {
+      typingCustomText = (document.getElementById("tp-custom-input").value || "").trim();
+      typingShowCustom = false;
+      renderTypingPane();
+    });
+    document.getElementById("tp-custom-clear").addEventListener("click", () => {
+      typingCustomText = "";
+      typingShowCustom = false;
+      renderTypingPane();
+    });
+    document.getElementById("tp-dict-speed").addEventListener("change", (e) => { dictationWpm = Number(e.target.value); });
+    document.getElementById("tp-dict-play").addEventListener("click", () => {
+      if (!("speechSynthesis" in window)) return toast("Browser speech dictation not supported.");
+      stopDictation();
+      const u = new SpeechSynthesisUtterance(passage);
+      u.lang = typingLang === "hi" ? "hi-IN" : "en-IN";
+      u.rate = Math.max(0.45, Math.min(1.4, dictationWpm / 115));
+      window.speechSynthesis.speak(u);
+      toast(`Dictation started (~${dictationWpm} WPM)`);
+    });
+    document.getElementById("tp-dict-stop").addEventListener("click", stopDictation);
     body.querySelectorAll("[data-tp-lang]").forEach((b) => b.addEventListener("click", () => {
-      typingLang = b.dataset.tpLang; typingPassageIdx = 0; renderTypingPane();
+      typingLang = b.dataset.tpLang; typingPassageIdx = 0; typingCustomText = ""; renderTypingPane();
     }));
     body.querySelectorAll("[data-tp-dur]").forEach((b) => b.addEventListener("click", () => {
       typingDurSec = Number(b.dataset.tpDur); renderTypingPane();
     }));
     document.getElementById("tp-new-btn").addEventListener("click", () => {
-      typingPassageIdx++; renderTypingPane();
+      typingCustomText = ""; typingPassageIdx++; renderTypingPane();
     });
   }
 
@@ -5271,9 +5811,29 @@
         });
       });
     });
-    // Service worker only on http(s) origins (skip file://)
+    // Wire Custom Test Builder controls
+    document.querySelectorAll("[data-ct-src]").forEach((b) => {
+      b.addEventListener("click", () => {
+        customTestSrc = b.dataset.ctSrc;
+        document.querySelectorAll("[data-ct-src]").forEach((x) => x.classList.toggle("btn-primary", x === b));
+      });
+    });
+    const ctLaunch = document.getElementById("ct-launch-btn");
+    if (ctLaunch) ctLaunch.addEventListener("click", launchCustomTestFromModal);
+
+    // Service worker only on http(s) origins (skip file://) + update toast
     if ("serviceWorker" in navigator && /^https?:$/i.test(location.protocol)) {
-      navigator.serviceWorker.register("sw.js").catch(() => {});
+      navigator.serviceWorker.register("sw.js").then((reg) => {
+        reg.addEventListener("updatefound", () => {
+          const nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener("statechange", () => {
+            if (nw.state === "installed" && navigator.serviceWorker.controller) {
+              toast("New portal update ready — refresh page to apply ✨", 6000);
+            }
+          });
+        });
+      }).catch(() => {});
     }
   }
   wireV12Features();

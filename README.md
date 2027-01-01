@@ -29,13 +29,17 @@ Every set contains **20 × 5 balanced sections** (`GK / MP GK`, `Maths & Reasoni
 ## Portal Features
 
 - **Candidate-focused institute interface** with local account sign-in/registration (**Email ID, `@username`, SHA-256 password hashing**, digital credential pass, and zero developer or GitHub copy in the UI).
-- **6 curated themes** with live visual swatch gallery in Settings:
+- **10 curated themes** (5 light + 5 dark/OLED) with live visual swatch gallery in Settings:
   - 🌿 Sage Daylight
   - 🏛️ High Court Royal (navy & legal gold)
   - 🌊 Ocean Blue
   - ☕ Warm Paper (eye-comfort reading)
   - 💜 Lavender Mist
   - 🌙 Deep Slate Night
+  - ⬛ Obsidian OLED Black
+  - 🌹 Midnight Crimson Dark
+  - 💠 Carbon Indigo Dark
+  - 🥃 Noir Amber Dark
 - **Level Mastery Track** (Levels 1, 2, 3) with live completion progress bars and click-to-filter.
 - **Quick Sectional Practice** (`20 Qs • 24 min` mixed bilingual drills per subject).
 - **Full CBT Exam Engine**: balanced option shuffling, live countdown & pause/resume, per-question stopwatch (`>90s` Slow alert), **Question Bookmarks (`⭐`)**, **Text Size (`A− / A / A+`)**, **Fullscreen Focus Mode (`⛶`)**, trap-word highlighter, toggleable marking scheme (`MPHC +1/0` or `SSC +1/−0.25`), and keyboard shortcuts.
