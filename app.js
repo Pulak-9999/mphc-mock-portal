@@ -1845,15 +1845,20 @@
     const dot = document.querySelector("#open-exams-btn .ep-dot");
     if (dot) dot.classList.toggle("soon", !meta.live);
   }
+  function getFilteredExamMocks() {
+    const meta = getActiveExamMeta();
+    return meta.live ? getAllMocks() : [];
+  }
   function renderExamsModal() {
     const catRow = document.getElementById("exams-cat-row");
     const grid = document.getElementById("exams-grid");
     const cnt = document.getElementById("exams-count-label");
     if (!catRow || !grid) return;
     const hi = settings.lang === "hi";
-    catRow.innerHTML = EXAM_CATEGORIES.map((c) =>
-      `<button type="button" class="exams-cat-pill ${examModalCat === c.id ? "active" : ""}" data-exam-cat="${c.id}">${escapeHtml(hi ? c.hi : c.en)}</button>`
-    ).join("");
+    catRow.innerHTML = EXAM_CATEGORIES.map((c) => {
+      const n = c.id === "all" ? EXAM_CATALOG.length : EXAM_CATALOG.filter((ex) => ex.cat === c.id).length;
+      return `<button type="button" class="exams-cat-pill ${examModalCat === c.id ? "active" : ""}" data-exam-cat="${c.id}">${escapeHtml(hi ? c.hi : c.en)} <span style="opacity:0.7;">(${n})</span></button>`;
+    }).join("");
     const q = examModalSearch.trim().toLowerCase();
     const list = EXAM_CATALOG.filter((ex) => {
       if (examModalCat !== "all" && ex.cat !== examModalCat) return false;
@@ -1867,13 +1872,16 @@
         <button type="button" class="exam-cat-card ${sel ? "selected" : ""}" data-pick-exam="${ex.id}">
           <div class="ec-top">
             <span class="ec-cat">${escapeHtml(catMap[ex.cat] || ex.cat)}</span>
-            <span class="ec-status ${ex.live ? "live" : "soon"}">${ex.live ? (hi ? "LIVE • 9 मॉक" : "LIVE • 9 Mocks") : (hi ? "जल्द आ रहा है" : "Coming Soon")}</span>
+            <span class="ec-status ${ex.live ? "live" : "soon"}">${ex.live ? (hi ? "LIVE • 9 मॉक" : "LIVE • 9 Mocks") : (hi ? "UPCOMING" : "UPCOMING")}</span>
           </div>
-          <div class="ec-name">${escapeHtml(hi ? ex.hi : ex.name)}</div>
+          <div class="ec-name" style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <span>${escapeHtml(hi ? ex.hi : ex.name)}</span>
+            ${sel ? `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="color:var(--primary);flex-shrink:0;" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>` : ""}
+          </div>
           <div class="ec-sub">${escapeHtml(ex.sub)}</div>
         </button>`;
     }).join("") : `<div style="grid-column:1/-1;padding:24px;text-align:center;color:var(--text-soft);">${hi ? "कोई परीक्षा नहीं मिली" : "No matching exam found"}</div>`;
-    if (cnt) cnt.textContent = hi ? `${list.length} परीक्षाएँ दिखाई जा रही हैं (कुल ${EXAM_CATALOG.length})` : `Showing ${list.length} of ${EXAM_CATALOG.length} Indian exams`;
+    if (cnt) cnt.textContent = hi ? `${list.length} / ${EXAM_CATALOG.length} परीक्षाएँ` : `Showing ${list.length} of ${EXAM_CATALOG.length} Indian exams`;
     catRow.querySelectorAll("[data-exam-cat]").forEach((b) => b.addEventListener("click", () => {
       examModalCat = b.dataset.examCat;
       renderExamsModal();
@@ -1884,14 +1892,15 @@
       settings.targetExamId = picked.id;
       saveJson(STORE.settings, settings);
       syncActiveExamButton();
+      updateNavCounts();
       playSfx("chime");
       document.getElementById("exams-modal").classList.add("hidden");
       if (picked.live) {
-        toast(hi ? `${picked.hi} सक्रिय — 9 मॉक तैयार हैं!` : `${picked.name} selected — 9 mocks ready!`);
+        toast(hi ? `${picked.hi} सक्रिय — 9 मॉक उपलब्ध` : `${picked.name} active — 9 mocks available`);
       } else {
         toast(hi
-          ? `लक्ष्य परीक्षा सेट: ${picked.hi}! इसके मॉक जल्द जुड़ेंगे — अभी आप MPHC मॉक से अभ्यास जारी रख सकते हैं।`
-          : `Target set to ${picked.name}! Mocks coming soon — practice live MPHC sets meanwhile.`, 4500);
+          ? `${picked.hi} चुना गया — मॉक जल्द आ रहे हैं।`
+          : `Target set to ${picked.name} — mocks upcoming.`, 3800);
       }
       if (currentView === "home") renderHome();
     }));
@@ -1972,7 +1981,7 @@
     }
   }
   function updateNavCounts() {
-    document.getElementById("nav-mock-count").textContent = String(getAllMocks().length);
+    document.getElementById("nav-mock-count").textContent = String(getFilteredExamMocks().length);
     const openMistakes = mistakes.filter((m) => !m.mastered).length;
     document.getElementById("nav-mistake-count").textContent = String(openMistakes);
   }
@@ -2068,9 +2077,99 @@
   // ─── HOME VIEW ───
   function renderHome() {
     const container = document.getElementById("view-home");
-    const mocks = getAllMocks();
+    const activeMeta = getActiveExamMeta();
+    const hi = settings.lang === "hi";
+    const mocks = getFilteredExamMocks();
     const stats = getOverallStats();
     const cd = computeCountdown();
+    const gridIconSvg = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.2"/><rect x="14" y="3" width="7" height="7" rx="1.2"/><rect x="3" y="14" width="7" height="7" rx="1.2"/><rect x="14" y="14" width="7" height="7" rx="1.2"/></svg>`;
+    const examSwitchStrip = `
+      <div class="exam-switch-strip ${activeMeta.live ? "" : "is-upcoming"}">
+        <div class="ess-left">
+          <div class="ess-icon">${gridIconSvg}</div>
+          <div class="ess-meta">
+            <span class="ess-eyebrow">${hi ? "चयनित लक्ष्य परीक्षा" : "PREPARING FOR"}</span>
+            <div class="ess-title-row">
+              <strong class="ess-title">${escapeHtml(hi ? activeMeta.hi : activeMeta.name)}</strong>
+              <span class="ess-badge ${activeMeta.live ? "live" : "soon"}">${activeMeta.live ? (hi ? `LIVE • ${mocks.length} मॉक` : `LIVE • ${mocks.length} Mocks`) : (hi ? "UPCOMING" : "UPCOMING")}</span>
+            </div>
+          </div>
+        </div>
+        <div class="ess-right">
+          <button type="button" class="btn btn-sm btn-primary" id="top-change-exam-btn">
+            ${gridIconSvg}
+            <span>${hi ? "परीक्षा बदलें" : "Change Exam"}</span>
+          </button>
+        </div>
+      </div>`;
+
+    // Strictly hide MPHC mocks whenever a different exam is selected
+    if (!activeMeta.live) {
+      const catLabel = (EXAM_CATEGORIES.find((c) => c.id === activeMeta.cat) || { en: activeMeta.cat, hi: activeMeta.cat });
+      container.innerHTML = `
+        ${examSwitchStrip}
+        <div class="upcoming-exam-panel">
+          <div>
+            <span class="ue-kicker">${hi ? "आगामी टेस्ट सीरीज़" : "Upcoming Test Series"}</span>
+            <h1 class="ue-title">${escapeHtml(hi ? activeMeta.hi : activeMeta.name)}</h1>
+            <p class="ue-desc">${hi
+              ? `इस परीक्षा के लिए नए द्विभाषी मॉक टेस्ट अभी तैयार किए जा रहे हैं। उपलब्ध होते ही वे सीधे यहीं दिखाई देंगे। अभी अन्य परीक्षा के मॉक यहाँ नहीं दिखाए गए हैं।`
+              : `Dedicated mock tests for ${escapeHtml(activeMeta.name)} (${escapeHtml(activeMeta.sub)}) are upcoming and will appear right here as soon as they are uploaded. Other exams' mocks are hidden so your dashboard stays focused.`}</p>
+            <div class="ue-actions">
+              <button type="button" class="btn btn-primary btn-lg" id="ue-browse-btn">${gridIconSvg} ${hi ? "सभी 67 परीक्षाएँ देखें" : "Browse All 67 Exams"}</button>
+              <button type="button" class="btn btn-lg" id="ue-switch-mphc">${hi ? "MPHC लाइव मॉक (9)" : "Open Live MPHC (9 Mocks)"}</button>
+              <button type="button" class="btn btn-lg" id="ue-open-lab">${hi ? "प्रैक्टिस लैब" : "Practice Lab"}</button>
+            </div>
+          </div>
+          <div class="ue-side">
+            <div class="ue-stat-row"><span>${hi ? "श्रेणी" : "Category"}</span><strong>${escapeHtml(hi ? catLabel.hi : catLabel.en)}</strong></div>
+            <div class="ue-stat-row"><span>${hi ? "उपलब्ध मॉक" : "Available Mocks"}</span><strong>0 (${hi ? "आगामी" : "Upcoming"})</strong></div>
+            <div class="ue-stat-row"><span>${hi ? "कुल प्रश्न" : "Questions"}</span><strong>0</strong></div>
+            <div class="ue-stat-row"><span>${hi ? "माध्यम" : "Medium"}</span><strong>EN / हिंदी</strong></div>
+          </div>
+        </div>
+        <div class="live-theme-strip">
+          <span class="lts-label">${hi ? "थीम प्रीव्यू:" : "Theme:"}</span>
+          <div class="lts-pills">
+            ${THEMES.map((th) => `<button type="button" class="lts-pill ${settings.theme === th.id ? "active" : ""}" data-quick-theme="${th.id}"><span class="lts-dot" style="background:${th.dots[1]}"></span>${escapeHtml(hi ? th.hi : th.en)}</button>`).join("")}
+          </div>
+        </div>
+        <div class="gt-watermark-banner" aria-label="GloomyTech by Pulak">
+          <img class="gt-wm-ghost" src="assets/gloomytech-mark.jpg?v=20261231g" alt="" aria-hidden="true" />
+          <div class="gt-wm-left">
+            <img class="gt-wm-avatar" src="assets/gloomytech-mark.jpg?v=20261231g" alt="GloomyTech emblem" />
+            <div class="gt-wm-copy">
+              <strong class="gt-wm-brand">GloomyTech <em>by Pulak</em></strong>
+              <span class="gt-wm-sub">${hi ? "भारतीय परीक्षा CBT पोर्टल" : "All-India CBT Portal • Crafted Edition"}</span>
+            </div>
+          </div>
+          <span class="gt-wm-tag">OFFICIAL PORTAL</span>
+        </div>
+      `;
+      const tc = document.getElementById("top-change-exam-btn");
+      if (tc) tc.addEventListener("click", openExamsModal);
+      const ub = document.getElementById("ue-browse-btn");
+      if (ub) ub.addEventListener("click", openExamsModal);
+      const um = document.getElementById("ue-switch-mphc");
+      if (um) um.addEventListener("click", () => {
+        settings.targetExamId = "mphc-ag3-steno";
+        saveJson(STORE.settings, settings);
+        syncActiveExamButton();
+        updateNavCounts();
+        renderHome();
+      });
+      const ul = document.getElementById("ue-open-lab");
+      if (ul) ul.addEventListener("click", () => showView("tools"));
+      container.querySelectorAll("[data-quick-theme]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          settings.theme = btn.dataset.quickTheme;
+          saveJson(STORE.settings, settings);
+          applyTheme(settings.theme);
+          container.querySelectorAll("[data-quick-theme]").forEach((x) => x.classList.toggle("active", x === btn));
+        });
+      });
+      return;
+    }
 
     // Find latest in-progress session
     const activeSessions = Object.values(sessions)
@@ -2215,27 +2314,13 @@
     const tipText = getBuddyTips()[buddyTipIdx % getBuddyTips().length];
 
     container.innerHTML = `
-      ${(() => {
-        const te = getActiveExamMeta();
-        if (te.live) return "";
-        const hi = settings.lang === "hi";
-        return `<div class="target-exam-banner">
-          <div>
-            <strong>🎯 ${hi ? `लक्ष्य परीक्षा: ${escapeHtml(te.hi)} (मॉक जल्द आ रहे हैं)` : `Target Exam: ${escapeHtml(te.name)} (Mocks Coming Soon)`}</strong>
-            <span>${hi ? "इस श्रेणी के मॉक पेपर जल्द अपलोड होंगे। तब तक नीचे MPHC के 9 लाइव मॉक (900 प्रश्न) व प्रैक्टिस लैब से अभ्यास करें!" : "Mock sets for this exam will be uploaded soon. Meanwhile, sharpen your speed with the 9 live MPHC mocks (900 Qs) & Practice Lab below!"}</span>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-sm" id="banner-change-exam">${hi ? "परीक्षा बदलें" : "Change Exam"}</button>
-            <button type="button" class="btn btn-sm btn-primary" id="banner-back-mphc">${hi ? "MPHC पर वापस जाएँ" : "Switch to Live MPHC"}</button>
-          </div>
-        </div>`;
-      })()}
+      ${examSwitchStrip}
       <div class="hero-card">
         <div class="hero-left">
           <div class="hero-meta-pills">
-            <button type="button" class="hero-pill" id="hero-exam-pill" style="cursor:pointer;border:1px solid var(--border);background:var(--surface);">🎯 ${escapeHtml(settings.lang === "hi" ? getActiveExamMeta().hi : getActiveExamMeta().name)} ▾</button>
-            <span class="hero-pill">🎓 ${settings.lang === "hi" ? "अभ्यर्थी" : "Candidate"}: ${escapeHtml(settings.candidateName)}${settings.candidateUsername ? ` (@${escapeHtml(settings.candidateUsername)})` : ""}</span>
-            <span class="hero-pill">📘 ${settings.lang === "hi" ? "लेवल 1 • 2 • 3" : "Levels 1 • 2 • 3"}</span>
+            <span class="hero-pill">${escapeHtml(hi ? "अभ्यर्थी" : "Candidate")}: ${escapeHtml(settings.candidateName)}${settings.candidateUsername ? ` (@${escapeHtml(settings.candidateUsername)})` : ""}</span>
+            <span class="hero-pill">${hi ? "लेवल 1 • 2 • 3" : "Levels 1 • 2 • 3"}</span>
+            <span class="hero-pill">${hi ? "द्विभाषी EN | हिंदी" : "Bilingual EN | हिंदी"}</span>
           </div>
           <h1 class="hero-title">${getTimeGreetingHtml()}</h1>
           <p class="hero-desc">${escapeHtml(t("heroDesc"))}</p>
@@ -2472,17 +2557,8 @@
 
     const wqBtn = document.getElementById("home-weak-quiz-btn");
     if (wqBtn) wqBtn.addEventListener("click", () => launchWeakTopicQuiz());
-    const hExPill = document.getElementById("hero-exam-pill");
-    if (hExPill) hExPill.addEventListener("click", openExamsModal);
-    const bChg = document.getElementById("banner-change-exam");
-    if (bChg) bChg.addEventListener("click", openExamsModal);
-    const bMphc = document.getElementById("banner-back-mphc");
-    if (bMphc) bMphc.addEventListener("click", () => {
-      settings.targetExamId = "mphc-ag3-steno";
-      saveJson(STORE.settings, settings);
-      syncActiveExamButton();
-      renderHome();
-    });
+    const topExBtn = document.getElementById("top-change-exam-btn");
+    if (topExBtn) topExBtn.addEventListener("click", openExamsModal);
     const hFcBtn = document.getElementById("home-fc-btn");
     if (hFcBtn) hFcBtn.addEventListener("click", () => { labTab = "flashcards"; showView("tools"); });
     const hTpBtn = document.getElementById("home-type-btn");

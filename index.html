@@ -8,14 +8,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="MPHC CBT" />
-  <link rel="manifest" href="manifest.webmanifest?v=20270101b" />
+  <link rel="manifest" href="manifest.webmanifest?v=20270101c" />
   <link rel="apple-touch-icon" href="assets/icon-192.png" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <meta name="description" content="Bilingual (English | Hindi) Institute CBT Test Series Portal for Madhya Pradesh High Court (MPHC) District Court AG-3 & Stenographer Prelims Exam — Levels 1 to 3 (Sets 47–55+), Flashcards, Typing Lab, Scratchpad, 6 Themes, Mistake Notebook, and Performance Analytics." />
   <title>MPHC AG-3 / Steno Prelims — Candidate Login &amp; CBT Portal</title>
-  <link rel="stylesheet" href="styles.css?v=20270101b" />
+  <link rel="stylesheet" href="styles.css?v=20270101c" />
 </head>
 <body>
   <!-- Portal Shell (strictly hidden & locked until candidate signs in) -->
@@ -45,9 +45,10 @@
 
         <div class="header-controls">
           <button type="button" class="exam-picker-btn" id="open-exams-btn" title="Choose the exam you are preparing for" aria-label="Select target exam">
-            <span class="ep-dot"></span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.2"/><rect x="14" y="3" width="7" height="7" rx="1.2"/><rect x="3" y="14" width="7" height="7" rx="1.2"/><rect x="14" y="14" width="7" height="7" rx="1.2"/></svg>
             <span class="ep-label" id="active-exam-label">MPHC AG-3 / Steno</span>
-            <span class="ep-caret">▾</span>
+            <span class="ep-dot" aria-hidden="true"></span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
           <div class="segmented" role="group" aria-label="Language toggle">
             <button data-lang="en" class="active">EN</button>
@@ -593,14 +594,17 @@
     <div class="modal-box exams-modal-box">
       <div class="modal-head">
         <div>
-          <h2 id="exams-modal-title">🎯 Choose Your Target Exam</h2>
-          <small id="exams-modal-sub" style="color:var(--text-muted);font-size:0.78rem;">Select what you are preparing for — new mock series will be uploaded across every category.</small>
+          <h2 id="exams-modal-title" style="display:flex;align-items:center;gap:8px;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--primary);" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.2"/><rect x="14" y="3" width="7" height="7" rx="1.2"/><rect x="3" y="14" width="7" height="7" rx="1.2"/><rect x="14" y="14" width="7" height="7" rx="1.2"/></svg>
+            Select Your Target Exam
+          </h2>
+          <small id="exams-modal-sub" style="color:var(--text-muted);font-size:0.8rem;">Choose the exam you are preparing for. Only mocks available for that exam are displayed.</small>
         </div>
-        <button class="btn btn-sm btn-icon" data-close-modal="exams-modal">✕</button>
+        <button class="btn btn-sm btn-icon" data-close-modal="exams-modal" aria-label="Close">✕</button>
       </div>
       <div class="search-box" style="margin-bottom:10px;max-width:none;width:100%;">
-        <span class="search-ic">🔍</span>
-        <input id="exams-search-input" type="search" placeholder="Search SSC CGL, CHSL, SBI PO, MPPSC, RRB NTPC, UPSC, Court…" />
+        <svg class="search-ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="top:50%;transform:translateY(-50%);" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="exams-search-input" type="search" placeholder="Search SSC CGL, CHSL, SBI PO, MPPSC, MP Civil Judge, RRB NTPC, UPSC…" />
       </div>
       <div class="exams-cat-row" id="exams-cat-row"></div>
       <div class="exams-grid" id="exams-grid"></div>
@@ -612,7 +616,7 @@
   </div>
 
   <!-- Manifest loaded as JS so double-click file:// works without CORS -->
-  <script src="mocks/manifest.js?v=20270101b"></script>
-  <script src="app.js?v=20270101b"></script>
+  <script src="mocks/manifest.js?v=20270101c"></script>
+  <script src="app.js?v=20270101c"></script>
 </body>
 </html>
