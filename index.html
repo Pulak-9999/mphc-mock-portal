@@ -8,14 +8,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="MPHC CBT" />
-  <link rel="manifest" href="manifest.webmanifest?v=20270102j" />
+  <link rel="manifest" href="manifest.webmanifest?v=20270102k" />
   <link rel="apple-touch-icon" href="assets/icon-192.png" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <meta name="description" content="Bilingual (English | Hindi) Institute CBT Test Series Portal for Madhya Pradesh High Court (MPHC) District Court AG-3 & Stenographer Prelims Exam — Levels 1 to 3, Flashcards with Spaced Repetition, Typing & Dictation Lab, Scratchpad, 10 Themes, Custom Test Builder, Mistake Notebook, and Performance Analytics." />
-  <title>MPHC AG-3 / Steno Prelims — Candidate Login &amp; CBT Portal</title>
-  <link rel="stylesheet" href="styles.css?v=20270102j" />
+  <meta name="description" content="Bilingual (English | Hindi) All-India Competitive &amp; MPHC District Court CBT Test Series Portal — 10 Full Mock Sets, Flashcards with Spaced Repetition, Typing &amp; Dictation Lab, 3D Hoodie Study Buddy Voice Agent, Scratchpad, 10 Themes, Custom Test Builder, Mistake Notebook, and Performance Analytics." />
+  <title>Competitive &amp; MPHC CBT — Candidate Portal &amp; Study Buddy</title>
+  <link rel="stylesheet" href="styles.css?v=20270102k" />
 </head>
 <body>
   <!-- Portal Shell (strictly hidden & locked until candidate signs in) -->
@@ -142,18 +142,6 @@
     </div>
 
     <button type="button" class="back-top-btn hidden" id="back-top-btn" aria-label="Back to top" title="Back to top">↑</button>
-
-    <!-- Floating Study Buddy (strictly portal pages only; hidden during exams) -->
-    <div id="study-buddy" class="study-buddy" aria-live="polite">
-      <div class="buddy-bubble hidden" id="buddy-bubble">
-        <button type="button" class="buddy-close" id="buddy-close-btn" aria-label="Dismiss message">×</button>
-        <div class="buddy-text" id="buddy-text">All the best for your exam prep! ✨</div>
-      </div>
-      <button type="button" class="buddy-avatar-btn" id="buddy-avatar-btn" title="Tap for a study tip">
-        <img id="buddy-avatar-img" src="assets/study-buddy-female.jpg?v=20270101a" alt="Study buddy mascot" />
-        <span class="buddy-dot"></span>
-      </button>
-    </div>
   </div>
 
   <!-- Full-Screen Exam CBT Shell -->
@@ -175,6 +163,7 @@
         </div>
         <button class="btn btn-sm" id="exam-marking-btn" title="Toggle marking scheme">MPHC +1/0</button>
         <button class="btn btn-sm" id="exam-traps-btn" title="Toggle trap word highlights (T)">🛡️ Traps</button>
+        <button class="btn btn-sm btn-soft" id="exam-buddy-toggle-btn" title="Toggle 3D Hoodie Study Buddy Voice &amp; Mentor Coach">🎧 Buddy</button>
         <button class="btn btn-sm" id="exam-scratch-btn" title="Toggle Tablet Rough-Work Scratchpad (S)">✏ Rough</button>
         <button class="btn btn-sm" id="exam-font-btn" title="Cycle question text size">A±</button>
         <button class="btn btn-sm" id="exam-zen-btn" title="Toggle Zen Focus Mode (Z)">◎ Zen</button>
@@ -262,6 +251,78 @@
     </div>
   </div>
 
+  <!-- Persistent 3D Sitting Hoodie Study Buddy & Bilingual Voice Talker Agent (Portal + Inside Mock Exams) -->
+  <aside id="study-buddy" class="study-buddy hidden" aria-label="3D Study Buddy and Voice Talker Agent">
+    <div id="buddy-agent-panel" class="buddy-panel hidden" role="dialog" aria-label="Study Buddy Console">
+      <div class="bp-head">
+        <div class="bp-title-wrap">
+          <span class="bp-status-dot" id="buddy-mood-dot"></span>
+          <div>
+            <strong id="buddy-panel-name">Ren • Study Strategist</strong>
+            <small id="buddy-panel-sub">3D Hoodie Voice Companion • Portal &amp; Exam</small>
+          </div>
+        </div>
+        <button type="button" class="buddy-close" id="buddy-panel-close" aria-label="Close Study Buddy panel">✕</button>
+      </div>
+
+      <div class="bp-controls">
+        <button type="button" class="bp-pill active" id="buddy-voice-toggle" title="Toggle spoken friend voice">🔊 Voice ON</button>
+        <div class="bp-lang-seg" role="group" aria-label="Buddy voice language">
+          <button type="button" data-buddy-lang="auto" class="active">Auto</button>
+          <button type="button" data-buddy-lang="hi">हिंदी</button>
+          <button type="button" data-buddy-lang="en">EN</button>
+        </div>
+        <button type="button" class="bp-pill active" id="buddy-coach-toggle" title="Live answer reaction during mocks vs silent timer-only mode">⚡ Coach ON</button>
+      </div>
+
+      <div class="bp-style-row">
+        <span>Hoodie Vibe:</span>
+        <button type="button" class="bp-style-chip active" data-buddy-style="light">Crimson Kira</button>
+        <button type="button" class="bp-style-chip" data-buddy-style="kdrama">Seoul Midnight</button>
+        <button type="button" class="bp-style-chip" data-buddy-style="cyber">Indigo Focus</button>
+      </div>
+
+      <div class="bp-quick-row">
+        <button type="button" class="bp-chip" data-buddy-ask="weak">Weak Areas</button>
+        <button type="button" class="bp-chip" data-buddy-ask="revise">Revise What?</button>
+        <button type="button" class="bp-chip" data-buddy-ask="trick">Memory Trick</button>
+        <button type="button" class="bp-chip" data-buddy-ask="motivate">Pep Talk</button>
+        <button type="button" class="bp-chip" data-buddy-ask="focus">25m Focus</button>
+      </div>
+
+      <div class="bp-chat-log" id="buddy-chat-log"></div>
+
+      <form class="bp-input-row" id="buddy-chat-form" autocomplete="off">
+        <button type="button" class="bp-mic-btn" id="buddy-mic-btn" title="Talk to Study Buddy via Microphone">🎙</button>
+        <input type="text" id="buddy-chat-input" maxlength="180" placeholder="Ask buddy… e.g. revise kya karu? / motivate" />
+        <button type="submit" class="bp-send-btn" aria-label="Send message">→</button>
+      </form>
+    </div>
+
+    <div class="buddy-bubble hidden" id="buddy-bubble" aria-live="polite">
+      <div class="bb-top">
+        <span class="bb-speaker" id="buddy-speaker-tag">🎧 REN • VOICE</span>
+        <div class="bb-btns">
+          <button type="button" class="bb-mini-btn" id="buddy-replay-btn" title="Speak again">↻</button>
+          <button type="button" class="buddy-close" id="buddy-close-btn" aria-label="Dismiss message">×</button>
+        </div>
+      </div>
+      <div class="buddy-text" id="buddy-text">Chalo padhai shuru karein! Tap me anytime.</div>
+    </div>
+
+    <div class="buddy-stage" id="buddy-stage">
+      <canvas id="hoodie-buddy-canvas" class="hoodie-buddy-canvas" width="260" height="284" title="Tap Study Buddy to talk &amp; open coaching console"></canvas>
+      <div class="buddy-action-bar">
+        <button type="button" class="buddy-avatar-btn" id="buddy-avatar-btn" title="Open Study Buddy &amp; Voice Agent">
+          <span class="buddy-wave" id="buddy-wave-anim"><i></i><i></i><i></i></span>
+          <span id="buddy-btn-label">Study Buddy</span>
+        </button>
+        <button type="button" class="buddy-voice-mini" id="buddy-voice-mini" title="Mute / Unmute Buddy Voice" aria-label="Mute or unmute buddy voice">🔊</button>
+        <button type="button" class="buddy-min-btn" id="buddy-min-btn" title="Minimize / Restore Buddy" aria-label="Minimize Study Buddy">−</button>
+      </div>
+    </div>
+  </aside>
+
   <!-- Settings Modal -->
   <div class="modal-overlay hidden" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <div class="modal-box">
@@ -312,15 +373,39 @@
           <input id="set-exam-date" type="date" />
         </div>
         <div class="field">
-          <label for="set-avatar">Study Buddy Mode</label>
+          <label for="set-avatar">3D Study Buddy Hoodie</label>
           <select id="set-avatar">
-            <option value="female">Crimson Scarf (Female)</option>
-            <option value="male">Midnight Desk (Male)</option>
+            <option value="female">Crimson Kira Hoodie (Light Vibe)</option>
+            <option value="male">Seoul Midnight Hoodie (K-Drama)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="set-buddy-lang">Buddy Voice Language</label>
+          <select id="set-buddy-lang">
+            <option value="auto">Auto (Matches UI / Question)</option>
+            <option value="hi">हिंदी दोस्ती (Hindi / Hinglish)</option>
+            <option value="en">English Coach</option>
           </select>
         </div>
       </div>
 
       <div id="settings-theme-swatches" class="theme-swatch-grid" aria-label="Visual theme gallery"></div>
+
+      <div class="toggle-row">
+        <div>
+          <strong>🎧 Voice Talker Study Buddy</strong>
+          <small>Your 3D hoodie companion speaks friendly reminders on wrong picks &amp; slow exam timer.</small>
+        </div>
+        <input id="set-buddy-voice" type="checkbox" style="width:18px;height:18px;" />
+      </div>
+
+      <div class="toggle-row">
+        <div>
+          <strong>⚡ Live Exam Answer Coaching</strong>
+          <small>Alerts you immediately on wrong selections in practice &amp; mocks (turn off for strict silent mode).</small>
+        </div>
+        <input id="set-buddy-coach" type="checkbox" style="width:18px;height:18px;" />
+      </div>
 
       <div class="toggle-row">
         <div>
@@ -397,19 +482,19 @@
   <div id="login-gate" class="login-gate" role="dialog" aria-modal="true" aria-labelledby="login-heading">
     <div class="login-card">
       <div class="login-art">
-        <img id="login-art-img" src="assets/real-courthouse.jpg?v=20270102j" alt="Heritage Indian High Court building at golden hour" />
+        <img id="login-art-img" src="assets/real-university-hall.jpg?v=20270102k" alt="Sunlit competitive examination and national academy hall" />
         <div class="login-art-veil"></div>
         <div class="login-art-overlay">
           <div class="login-emblem-row">
             <div class="brand-emblem">HC</div>
             <div>
-              <strong>MPHC Steno &amp; AG-3 Hub</strong>
-              <span>Institute Candidate Portal</span>
+              <strong>All-Exam &amp; MPHC Hub</strong>
+              <span>Bilingual Competitive CBT Portal</span>
             </div>
           </div>
           <div class="login-art-caption">
             <h2 id="login-art-title">Calm Focus. Smart Practice.</h2>
-            <p id="login-art-sub">Bilingual District Court Prelims CBT • Levels 1–3</p>
+            <p id="login-art-sub">All-India CBT Prep • SSC, UPSC, Banking, Railways &amp; Court Prelims</p>
           </div>
         </div>
       </div>
@@ -565,11 +650,12 @@
       <div class="gate-toggles">
         <label class="gate-toggle-chip"><input type="checkbox" id="gate-traps" checked /> <span id="gate-traps-lbl">🛡️ Highlight Trap Words</span></label>
         <label class="gate-toggle-chip"><input type="checkbox" id="gate-ssc" /> <span id="gate-ssc-lbl">−0.25 Negative Practice</span></label>
+        <label class="gate-toggle-chip"><input type="checkbox" id="gate-coach" checked /> <span id="gate-coach-lbl">🎧 Hoodie Buddy Voice Coach</span></label>
         <label class="gate-toggle-chip"><input type="checkbox" id="gate-fs" /> <span id="gate-fs-lbl">⛶ Enter Fullscreen</span></label>
         <label class="gate-toggle-chip"><input type="checkbox" id="gate-strict" /> <span id="gate-strict-lbl">🔒 Strict Tab-Switch Alert</span></label>
       </div>
       <ul class="gate-rules" id="gate-rules">
-        <li>Calm distraction-free mode: all front-page animations &amp; study buddy turn off automatically.</li>
+        <li>Focused hall mode: front-page background animations pause while your 3D Hoodie Study Buddy stays in the corner as an optional voice mentor.</li>
         <li>Options are balanced-shuffled (25 A / 25 B / 25 C / 25 D) and auto-saved after every action.</li>
         <li>Keyboard shortcuts: 1–4 / A–D select, ← / → navigate, M mark, P pause, L switch language.</li>
       </ul>
@@ -752,7 +838,7 @@
   </div>
 
   <!-- Manifest loaded as JS so double-click file:// works without CORS -->
-  <script src="mocks/manifest.js?v=20270102j"></script>
-  <script src="app.js?v=20270102j"></script>
+  <script src="mocks/manifest.js?v=20270102k"></script>
+  <script src="app.js?v=20270102k"></script>
 </body>
 </html>

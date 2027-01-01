@@ -35,6 +35,10 @@
     sound: true,
     fontScale: "md", // "sm" | "md" | "lg"
     avatar: "female", // "female" | "male"
+    buddyVoice: true,
+    buddyLang: "auto", // "auto" | "hi" | "en"
+    buddyCoach: true,
+    buddyStyle: "light", // "light" | "kdrama" | "cyber"
     targetExamId: "mphc-ag3-steno",
     examDate: "2027-01-15",
     antiCopy: true,
@@ -308,6 +312,18 @@
   let qotdCurrent = null; // { q, mockTitle, answeredSlot }
   let qotdLoading = false;
   let pendingGateMockId = null;
+  let buddyMood = "idle"; // idle | speaking | happy | scolding | warning | thinking
+  let buddyMoodUntil = 0;
+  let buddyIsSpeaking = false;
+  let buddyLastSpeech = { bubble: "", tts: "", lang: "en", mood: "idle" };
+  let buddyWarnedQ = Object.create(null);
+  let buddyWarnedClock = Object.create(null);
+  let buddyRightStreak = 0;
+  let buddyWrongStreak = 0;
+  let buddyLastSpokenAt = 0;
+  let buddyMin = (() => { try { return localStorage.getItem("mphc_buddy_min") === "1"; } catch (_) { return false; } })();
+  let buddyPanelOpen = false;
+  const buddyChatLog = [];
 
   // ─── Storage Helpers ───
   function loadJson(key, fallback) {
@@ -1651,6 +1667,9 @@
         markDailyGoal("qotd");
         playSfx(slot === q.ans ? "chime" : "tap");
         renderQotdBody();
+        if (typeof buddyReact === "function") {
+          buddyReact(slot === q.ans ? "correct_answer" : "wrong_answer", { q, force: true });
+        }
       });
     });
     const sb = document.getElementById("qotd-star-btn");
@@ -1701,8 +1720,10 @@
     const sscEl = document.getElementById("gate-ssc");
     const trEl = document.getElementById("gate-traps");
     const fsEl = document.getElementById("gate-fs");
+    const gcEl = document.getElementById("gate-coach");
     trEl.checked = !!settings.traps;
     sscEl.checked = settings.marking === "ssc";
+    if (gcEl) gcEl.checked = settings.buddyCoach !== false;
     fsEl.checked = false;
     document.getElementById("gate-mark").textContent = sscEl.checked ? "+1 / −0.25" : "+1 / 0";
     document.getElementById("gate-qs-lbl").textContent = hi ? "प्रश्न" : "Questions";
@@ -1711,14 +1732,16 @@
     document.getElementById("gate-lang-lbl").textContent = hi ? "द्विभाषी" : "Bilingual";
     document.getElementById("gate-traps-lbl").textContent = hi ? "🛡️ ट्रैप शब्द हाइलाइट करें" : "🛡️ Highlight Trap Words";
     document.getElementById("gate-ssc-lbl").textContent = hi ? "−0.25 नेगेटिव अभ्यास" : "−0.25 Negative Practice";
+    const gcLbl = document.getElementById("gate-coach-lbl");
+    if (gcLbl) gcLbl.textContent = hi ? "🎧 हुडी बडी वॉइस कोच" : "🎧 Hoodie Buddy Voice Coach";
     document.getElementById("gate-fs-lbl").textContent = hi ? "⛶ फ़ुलस्क्रीन मोड" : "⛶ Enter Fullscreen";
     document.getElementById("gate-cancel-btn").textContent = hi ? "रद्द करें" : "Cancel";
     document.getElementById("gate-enter-btn").textContent = hi ? "परीक्षा हॉल में प्रवेश करें →" : "Enter Exam Hall →";
     document.getElementById("gate-rules").innerHTML = hi
-      ? `<li>शांत फोकस मोड: होम पेज के सभी एनीमेशन व स्टडी बडी परीक्षा के दौरान बंद रहते हैं।</li>
+      ? `<li>एकाग्र परीक्षा हॉल: होम पेज की पृष्ठभूमि एनीमेशन रुक जाती हैं, जबकि आपका 3D हुडी स्टडी बडी कोने में मित्रवत कोच की तरह साथ रहता है।</li>
          <li>विकल्प संतुलित रूप से शफ़ल होते हैं (25 A / 25 B / 25 C / 25 D) और हर क्लिक पर स्वतः सेव होते हैं।</li>
          <li>शॉर्टकट: 1–4 / A–D उत्तर, ← / → आगे-पीछे, M चिह्नित करें, P रोकें, L भाषा बदलें।</li>`
-      : `<li>Calm focus mode: all front-page animations &amp; study buddy turn off automatically.</li>
+      : `<li>Focused hall mode: front-page background animations pause while your 3D Hoodie Study Buddy stays in the corner as an optional voice mentor.</li>
          <li>Options are balanced-shuffled (25 A / 25 B / 25 C / 25 D) and auto-saved after every action.</li>
          <li>Keyboard shortcuts: 1–4 / A–D select, ← / → navigate, M mark, P pause, L switch language.</li>`;
     playSfx("tap");
@@ -1798,6 +1821,11 @@
     ];
   }
   function updateBuddyMessage(advance) {
+    if (typeof buddyReact === "function") {
+      if (advance) buddyTipIdx++;
+      buddyReact("tip", { force: !!advance });
+      return;
+    }
     const textEl = document.getElementById("buddy-text");
     const bubble = document.getElementById("buddy-bubble");
     if (!textEl || !bubble) return;
@@ -1955,6 +1983,9 @@
   function showLoginGate() {
     syncAuthLanguage();
     renderSavedAccountChips();
+    document.body.classList.remove("in-exam");
+    const sb = document.getElementById("study-buddy");
+    if (sb) sb.classList.add("hidden");
     const ps = document.getElementById("portal-shell");
     if (ps) ps.classList.add("hidden");
     const es = document.getElementById("exam-shell");
@@ -1980,11 +2011,17 @@
     if (gate) gate.classList.add("hidden");
     const ps = document.getElementById("portal-shell");
     if (ps) ps.classList.remove("hidden");
+    const sb = document.getElementById("study-buddy");
+    if (sb) sb.classList.remove("hidden");
+    if (typeof syncBuddyUi === "function") syncBuddyUi();
     syncProfileHeader();
     applyLanguage(settings.lang);
     showView("home");
     if (settings.motion !== false) startFxCanvas();
     playSfx(isNew ? "success" : "chime");
+    setTimeout(() => {
+      if (typeof buddyReact === "function") buddyReact("portal_greet", { force: true });
+    }, 450);
     if (isNew) {
       launchConfetti();
       openIdCardModal();
@@ -2320,6 +2357,7 @@
   function applyAvatarArt(av) {
     const pick = av === "male" ? "male" : "female";
     settings.avatar = pick;
+    settings.buddyStyle = pick === "male" ? "kdrama" : "light";
     const bImg = document.getElementById("buddy-avatar-img");
     if (bImg) bImg.src = avatarBuddySrc(pick);
     document.querySelectorAll("[data-avatar-pick]").forEach((btn) => {
@@ -2327,6 +2365,7 @@
     });
     const sel = document.getElementById("set-avatar");
     if (sel) sel.value = pick;
+    if (typeof syncBuddyUi === "function") syncBuddyUi();
   }
 
   function applyTheme(theme) {
@@ -2501,31 +2540,157 @@
         </div>
       </div>`;
 
+    const ALL_EXAM_SCENES = [
+      {
+        cats: ["ssc", "banking", "railways", "other"],
+        src: "assets/real-cbt-exam-center.jpg?v=20270102k",
+        alt: "Modern Indian CBT examination hall with desktop monitors",
+        en: "All-India CBT Examination Center",
+        hi: "अखिल भारतीय CBT परीक्षा केंद्र",
+        sub: "SSC • Banking • Railways • Judiciary CBT",
+      },
+      {
+        cats: ["upsc_def", "state"],
+        src: "assets/real-upsc-study-desk.jpg?v=20270102k",
+        alt: "Aspirant late-night study desk with atlas and textbooks",
+        en: "Civil Services & PSC Midnight Desk",
+        hi: "सिविल सेवा एवं राज्य PSC अध्ययन डेस्क",
+        sub: "UPSC • MPPSC • UPPSC • GS & CSAT",
+      },
+      {
+        cats: ["entrance", "teaching"],
+        src: "assets/real-university-hall.jpg?v=20270102k",
+        alt: "Sunlit grand university and national academy atrium",
+        en: "National Academy & Exam Atrium",
+        hi: "राष्ट्रीय अकादमी एवं प्रवेश परीक्षा हॉल",
+        sub: "CUET • CLAT • GATE • NET • Teaching",
+      },
+      {
+        cats: ["court"],
+        src: "assets/real-courthouse.jpg?v=20270102k",
+        alt: "Heritage Indian High Court building at golden hour",
+        en: "High Court & Judicial Services",
+        hi: "उच्च न्यायालय एवं न्यायिक सेवाएँ",
+        sub: "MPHC AG-3 • Steno • Civil Judge • RO/ARO",
+      },
+      {
+        cats: ["upsc_def", "court", "state"],
+        src: "assets/real-law-library.jpg?v=20270102k",
+        alt: "Classical oak heritage reference library hall",
+        en: "Reference Library & Revision Hall",
+        hi: "संदर्भ पुस्तकालय एवं गहन रिवीज़न हॉल",
+        sub: "PYQ Analysis • Concept & Mistake Vault",
+      },
+      {
+        cats: ["ssc", "court", "other"],
+        src: "assets/real-typing-hall.jpg?v=20270102k",
+        alt: "Hands typing on mechanical keyboard at walnut study desk",
+        en: "Typing, Coding & Skill Test Studio",
+        hi: "टाइपिंग व कौशल परीक्षा स्टूडियो",
+        sub: "Live WPM • Hindi/English • Steno Dictation",
+      },
+    ];
+    const prioritizedScenes = ALL_EXAM_SCENES.slice().sort((a, b) => {
+      const am = a.cats.includes(activeMeta.cat) ? 0 : 1;
+      const bm = b.cats.includes(activeMeta.cat) ? 0 : 1;
+      return am - bm;
+    });
+    const buildExamReelHtml = (chipsHtml) => `
+      <div class="hero-art-frame hero-reel-frame" id="hero-art-tilt" data-tilt3d="1">
+        <div class="reel-slides" id="hero-reel-slides">
+          ${prioritizedScenes.map((sc, i) => `
+            <img class="reel-slide ${i === 0 ? "active" : ""}" src="${sc.src}" alt="${escapeHtml(sc.alt)}" data-reel-idx="${i}" data-cap="${escapeHtml(hi ? sc.hi : sc.en)}" />
+          `).join("")}
+        </div>
+        <div class="hero-art-glow"></div>
+        <div class="hero-art-sheen"></div>
+        <span class="hero-art-badge"><span class="live-dot"></span> <span id="hero-reel-caption">${escapeHtml(hi ? prioritizedScenes[0].hi : prioritizedScenes[0].en)}</span></span>
+        <div class="reel-controls">
+          <button type="button" class="reel-arrow-btn" id="hero-reel-prev" title="Previous scene" aria-label="Previous scene">‹</button>
+          <button type="button" class="reel-play-btn" id="hero-reel-toggle" title="Pause / Play film reel" aria-label="Pause or play reel">❚❚</button>
+          <div class="reel-dots" id="hero-reel-dots">
+            ${prioritizedScenes.map((sc, i) => `<button type="button" class="reel-dot ${i === 0 ? "active" : ""}" data-reel-go="${i}" title="${escapeHtml(sc.en)}"></button>`).join("")}
+          </div>
+          <button type="button" class="reel-arrow-btn" id="hero-reel-next" title="Next scene" aria-label="Next scene">›</button>
+        </div>
+        <div class="reel-progress-bar"><div class="reel-progress-fill" id="hero-reel-progress"></div></div>
+        <div class="hero-float-chips">${chipsHtml}</div>
+      </div>`;
+    const buildJourneyRealmsHtml = (isLiveTrack) => `
+      <div class="section-heading-row editorial-heading">
+        <h2><span class="sec-idx">00</span>${hi ? "अखिल भारतीय प्रतियोगी परीक्षा संसार — 4 अध्याय" : "All-Exam Aspirant Realms — 3D Interactive"}</h2>
+        <span>${hi ? "सभी परीक्षाओं के लिए 3D अनुभव" : "SSC • UPSC • Banking • Court • Entrance"}</span>
+      </div>
+      <div class="journey-grid">
+        <button type="button" class="journey-card reveal-on-scroll" data-tilt3d="1" data-journey-action="${isLiveTrack ? "lvl-1" : "quick10"}">
+          <div class="journey-media"><img src="assets/real-cbt-exam-center.jpg?v=20270102k" alt="Modern Indian CBT examination hall" /></div>
+          <div class="journey-overlay">
+            <span class="journey-tag">CBT ARENA • SPEED TEST</span>
+            <strong>${hi ? "SSC / बैंकिंग / रेलवे / कोर्ट CBT" : "Online CBT Exam Center"}</strong>
+            <span>${hi ? (isLiveTrack ? "लेवल 1 • मूल गति व सटीकता" : "10-प्रश्न त्वरित स्प्रिंट आज़माएँ") : (isLiveTrack ? "Mocks 1 & 6 • Core Speed" : "Launch 10-Q CBT Sprint")} →</span>
+          </div>
+        </button>
+        <button type="button" class="journey-card reveal-on-scroll" data-tilt3d="1" data-journey-action="${isLiveTrack ? "lvl-2" : "flashcards"}">
+          <div class="journey-media"><img src="assets/real-upsc-study-desk.jpg?v=20270102k" alt="Late-night aspirant desk for civil services and PSC" /></div>
+          <div class="journey-overlay">
+            <span class="journey-tag">CIVIL &amp; STATE PSC • STANDARD</span>
+            <strong>${hi ? "UPSC / राज्य PSC एवं कोर GS" : "Midnight Scholar Desk"}</strong>
+            <span>${hi ? (isLiveTrack ? "लेवल 2 • मानक अभ्यास सेट" : "30 द्विभाषी फ़्लैशकार्ड दोहराएँ") : (isLiveTrack ? "Mocks 2, 4, 7, 8, 10" : "Spaced-Repetition Deck")} →</span>
+          </div>
+        </button>
+        <button type="button" class="journey-card reveal-on-scroll" data-tilt3d="1" data-journey-action="${isLiveTrack ? "lvl-3" : "blueprint"}">
+          <div class="journey-media"><img src="assets/real-university-hall.jpg?v=20270102k" alt="National academy and university examination atrium" /></div>
+          <div class="journey-overlay">
+            <span class="journey-tag">ACADEMY &amp; ENTRANCE • APEX</span>
+            <strong>${hi ? "न्यायिक, प्रवेश व उच्च स्तरीय मॉक" : "Grand Exam &amp; Lecture Atrium"}</strong>
+            <span>${hi ? (isLiveTrack ? "लेवल 3 • चैलेंजर रैंक सेट" : "परीक्षा ब्लूप्रिंट व रणनीति देखें") : (isLiveTrack ? "Mocks 3, 5 & 9 • Challenger" : "Exam Blueprint & Strategy")} →</span>
+          </div>
+        </button>
+        <button type="button" class="journey-card reveal-on-scroll" data-tilt3d="1" data-journey-action="typing">
+          <div class="journey-media"><img src="assets/real-typing-hall.jpg?v=20270102k" alt="Hands typing at tactile mechanical keyboard" /></div>
+          <div class="journey-overlay">
+            <span class="journey-tag">SKILL &amp; SPEED • ALL EXAMS</span>
+            <strong>${hi ? "टाइपिंग, स्टेनो व ऑडियो लैब" : "Typing &amp; Audio Dictation Hall"}</strong>
+            <span>${hi ? "लाइव WPM एवं ऑडियो अभ्यास" : "Live WPM & Audio Dictation"} →</span>
+          </div>
+        </button>
+      </div>`;
+
     // Strictly hide MPHC mocks whenever a different exam is selected
     if (!activeMeta.live) {
       const catLabel = (EXAM_CATEGORIES.find((c) => c.id === activeMeta.cat) || { en: activeMeta.cat, hi: activeMeta.cat });
       container.innerHTML = `
         ${examSwitchStrip}
-        <div class="upcoming-exam-panel">
-          <div>
-            <span class="ue-kicker">${hi ? "आगामी टेस्ट सीरीज़" : "Upcoming Test Series"}</span>
-            <h1 class="ue-title">${escapeHtml(hi ? activeMeta.hi : activeMeta.name)}</h1>
-            <p class="ue-desc">${hi
-              ? `इस परीक्षा के लिए नए द्विभाषी मॉक टेस्ट अभी तैयार किए जा रहे हैं। उपलब्ध होते ही वे सीधे यहीं दिखाई देंगे। अभी अन्य परीक्षा के मॉक यहाँ नहीं दिखाए गए हैं।`
-              : `Dedicated mock tests for ${escapeHtml(activeMeta.name)} (${escapeHtml(activeMeta.sub)}) are upcoming and will appear right here as soon as they are uploaded. Other exams' mocks are hidden so your dashboard stays focused.`}</p>
-            <div class="ue-actions">
-              <button type="button" class="btn btn-primary btn-lg" id="ue-browse-btn">${gridIconSvg} ${hi ? "सभी 67 परीक्षाएँ देखें" : "Browse All 67 Exams"}</button>
-              <button type="button" class="btn btn-lg" id="ue-switch-mphc">${hi ? `MPHC लाइव मॉक (${getAllMocks().length})` : `Open Live MPHC (${getAllMocks().length} Mocks)`}</button>
-              <button type="button" class="btn btn-lg" id="ue-open-lab">${hi ? "प्रैक्टिस लैब" : "Practice Lab"}</button>
+        <div class="hero-card hero-card-minimal">
+          <div class="hero-left">
+            <div class="hero-top-row">
+              <div class="hero-meta-pills">
+                <span class="hero-pill">${escapeHtml(hi ? catLabel.hi : catLabel.en)}</span>
+                <span class="hero-pill">${hi ? "आगामी सीरीज़" : "UPCOMING"}</span>
+                <span class="hero-pill">EN / हिंदी</span>
+              </div>
+            </div>
+            <h1 class="hero-title">${getTimeGreetingHtml()}</h1>
+            <p class="hero-desc">${hi
+              ? `${activeMeta.hi} के पूर्ण मॉक टेस्ट जल्द जुड़ेंगे। तब तक आप क्विक स्प्रिंट, फ़्लैशकार्ड, टाइपिंग लैब और 3D स्टडी बडी के साथ तैयारी जारी रख सकते हैं!`
+              : `Dedicated test sets for ${activeMeta.name} (${activeMeta.sub}) are being curated. Meanwhile, warm up with our cross-exam 10-Q sprint, flashcards, typing studio & 3D voice study buddy!`}</p>
+            <div class="hero-actions">
+              <button type="button" class="btn btn-primary btn-lg hero-cta-btn" id="ue-quick10-btn">⚡ ${hi ? "ऑल-एग्ज़ाम क्विक 10" : "Quick 10 Warm-Up"}</button>
+              <button type="button" class="btn btn-lg" id="ue-open-lab">🧪 ${hi ? "प्रैक्टिस लैब" : "Practice Lab"}</button>
+              <button type="button" class="btn btn-lg" id="ue-browse-btn">${gridIconSvg} ${hi ? "67 परीक्षाएँ" : "All 67 Exams"}</button>
+            </div>
+            <button type="button" class="btn btn-sm btn-soft" id="ue-switch-mphc" style="align-self:flex-start;margin-top:10px;">← ${hi ? `लाइव MPHC मॉक खोलें (${getAllMocks().length})` : `Open Live MPHC Series (${getAllMocks().length} Mocks)`}</button>
+          </div>
+          <div class="hero-visual">
+            ${buildExamReelHtml(`<span class="hero-float-chip">${escapeHtml(activeMeta.name)}</span><span class="hero-float-chip">${hi ? "सभी परीक्षा अनुभव" : "Multi-Exam Hub"}</span><span class="hero-float-chip">EN | हिं</span>`)}
+            <div class="countdown-panel">
+              <div class="cd-label"><span class="live-dot"></span> ${escapeHtml(t("countdownLabel"))}</div>
+              <div class="cd-grid-4" id="hero-cd-grid">${cdHtml}</div>
+              <div class="cd-date">📅 ${escapeHtml(settings.examDate)}</div>
             </div>
           </div>
-          <div class="ue-side">
-            <div class="ue-stat-row"><span>${hi ? "श्रेणी" : "Category"}</span><strong>${escapeHtml(hi ? catLabel.hi : catLabel.en)}</strong></div>
-            <div class="ue-stat-row"><span>${hi ? "उपलब्ध मॉक" : "Available Mocks"}</span><strong>0 (${hi ? "आगामी" : "Upcoming"})</strong></div>
-            <div class="ue-stat-row"><span>${hi ? "कुल प्रश्न" : "Questions"}</span><strong>0</strong></div>
-            <div class="ue-stat-row"><span>${hi ? "माध्यम" : "Medium"}</span><strong>EN / हिंदी</strong></div>
-          </div>
         </div>
+        ${buildJourneyRealmsHtml(false)}
         <div class="live-theme-strip">
           <span class="lts-label">${hi ? "थीम प्रीव्यू:" : "Theme:"}</span>
           <div class="lts-pills">
@@ -2544,6 +2709,19 @@
           <span class="gt-wm-tag">OFFICIAL PORTAL</span>
         </div>
       `;
+      initHeroReel();
+      container.querySelectorAll("[data-journey-action]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const act = btn.dataset.journeyAction;
+          playSfx("tap");
+          if (act === "typing") { labTab = "typing"; showView("tools"); }
+          else if (act === "flashcards") { labTab = "flashcards"; showView("tools"); }
+          else if (act === "blueprint") { showView("blueprint"); }
+          else { launchQuick10Sprint(); }
+        });
+      });
+      const q10Ue = document.getElementById("ue-quick10-btn");
+      if (q10Ue) q10Ue.addEventListener("click", () => launchQuick10Sprint());
       const tc = document.getElementById("top-change-exam-btn");
       if (tc) tc.addEventListener("click", openExamsModal);
       const ub = document.getElementById("ue-browse-btn");
@@ -2754,31 +2932,7 @@
         </div>
 
         <div class="hero-visual">
-          <div class="hero-art-frame hero-reel-frame" id="hero-art-tilt" data-tilt3d="1">
-            <div class="reel-slides" id="hero-reel-slides">
-              <img class="reel-slide active" src="assets/real-courthouse.jpg?v=20270102j" alt="High Court heritage sandstone building" data-reel-idx="0" />
-              <img class="reel-slide" src="assets/real-study-desk.jpg?v=20270102j" alt="Sunlit wooden law study desk" data-reel-idx="1" />
-              <img class="reel-slide" src="assets/real-law-library.jpg?v=20270102j" alt="Classical oak law library hall" data-reel-idx="2" />
-              <img class="reel-slide" src="assets/real-typing-hall.jpg?v=20270102j" alt="Hands typing swiftly on mechanical keyboard" data-reel-idx="3" />
-            </div>
-            <div class="hero-art-glow"></div>
-            <div class="hero-art-sheen"></div>
-            <span class="hero-art-badge"><span class="live-dot"></span> <span id="hero-reel-caption">${hi ? "जबलपुर मुख्य पीठ" : "Jabalpur Principal Seat"}</span></span>
-            <div class="reel-controls">
-              <button type="button" class="reel-play-btn" id="hero-reel-toggle" title="Pause / Play film reel" aria-label="Pause or play reel">❚❚</button>
-              <div class="reel-dots" id="hero-reel-dots">
-                <button type="button" class="reel-dot active" data-reel-go="0" title="High Court"></button>
-                <button type="button" class="reel-dot" data-reel-go="1" title="Study Desk"></button>
-                <button type="button" class="reel-dot" data-reel-go="2" title="Law Library"></button>
-                <button type="button" class="reel-dot" data-reel-go="3" title="Typing Hall"></button>
-              </div>
-            </div>
-            <div class="hero-float-chips">
-              <span class="hero-float-chip">100 MCQs</span>
-              <span class="hero-float-chip">${hi ? "शून्य नेगेटिव" : "0 Negative"}</span>
-              <span class="hero-float-chip">EN | हिं</span>
-            </div>
-          </div>
+          ${buildExamReelHtml(`<span class="hero-float-chip">100 MCQs</span><span class="hero-float-chip">${hi ? "शून्य नेगेटिव" : "0 Negative"}</span><span class="hero-float-chip">EN | हिं</span>`)}
           <div class="countdown-panel">
             <div class="cd-label"><span class="live-dot"></span> ${escapeHtml(t("countdownLabel"))}</div>
             <div class="cd-grid-4" id="hero-cd-grid">${cdHtml}</div>
@@ -2798,44 +2952,7 @@
         <div class="kpi-card"><div class="kpi-label">${t("kpiAcc")}</div><div class="kpi-val">${stats.acc !== null ? stats.acc.toFixed(1) + "%" : "—"}</div><div class="kpi-sub">${settings.lang === "hi" ? "सही / प्रयासित" : "correct / attempted"}</div></div>
       </div>
 
-      <div class="section-heading-row editorial-heading">
-        <h2><span class="sec-idx">00</span>${hi ? "उच्च न्यायालय की राह — 4 चरण" : "Road to the Bench — Interactive Journey"}</h2>
-        <span>${hi ? "3D अध्याय चुनें" : "Interactive 3D stages"}</span>
-      </div>
-      <div class="journey-grid">
-        <button type="button" class="journey-card reveal-on-scroll" data-tilt3d="1" data-journey-action="lvl-1">
-          <div class="journey-media"><img src="assets/real-courthouse.jpg?v=20270102j" alt="High Court heritage facade" /></div>
-          <div class="journey-overlay">
-            <span class="journey-tag">STAGE 01 • LEVEL 1</span>
-            <strong>${hi ? "फाउंडेशन कोर्ट ड्रिल" : "Principal Seat Basics"}</strong>
-            <span>${hi ? "मॉक 1 एवं 6 • मूल गति" : "Mocks 1 & 6 • Core Speed"} →</span>
-          </div>
-        </button>
-        <button type="button" class="journey-card reveal-on-scroll" data-tilt3d="1" data-journey-action="lvl-2">
-          <div class="journey-media"><img src="assets/real-study-desk.jpg?v=20270102j" alt="Sunlit legal study desk" /></div>
-          <div class="journey-overlay">
-            <span class="journey-tag">STAGE 02 • LEVEL 2</span>
-            <strong>${hi ? "परीक्षा मानक अभ्यास" : "Chambers & Case Desk"}</strong>
-            <span>${hi ? "मॉक 2, 4, 7, 8, 10" : "Mocks 2, 4, 7, 8, 10"} →</span>
-          </div>
-        </button>
-        <button type="button" class="journey-card reveal-on-scroll" data-tilt3d="1" data-journey-action="lvl-3">
-          <div class="journey-media"><img src="assets/real-law-library.jpg?v=20270102j" alt="Law library hall" /></div>
-          <div class="journey-overlay">
-            <span class="journey-tag">STAGE 03 • LEVEL 3</span>
-            <strong>${hi ? "चैलेंजर बेंच सीरीज़" : "Apex Law Library"}</strong>
-            <span>${hi ? "मॉक 3, 5 एवं 9" : "Mocks 3, 5 & 9"} →</span>
-          </div>
-        </button>
-        <button type="button" class="journey-card reveal-on-scroll" data-tilt3d="1" data-journey-action="typing">
-          <div class="journey-media"><img src="assets/real-typing-hall.jpg?v=20270102j" alt="Hands typing on mechanical keyboard" /></div>
-          <div class="journey-overlay">
-            <span class="journey-tag">STAGE 04 • SKILL TEST</span>
-            <strong>${hi ? "टाइपिंग व डिक्टेशन लैब" : "Steno & Typing Hall"}</strong>
-            <span>${hi ? "WPM एवं ऑडियो अभ्यास" : "Live WPM & Audio Dictation"} →</span>
-          </div>
-        </button>
-      </div>
+      ${buildJourneyRealmsHtml(true)}
 
       ${(() => {
         const readyPct = stats.totalMocks ? Math.round((stats.completedCount / stats.totalMocks) * 100) : 0;
@@ -3298,6 +3415,7 @@
           marking: settings.marking,
           traps: settings.traps,
           strict: strictModeFlag,
+          coach: settings.buddyCoach !== false,
           updatedAt: Date.now(),
         };
         sessions[mockId] = sess;
@@ -3360,6 +3478,7 @@
       marking: settings.marking,
       traps: settings.traps,
       strict: false,
+      coach: true,
       updatedAt: Date.now(),
     };
     peekOtherLang = false;
@@ -3407,9 +3526,16 @@
 
   function enterExamShell() {
     stopFxCanvas();
+    document.body.classList.add("in-exam");
     document.getElementById("portal-shell").classList.add("hidden");
     document.getElementById("exam-shell").classList.remove("hidden");
     document.getElementById("pause-overlay").classList.add("hidden");
+    const sb = document.getElementById("study-buddy");
+    if (sb && activeUser) sb.classList.remove("hidden");
+    buddyWarnedQ = Object.create(null);
+    buddyWarnedClock = Object.create(null);
+    buddyRightStreak = 0;
+    buddyWrongStreak = 0;
     applyFontScale(settings.fontScale);
     closeMobilePalette();
     const sd = document.getElementById("scratchpad-drawer");
@@ -3422,19 +3548,26 @@
     renderExamPalette();
     startExamTick();
     window.scrollTo(0, 0);
+    if (typeof syncBuddyUi === "function") syncBuddyUi();
+    setTimeout(() => {
+      if (activeExam && typeof buddyReact === "function") buddyReact("exam_start", { force: true });
+    }, 350);
   }
 
   function exitExamToHub() {
     if (!activeExam) return showView("home");
     persistActiveSession();
     stopExamTick();
+    document.body.classList.remove("in-exam");
     const sd = document.getElementById("scratchpad-drawer");
     if (sd) sd.classList.add("hidden");
     const pw = document.getElementById("sec-pace-wrap");
     if (pw) pw.remove();
     activeExam = null;
+    try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch (_) {}
     showView("home");
     if (settings.motion !== false) startFxCanvas();
+    if (typeof syncBuddyUi === "function") syncBuddyUi();
     toast(settings.lang === "hi" ? "प्रगति सेव की गई — आप कभी भी जारी रख सकते हैं।" : "Progress saved — resume anytime from the hub.");
   }
 
@@ -3454,6 +3587,33 @@
       s.timeLeft = Math.max(0, s.timeLeft - 1);
       s.times[s.currentIdx] = (s.times[s.currentIdx] || 0) + 1;
       updateExamTimerDom();
+
+      // Buddy timer awareness: prompt calmly if candidate stays unanswered too long or exam clock runs low
+      const qt = s.times[s.currentIdx] || 0;
+      const hasAns = s.answers[s.currentIdx] !== undefined;
+      if (!hasAns && typeof buddyReact === "function") {
+        if (qt === 45 && !buddyWarnedQ[s.currentIdx + ":45"]) {
+          buddyWarnedQ[s.currentIdx + ":45"] = true;
+          buddyReact("slow_question", { sec: qt, idx: s.currentIdx });
+        } else if (qt === 85 && !buddyWarnedQ[s.currentIdx + ":85"]) {
+          buddyWarnedQ[s.currentIdx + ":85"] = true;
+          buddyReact("slow_question", { sec: qt, idx: s.currentIdx, urgent: true });
+        }
+      }
+      if (typeof buddyReact === "function") {
+        const durSec = (activeExam.entry.durationMin || 120) * 60;
+        if (s.timeLeft === 900 && durSec >= 1800 && !buddyWarnedClock[900]) {
+          buddyWarnedClock[900] = true;
+          buddyReact("exam_time_low", { leftSec: 900 });
+        } else if (s.timeLeft === 300 && durSec >= 600 && !buddyWarnedClock[300]) {
+          buddyWarnedClock[300] = true;
+          buddyReact("exam_time_low", { leftSec: 300 });
+        } else if (s.timeLeft === 60 && !buddyWarnedClock[60]) {
+          buddyWarnedClock[60] = true;
+          buddyReact("exam_time_low", { leftSec: 60, urgent: true });
+        }
+      }
+
       if (Date.now() - lastAutosaveTs >= 5000) {
         lastAutosaveTs = Date.now();
         persistActiveSession();
@@ -3496,6 +3656,12 @@
     const trapBtn = document.getElementById("exam-traps-btn");
     trapBtn.textContent = sess.traps ? "🛡️ Traps ON" : "🛡️ Traps OFF";
     trapBtn.classList.toggle("btn-soft", !!sess.traps);
+    const ebBtn = document.getElementById("exam-buddy-toggle-btn");
+    if (ebBtn) {
+      const coachOn = sess.coach !== false;
+      ebBtn.textContent = coachOn ? "🎧 Buddy ON" : "🎧 Strict";
+      ebBtn.classList.toggle("btn-soft", coachOn);
+    }
     updateExamTimerDom();
   }
 
@@ -3741,6 +3907,7 @@
   function selectOption(slot) {
     if (!activeExam || activeExam.paused) return;
     const idx = activeExam.sess.currentIdx;
+    const prevSlot = activeExam.sess.answers[idx];
     if (!activeExam.sess.firstAnswers) activeExam.sess.firstAnswers = {};
     if (activeExam.sess.firstAnswers[idx] === undefined) activeExam.sess.firstAnswers[idx] = slot;
     activeExam.sess.answers[idx] = slot;
@@ -3748,6 +3915,30 @@
     renderExamQuestion();
     renderExamPalette();
     persistActiveSession();
+    if (activeExam.sess.coach !== false && typeof buddyReact === "function") {
+      const shuf = activeExam.shuffles[idx];
+      const q = activeExam.questions[idx];
+      if (shuf && slot !== shuf.ans) {
+        buddyWrongStreak++;
+        buddyRightStreak = 0;
+        buddyReact("wrong_answer", {
+          idx,
+          q,
+          flippedFromRight: prevSlot !== undefined && prevSlot === shuf.ans,
+          streak: buddyWrongStreak,
+          force: true,
+        });
+      } else if (shuf && slot === shuf.ans) {
+        buddyWrongStreak = 0;
+        buddyRightStreak++;
+        if (buddyRightStreak === 1 || buddyRightStreak % 3 === 0) {
+          buddyReact("correct_answer", { idx, q, streak: buddyRightStreak });
+        } else {
+          buddyMood = "happy";
+          buddyMoodUntil = Date.now() + 2200;
+        }
+      }
+    }
   }
   function clearOption() {
     if (!activeExam || activeExam.paused) return;
@@ -3773,6 +3964,9 @@
     activeExam.paused = !activeExam.paused;
     document.getElementById("pause-overlay").classList.toggle("hidden", !activeExam.paused);
     persistActiveSession();
+    if (activeExam.paused && typeof buddyReact === "function") {
+      buddyReact("exam_pause");
+    }
   }
   function openMobilePalette() {
     document.getElementById("exam-palette-card").classList.add("open");
@@ -3987,10 +4181,15 @@
       sendWebhook(resultRecord);
     }
 
+    document.body.classList.remove("in-exam");
     activeExam = null;
     reviewFilter = "all";
     reviewSecFilter = "all";
     showView("results");
+    if (typeof syncBuddyUi === "function") syncBuddyUi();
+    setTimeout(() => {
+      if (typeof buddyReact === "function") buddyReact("exam_submit", { pct, wrong, slowCount, force: true });
+    }, 350);
     if (!entry.isDrill && pct >= 60) {
       playSfx("success");
       launchConfetti();
@@ -4808,11 +5007,11 @@
       </div>
 
       <div class="view-photo-banner reveal-on-scroll">
-        <img src="assets/real-law-library.jpg?v=20270102j" alt="Heritage law library study hall" />
+        <img src="assets/real-university-hall.jpg?v=20270102k" alt="National competitive academy and judicial atrium" />
         <div class="vpb-scrim"></div>
         <div class="vpb-copy">
-          <span class="journey-tag">MPHC DISTRICT COURT • STAGE 1 + 2</span>
-          <strong>${hi ? "100 वस्तुनिष्ठ प्रश्न • 120 मिनट • शून्य नेगेटिव" : "100 Bilingual MCQs • 120 Minutes • Zero Negative Marking"}</strong>
+          <span class="journey-tag">ALL-INDIA CBT BLUEPRINT • PATTERN &amp; PYQs</span>
+          <strong>${hi ? "100 वस्तुनिष्ठ प्रश्न • 120 मिनट • अनुभाग-वार रणनीति" : "100 Bilingual MCQs • 120 Minutes • High-Yield Blueprint"}</strong>
         </div>
       </div>
 
@@ -4907,6 +5106,12 @@
     if (sbK) sbK.value = settings.sbKey || "";
     const avSel = document.getElementById("set-avatar");
     if (avSel) avSel.value = settings.avatar === "male" ? "male" : "female";
+    const bvEl = document.getElementById("set-buddy-voice");
+    if (bvEl) bvEl.checked = settings.buddyVoice !== false;
+    const bcEl = document.getElementById("set-buddy-coach");
+    if (bcEl) bcEl.checked = settings.buddyCoach !== false;
+    const blEl = document.getElementById("set-buddy-lang");
+    if (blEl) blEl.value = settings.buddyLang || "auto";
     document.getElementById("set-webhook-on").checked = !!settings.webhookEnabled;
     document.getElementById("set-webhook-url").value = settings.webhookUrl || DEFAULT_WEBHOOK;
     renderThemeSwatches();
@@ -4938,6 +5143,12 @@
     if (sbK) settings.sbKey = sbK.value.trim();
     const avSel = document.getElementById("set-avatar");
     if (avSel) settings.avatar = avSel.value === "male" ? "male" : "female";
+    const bvEl = document.getElementById("set-buddy-voice");
+    if (bvEl) settings.buddyVoice = bvEl.checked;
+    const bcEl = document.getElementById("set-buddy-coach");
+    if (bcEl) settings.buddyCoach = bcEl.checked;
+    const blEl = document.getElementById("set-buddy-lang");
+    if (blEl) settings.buddyLang = blEl.value || "auto";
     settings.webhookEnabled = document.getElementById("set-webhook-on").checked;
     settings.webhookUrl = document.getElementById("set-webhook-url").value.trim();
     saveJson(STORE.settings, settings);
@@ -4996,6 +5207,7 @@
         const b = document.getElementById("strict-tab-badge");
         if (b) b.textContent = `🔒 ${tabSwitchCount} ${settings.lang === "hi" ? "स्विच" : "switches"}`;
         toast(settings.lang === "hi" ? `चेतावनी: परीक्षा के दौरान टैब बदला गया (${tabSwitchCount})` : `Proctor warning: tab switch detected (${tabSwitchCount})`, 3500);
+        if (typeof buddyReact === "function") buddyReact("tab_switch", { force: true });
       }
     });
     document.querySelectorAll(".segmented button[data-lang]").forEach((btn) => {
@@ -5222,10 +5434,7 @@
         toast(settings.sound ? (settings.lang === "hi" ? "साउंड चालू 🔊" : "Sound effects ON 🔊") : (settings.lang === "hi" ? "साउंड बंद 🔇" : "Sound muted 🔇"));
       });
     }
-    const buddyBtn = document.getElementById("buddy-avatar-btn");
-    if (buddyBtn) buddyBtn.addEventListener("click", () => { playSfx("chime"); updateBuddyMessage(true); });
-    const buddyClose = document.getElementById("buddy-close-btn");
-    if (buddyClose) buddyClose.addEventListener("click", () => document.getElementById("buddy-bubble").classList.add("hidden"));
+    if (typeof initBuddyConsole === "function") initBuddyConsole();
 
     // Scroll progress ribbon & cursor spotlight sheen (portal pages only)
     window.addEventListener("scroll", () => {
@@ -5303,6 +5512,8 @@
       if (!id) return;
       settings.traps = !!document.getElementById("gate-traps").checked;
       settings.marking = document.getElementById("gate-ssc").checked ? "ssc" : "mphc";
+      const gCoach = document.getElementById("gate-coach");
+      if (gCoach) settings.buddyCoach = !!gCoach.checked;
       saveJson(STORE.settings, settings);
       const wantFs = !!document.getElementById("gate-fs").checked;
       const gStrict = document.getElementById("gate-strict");
@@ -5360,6 +5571,19 @@
       if (!activeExam) return;
       activeExam.sess.traps = !activeExam.sess.traps;
       renderExamHeader(); renderExamQuestion(); persistActiveSession();
+    });
+    const ebBtn = document.getElementById("exam-buddy-toggle-btn");
+    if (ebBtn) ebBtn.addEventListener("click", () => {
+      if (!activeExam) return;
+      activeExam.sess.coach = activeExam.sess.coach === false;
+      settings.buddyCoach = activeExam.sess.coach;
+      saveJson(STORE.settings, settings);
+      renderExamHeader();
+      if (typeof syncBuddyUi === "function") syncBuddyUi();
+      playSfx("tap");
+      toast(activeExam.sess.coach
+        ? (settings.lang === "hi" ? "🎧 हुडी बडी लाइव कोच चालू" : "🎧 Hoodie Buddy Live Coach ON")
+        : (settings.lang === "hi" ? "🤫 स्ट्रिक्ट साइलेंट मोड (केवल समय अलर्ट)" : "🤫 Strict Mode (Timer alerts only)"));
     });
     document.getElementById("exam-font-btn").addEventListener("click", () => {
       const order = ["sm", "md", "lg"];
@@ -5687,16 +5911,17 @@
     const dots = Array.from(document.querySelectorAll("#hero-reel-dots .reel-dot"));
     const cap = document.getElementById("hero-reel-caption");
     const tog = document.getElementById("hero-reel-toggle");
+    const prevBtn = document.getElementById("hero-reel-prev");
+    const nextBtn = document.getElementById("hero-reel-next");
+    const progEl = document.getElementById("hero-reel-progress");
     if (!slides.length) return;
-    const hi = settings.lang === "hi";
-    const captions = hi
-      ? ["जबलपुर मुख्य पीठ", "विधि अध्ययन डेस्क", "ऐतिहासिक लॉ लाइब्रेरी", "स्टेनो व टाइपिंग हॉल"]
-      : ["Jabalpur Principal Seat", "Morning Law Study Desk", "Heritage Law Library", "Steno & Typing Hall"];
     const showSlide = (idx) => {
       heroReelIdx = ((idx % slides.length) + slides.length) % slides.length;
       slides.forEach((s, i) => s.classList.toggle("active", i === heroReelIdx));
       dots.forEach((d, i) => d.classList.toggle("active", i === heroReelIdx));
-      if (cap) cap.textContent = captions[heroReelIdx] || captions[0];
+      const activeSlide = slides[heroReelIdx];
+      if (cap && activeSlide) cap.textContent = activeSlide.dataset.cap || activeSlide.alt || "";
+      if (progEl) progEl.style.width = (((heroReelIdx + 1) / slides.length) * 100).toFixed(1) + "%";
     };
     showSlide(heroReelIdx);
     const startLoop = () => {
@@ -5704,7 +5929,7 @@
       if (!heroReelPlaying || settings.motion === false) return;
       heroReelTimer = setInterval(() => {
         if (!activeExam && currentView === "home") showSlide(heroReelIdx + 1);
-      }, 5200);
+      }, 4800);
     };
     startLoop();
     dots.forEach((d) => d.addEventListener("click", () => {
@@ -5712,6 +5937,8 @@
       startLoop();
       playSfx("tap");
     }));
+    if (prevBtn) prevBtn.addEventListener("click", () => { showSlide(heroReelIdx - 1); startLoop(); playSfx("tap"); });
+    if (nextBtn) nextBtn.addEventListener("click", () => { showSlide(heroReelIdx + 1); startLoop(); playSfx("tap"); });
     if (tog) {
       tog.textContent = heroReelPlaying ? "❚❚" : "▶";
       tog.addEventListener("click", () => {
@@ -5732,15 +5959,15 @@
       <div class="page-head">
         <div>
           <h1>🧪 ${hi ? "प्रैक्टिस लैब — फ़्लैशकार्ड व टाइपिंग WPM" : "Practice Lab — Flashcards & Typing WPM"}</h1>
-          <p>${hi ? "टैबलेट पर 2-मिनट में तेज़ रिवीज़न और AG-3 / स्टेनो टाइपिंग अभ्यास।" : "Fast 2-minute tablet revision cards and court-style typing speed & accuracy drills."}</p>
+          <p>${hi ? "सभी परीक्षाओं के लिए 2-मिनट फ़्लैशकार्ड रिवीज़न और कंप्यूटर टाइपिंग व डिक्टेशन अभ्यास।" : "Fast spaced-repetition flashcards and typing speed, dictation & coding-key accuracy drills for all exams."}</p>
         </div>
       </div>
       <div class="view-photo-banner">
-        <img src="assets/real-typing-hall.jpg?v=20270102j" alt="Hands typing at tactile mechanical keyboard" />
+        <img src="assets/real-cbt-exam-center.jpg?v=20270102k" alt="Modern Indian CBT examination hall with desktop workstations" />
         <div class="vpb-scrim"></div>
         <div class="vpb-copy">
-          <span class="journey-tag">PRACTICE &amp; STENO STUDIO</span>
-          <strong>${hi ? "स्पेस्ड रिपीटिशन फ़्लैशकार्ड • ऑडियो डिक्टेशन • लाइव WPM लैब" : "Spaced Repetition Flashcards • Steno Audio Dictation • Live WPM"}</strong>
+          <span class="journey-tag">ALL-EXAM PRACTICE &amp; SKILL STUDIO</span>
+          <strong>${hi ? "स्पेस्ड रिपीटिशन फ़्लैशकार्ड • ऑडियो डिक्टेशन • लाइव WPM लैब" : "Spaced Repetition Flashcards • Audio Dictation • Live WPM Studio"}</strong>
         </div>
       </div>
       <div class="lab-tabs">
@@ -5772,6 +5999,7 @@
     if (rating === "again") {
       reps = 0; interval = 0; ease = Math.max(1.3, ease - 0.2); due = now + 60000;
       delete fcKnown[cardId];
+      if (typeof buddyReact === "function") buddyReact("wrong_answer", { quietThreshold: true, force: true });
     } else if (rating === "hard") {
       reps = reps + 1; interval = Math.max(1, Math.round((interval || 1) * 1.2)); ease = Math.max(1.3, ease - 0.15); due = now + interval * DAY;
       fcKnown[cardId] = 1;
@@ -6673,6 +6901,1129 @@
   }
   initPuppyLane();
 
+  // ─── 3D Sitting Hoodie Study Buddy (Light Yagami / K-Drama Vibe) & Bilingual Voice Talker Agent ───
+  function resolveBuddyLang() {
+    if (settings.buddyLang === "hi") return "hi";
+    if (settings.buddyLang === "en") return "en";
+    if (!activeExam && currentView === "tools" && labTab === "typing") return typingLang === "hi" ? "hi" : "en";
+    if (activeExam && activeExam.questions && activeExam.questions[activeExam.sess.currentIdx]) {
+      return settings.lang === "hi" ? "hi" : "en";
+    }
+    return settings.lang === "hi" ? "hi" : "en";
+  }
+
+  function appendBuddyChat(role, text) {
+    if (!text) return;
+    buddyChatLog.push({ role, text });
+    if (buddyChatLog.length > 30) buddyChatLog.shift();
+    const box = document.getElementById("buddy-chat-log");
+    if (!box) return;
+    box.innerHTML = buddyChatLog.map((m) =>
+      `<div class="bp-msg ${m.role === "user" ? "user" : "buddy"}">${escapeHtml(m.text)}</div>`
+    ).join("");
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function pickPreferredVoice(langCode) {
+    if (!("speechSynthesis" in window)) return null;
+    const voices = window.speechSynthesis.getVoices() || [];
+    if (!voices.length) return null;
+    if (langCode === "hi") {
+      return (
+        voices.find((v) => /^hi/i.test(v.lang) && /madhur|prabhat|rishi|hemant|male/i.test(v.name)) ||
+        voices.find((v) => /^hi/i.test(v.lang)) ||
+        voices.find((v) => /en-IN/i.test(v.lang) && /rishi/i.test(v.name)) ||
+        null
+      );
+    }
+    return (
+      voices.find((v) => /^en-IN/i.test(v.lang) && /rishi|prabhat/i.test(v.name)) ||
+      voices.find((v) => /^en/i.test(v.lang) && /daniel|alex|aaron|arthur|oliver|rishi|google uk english male/i.test(v.name)) ||
+      voices.find((v) => /^en-IN/i.test(v.lang)) ||
+      voices.find((v) => /^en/i.test(v.lang)) ||
+      null
+    );
+  }
+
+  let buddySpeechEndTimer = null;
+  function buddySpeak(bubbleText, ttsText, langCode, mood, opts) {
+    const o = opts || {};
+    buddyMood = mood || "speaking";
+    buddyMoodUntil = Date.now() + (o.durationMs || 5200);
+    buddyLastSpeech = { bubble: bubbleText, tts: ttsText || bubbleText, lang: langCode || "en", mood: buddyMood };
+    const sb = document.getElementById("study-buddy");
+    const bubble = document.getElementById("buddy-bubble");
+    const txtEl = document.getElementById("buddy-text");
+    const tagEl = document.getElementById("buddy-speaker-tag");
+    const dotEl = document.getElementById("buddy-mood-dot");
+    if (txtEl) txtEl.textContent = bubbleText;
+    if (tagEl) {
+      const persona = settings.buddyStyle === "kdrama" ? "MIN-JUN" : settings.buddyStyle === "cyber" ? "KAI" : "REN";
+      tagEl.textContent = `🎧 ${persona} • ${langCode === "hi" ? "हिंदी DOST" : "COACH"}`;
+    }
+    if (bubble) {
+      bubble.classList.remove("hidden", "mood-scolding", "mood-warning", "mood-happy", "mood-speaking");
+      if (buddyMood === "scolding" || buddyMood === "warning" || buddyMood === "happy") {
+        bubble.classList.add("mood-" + buddyMood);
+      } else {
+        bubble.classList.add("mood-speaking");
+      }
+    }
+    if (dotEl) {
+      dotEl.className = "bp-status-dot" + (buddyMood === "scolding" ? " scolding" : buddyMood === "warning" ? " warning" : "");
+    }
+    if (o.logChat) appendBuddyChat("buddy", bubbleText);
+
+    if (buddyMin && (buddyMood === "scolding" || buddyMood === "warning")) {
+      buddyMin = false;
+      try { localStorage.setItem("mphc_buddy_min", "0"); } catch (_) {}
+      if (sb) sb.classList.remove("is-min");
+    }
+
+    if (settings.buddyVoice !== false && !o.silent && "speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+        if (buddySpeechEndTimer) clearTimeout(buddySpeechEndTimer);
+        const u = new SpeechSynthesisUtterance(ttsText || bubbleText);
+        u.lang = langCode === "hi" ? "hi-IN" : "en-IN";
+        const chosenVoice = pickPreferredVoice(langCode);
+        if (chosenVoice) u.voice = chosenVoice;
+        u.pitch = langCode === "hi" ? 0.96 : 0.95;
+        u.rate = buddyMood === "warning" ? 1.08 : 1.02;
+        u.volume = 0.95;
+        const setSpeaking = (flag) => {
+          buddyIsSpeaking = flag;
+          if (sb) sb.classList.toggle("is-speaking", flag);
+        };
+        u.onstart = () => setSpeaking(true);
+        u.onend = () => {
+          setSpeaking(false);
+          if (buddySpeechEndTimer) clearTimeout(buddySpeechEndTimer);
+        };
+        u.onerror = () => setSpeaking(false);
+        setSpeaking(true);
+        window.speechSynthesis.speak(u);
+        buddySpeechEndTimer = setTimeout(() => setSpeaking(false), Math.min(8500, Math.max(2400, (ttsText || bubbleText).length * 92)));
+      } catch (_) {
+        buddyIsSpeaking = false;
+        if (sb) sb.classList.remove("is-speaking");
+      }
+    }
+  }
+
+  let buddyDialogSpin = 0;
+  function pickVariant(arr) {
+    buddyDialogSpin = (buddyDialogSpin + 1) % 997;
+    return arr[buddyDialogSpin % arr.length];
+  }
+
+  function buddyReact(eventType, ctx) {
+    const c = ctx || {};
+    const now = Date.now();
+    // Respect brief cooldown on non-forced ambient lines so buddy sounds like a thoughtful friend
+    if (!c.force && now - buddyLastSpokenAt < 3200) return;
+    buddyLastSpokenAt = now;
+
+    const lang = resolveBuddyLang();
+    const uiHi = settings.lang === "hi";
+    const name = (settings.candidateName || "Friend").split(/\s+/)[0];
+
+    const pickMsg = (variants) => {
+      const item = pickVariant(variants);
+      if (lang === "hi") {
+        const bubble = uiHi ? item.bubbleHi : (item.bubbleHinglish || item.bubbleHi);
+        return { bubble, tts: item.ttsHi || item.bubbleHi };
+      }
+      return { bubble: item.en, tts: item.ttsEn || item.en };
+    };
+
+    if (eventType === "wrong_answer") {
+      if (c.flippedFromRight) {
+        const msg = pickMsg([{
+          bubbleHi: "अरे! पहले वाला ही सही था, बदल के गलत कर दिया — रिवाइज करो!",
+          bubbleHinglish: "Are yaar! Pehle wala hi sahi tha, badal ke galat kar diya — revise kro!",
+          ttsHi: "अरे यार! पहले वाला ही सही था, बदल के गलत कर दिया — सही से रिवाइज करो!",
+          en: "Careful! Your first pick was right—revise before switching!",
+          ttsEn: "Careful! Your first pick was actually right. Revise it properly!",
+        }]);
+        buddySpeak(msg.bubble, msg.tts, lang, "scolding", { logChat: true, silent: !!c.quietThreshold });
+        return;
+      }
+      const msg = pickMsg([
+        {
+          bubbleHi: "गलत क्यों करा? सही से करो या रिवाइज करो!",
+          bubbleHinglish: "Galat kyu kara? Sahi se kro ya revise kro!",
+          ttsHi: "गलत क्यों करा? सही से करो या रिवाइज करो!",
+          en: "Wrong pick! Why miss that? Revise it properly.",
+          ttsEn: "Wrong pick! Why miss that? Slow down and revise it!",
+        },
+        {
+          bubbleHi: "अरे यार, ये गलत हो गया — ध्यान से पढ़ो और रिवाइज करो!",
+          bubbleHinglish: "Are yaar, galat ho gaya — sahi se karo ya revise kro!",
+          ttsHi: "अरे यार, गलत कर दिया! ध्यान से पढ़ो और रिवाइज करो!",
+          en: "Missed it! Read the traps again and revise it.",
+          ttsEn: "You missed that one. Read carefully and revise it!",
+        },
+        {
+          bubbleHi: "जल्दबाज़ी में गलत करा यार — एक बार फिर चेक करो और रिवाइज करो!",
+          bubbleHinglish: "Jaldbaazi me galat kara yaar — sahi se kro ya revise kro!",
+          ttsHi: "जल्दबाज़ी में गलत करा यार — एक बार फिर चेक करो और रिवाइज करो!",
+          en: "Don't rush this one—double-check the options and revise it!",
+          ttsEn: "Don't rush! Double check the options and revise it.",
+        },
+      ]);
+      buddySpeak(msg.bubble, msg.tts, lang, "scolding", { logChat: true, silent: !!c.quietThreshold });
+      return;
+    }
+
+    if (eventType === "slow_question") {
+      const msg = pickMsg(c.urgent ? [
+        {
+          bubbleHi: "वक्त जा रहा है, जल्दी करो यार! इसे मार्क करके आगे बढ़ो!",
+          bubbleHinglish: "Waqt ja raha hai, jaldi kro yr! Mark karke aage badho!",
+          ttsHi: "वक्त जा रहा है, जल्दी करो यार! इसे मार्क करके आगे बढ़ो!",
+          en: "Time is running out! Mark for review and move forward!",
+          ttsEn: "Time is running out! Mark for review and keep moving!",
+        },
+      ] : [
+        {
+          bubbleHi: "वक्त जा रहा है, जल्दी करो यार!",
+          bubbleHinglish: "Waqt ja raha hai, jaldi kro yr!",
+          ttsHi: "वक्त जा रहा है, जल्दी करो यार!",
+          en: "Time is running out on this question—pick up the pace!",
+          ttsEn: "Hey, time is running out on this question. Hurry up a bit!",
+        },
+        {
+          bubbleHi: "भाई इस सवाल पे टाइम लग रहा है — वक्त जा रहा है, जल्दी करो!",
+          bubbleHinglish: "Yaar is question pe time nikal raha hai — jaldi kro!",
+          ttsHi: "भाई इस सवाल पे टाइम निकल रहा है — वक्त जा रहा है, जल्दी करो!",
+          en: "Don't get stuck too long here—time is running out!",
+          ttsEn: "Don't get stuck on one question—time is running out!",
+        },
+      ]);
+      buddySpeak(msg.bubble, msg.tts, lang, "warning", { logChat: true });
+      return;
+    }
+
+    if (eventType === "exam_time_low") {
+      const mins = Math.max(1, Math.round((c.leftSec || 300) / 60));
+      const msg = {
+        bubbleHi: c.urgent ? "वक्त जा रहा है! आखिरी 1 मिनट बचा है — जल्दी करो यार!" : `वक्त जा रहा है, बस ${mins} मिनट बाकी हैं — जल्दी करो यार!`,
+        bubbleHinglish: c.urgent ? "Waqt ja raha hai! Last 1 min bacha hai — jaldi kro yr!" : `Waqt ja raha hai, bas ${mins} min baaki hain — jaldi kro yr!`,
+        ttsHi: c.urgent ? "वक्त जा रहा है! आखिरी एक मिनट बचा है — जल्दी करो यार!" : `वक्त जा रहा है, सिर्फ़ ${mins} मिनट बचे हैं — जल्दी करो यार!`,
+        en: c.urgent ? "Time is almost up! Last minute—lock your picks!" : `Time is running out! Only ${mins} minutes left—finish strong!`,
+        ttsEn: c.urgent ? "Time is running out! Last minute, lock your final picks!" : `Time is running out! Only ${mins} minutes left, pick up the pace!`,
+      };
+      const chosen = lang === "hi"
+        ? { bubble: uiHi ? msg.bubbleHi : msg.bubbleHinglish, tts: msg.ttsHi }
+        : { bubble: msg.en, tts: msg.ttsEn };
+      buddySpeak(chosen.bubble, chosen.tts, lang, "warning", { logChat: true });
+      return;
+    }
+
+    if (eventType === "correct_answer") {
+      const msg = pickMsg([
+        {
+          bubbleHi: "शाबाश यार! बिल्कुल सही जा रहे हो, यही स्पीड रखो!",
+          bubbleHinglish: "Shabaash yaar! Ekdum sahi jaa rahe ho, yahi pace rakho!",
+          ttsHi: "शाबाश यार! बिल्कुल सही जा रहे हो, यही स्पीड रखो!",
+          en: "Clean hit! Stay locked in with that sharp rhythm.",
+          ttsEn: "Clean hit! Stay locked in with that sharp rhythm.",
+        },
+        {
+          bubbleHi: "बढ़िया भाई! सटीक निशाना — अगला प्रश्न निपटाओ!",
+          bubbleHinglish: "Badhiya yaar! Ekdum accurate — keep rolling!",
+          ttsHi: "बढ़िया यार! बिल्कुल सटीक जवाब!",
+          en: "Spot on! You're reading the question cleanly.",
+          ttsEn: "Spot on! Keep reading cleanly like that.",
+        },
+      ]);
+      buddySpeak(msg.bubble, msg.tts, lang, "happy");
+      return;
+    }
+
+    if (eventType === "tab_switch") {
+      const msg = pickMsg([{
+        bubbleHi: "अरे यार, टैब मत बदलो — पूरा फोकस पेपर पर रखो!",
+        bubbleHinglish: "Are tab mat badlo yaar, paper pe focus rakho!",
+        ttsHi: "अरे यार, टैब मत बदलो — पूरा फोकस पेपर पर रखो!",
+        en: "Stay inside the exam hall—eyes back on your paper!",
+        ttsEn: "Hey, stay inside the exam hall! Eyes back on your paper.",
+      }]);
+      buddySpeak(msg.bubble, msg.tts, lang, "scolding", { logChat: true });
+      return;
+    }
+
+    if (eventType === "exam_start") {
+      const msg = pickMsg([{
+        bubbleHi: `ऑल द बेस्ट ${name}! मैं यहीं कोने में हूँ — शांत रहो और फोकस से हल करो।`,
+        bubbleHinglish: `All the best ${name}! Main yahin corner me hoon — calm rehke phod do!`,
+        ttsHi: `ऑल द बेस्ट ${name}! मैं यहीं कोने में बैठा हूँ — शांत मन से हल करो!`,
+        en: `You've got this, ${name}! I'm right here—watch traps and pace cleanly.`,
+        ttsEn: `You've got this, ${name}! I'm right here in the corner—watch traps and keep a steady pace.`,
+      }]);
+      buddySpeak(msg.bubble, msg.tts, lang, "happy", { logChat: true });
+      return;
+    }
+
+    if (eventType === "exam_pause") {
+      const msg = pickMsg([{
+        bubbleHi: "थोड़ी साँस लो, पानी पियो और फिर दमदार वापसी करो!",
+        bubbleHinglish: "Thodi saans lo, paani piyo aur phir solid comeback karo!",
+        ttsHi: "थोड़ी साँस लो, पानी पियो और फिर वापस आओ!",
+        en: "Quick breather! Sip water and jump right back sharp.",
+        ttsEn: "Take a quick breath, sip water, and come back sharp!",
+      }]);
+      buddySpeak(msg.bubble, msg.tts, lang, "thinking", { silent: true });
+      return;
+    }
+
+    if (eventType === "exam_submit") {
+      const p = Math.round(Number(c.pct || 0));
+      const wr = Number(c.wrong || 0);
+      const msg = p >= 75
+        ? pickMsg([{
+            bubbleHi: `शानदार ${name}! ${p}% स्कोर आया — बस ${wr} गलत प्रश्न रिवाइज कर लो!`,
+            bubbleHinglish: `Kamaal ${name}! ${p}% score aaya — bas ${wr} galat questions revise kar lo!`,
+            ttsHi: `शानदार ${name}! ${p} प्रतिशत स्कोर आया — अब गलत वाले रिवाइज कर लो!`,
+            en: `Strong ${p}% score, ${name}! Quickly revise the ${wr} missed ones to lock top rank.`,
+            ttsEn: `Awesome ${p} percent, ${name}! Quickly revise the ${wr} missed questions to hit top rank.`,
+          }])
+        : pickMsg([{
+            bubbleHi: `${p}% स्कोर रहा — ${wr} गलत हुए हैं यार, चलो अभी मिस्टेक नोटबुक से रिवाइज करते हैं!`,
+            bubbleHinglish: `${p}% raha — ${wr} galat hue hain yaar, chalo mistake notebook se revise krte hain!`,
+            ttsHi: `${p} प्रतिशत स्कोर रहा — कोई बात नहीं, ${wr} गलत प्रश्नों को अभी सही से रिवाइज करो!`,
+            en: `Finished at ${p}% (${wr} wrong). Let's revise those missed traps right now!`,
+            ttsEn: `You finished at ${p} percent with ${wr} wrong. Let's revise those mistakes properly!`,
+          }]);
+      buddySpeak(msg.bubble, msg.tts, lang, p >= 75 ? "happy" : "scolding", { logChat: true });
+      return;
+    }
+
+    if (eventType === "portal_greet") {
+      const msg = pickMsg([{
+        bubbleHi: `हाय ${name}! चलो आज का टारगेट पूरा करते हैं — बताओ किस परीक्षा से शुरू करें?`,
+        bubbleHinglish: `Hey ${name}! Chalo aaj phir se top prep karte hain — batao kya revise karein?`,
+        ttsHi: `हाय ${name}! चलो आज दमदार तैयारी करते हैं — किस मॉक से शुरू करें?`,
+        en: `Hey ${name}! Ready for another sharp study sprint? Tap me anytime to talk.`,
+        ttsEn: `Hey ${name}! Ready for another focused study session? Tap me anytime.`,
+      }]);
+      buddySpeak(msg.bubble, msg.tts, lang, "happy", { silent: !c.speakGreet, logChat: true });
+      return;
+    }
+
+    // Default rotating study tip
+    const tips = getBuddyTips();
+    const tipTxt = tips[buddyTipIdx % tips.length];
+    buddySpeak(tipTxt, tipTxt, lang, "thinking", { logChat: false });
+  }
+
+  function askStudyBuddy(rawInput) {
+    const q = String(rawInput || "").trim();
+    if (!q) return;
+    appendBuddyChat("user", q);
+    const low = q.toLowerCase();
+    const lang = resolveBuddyLang();
+    const uiHi = settings.lang === "hi";
+    const stats = getOverallStats();
+    const weakest = getWeakestSectionFromHistory();
+    const openMk = mistakes.filter((m) => !m.mastered).length;
+
+    let replyHi = "", replyHinglish = "", replyEn = "", mood = "thinking";
+    if (/weak|kamzor|कमज़ोर|score|अंक|progress|status|kais/i.test(low)) {
+      if (weakest) {
+        const sLbl = secName(weakest.id, true);
+        replyHi = `${sLbl} अभी सबसे कमज़ोर है (${weakest.acc}% सटीकता)। आज इसके 20 प्रश्न ड्रिल करो, और ${openMk} मिस्टेक प्रश्न रिवाइज करो!`;
+        replyHinglish = `${sLbl} thoda weak chal raha hai (${weakest.acc}% acc). Aaj iske 20 Qs lagao + ${openMk} mistakes revise kro!`;
+        replyEn = `${sLbl} is your lowest at ${weakest.acc}% accuracy. Hit a 20-Q drill there and clear ${openMk} Mistake Notebook items!`;
+        mood = "scolding";
+      } else if (stats.completedCount > 0) {
+        replyHi = `तुम्हारा औसत स्कोर ${stats.avgPct.toFixed(1)}% और बेस्ट ${stats.bestPct.toFixed(1)}% है। ${openMk} गलतियाँ रिवाइज कर लो!`;
+        replyHinglish = `Avg score ${stats.avgPct.toFixed(1)}% aur best ${stats.bestPct.toFixed(1)}% hai! Bas ${openMk} open mistakes revise kr lo.`;
+        replyEn = `Your avg is ${stats.avgPct.toFixed(1)}% with a ${stats.bestPct.toFixed(1)}% best! Revise those ${openMk} saved mistakes to climb fast.`;
+        mood = "happy";
+      } else {
+        replyHi = "अभी तक कोई फुल मॉक नहीं दिया यार — पहले क्विक 10 या मॉक 1 शुरू करो, फिर मैं तुम्हारे वीक टॉपिक बताऊँगा!";
+        replyHinglish = "Abhi tak mock start nahi kara yaar — Quick 10 ya Mock 1 shuru kro, tab main exact weak area bataunga!";
+        replyEn = "You haven't completed a mock yet—start Quick 10 or Mock 1 and I'll pinpoint your weak sections!";
+      }
+    } else if (/revise|mistake|galat|गलत|रिवाइज|book|star/i.test(low)) {
+      if (openMk > 0) {
+        const sample = mistakes.find((m) => !m.mastered && m.q);
+        const top = sample && sample.q ? (sample.q.topic || secName(sample.q.sec, true)) : "Weak Concepts";
+        replyHi = `तुम्हारी मिस्टेक नोटबुक में ${openMk} प्रश्न बाकी हैं (जैसे: ${top})। आज 'Mistakes' टैब में इनका ड्रिल करो!`;
+        replyHinglish = `Mistake Notebook me ${openMk} questions pending hain (e.g. ${top}). Chalo inhe revise kro taaki repeat galti na ho!`;
+        replyEn = `You have ${openMk} pending questions in Mistake Notebook (like ${top}). Drill them now so you never miss them again!`;
+        mood = "scolding";
+      } else {
+        replyHi = "वाह! कोई ओपन मिस्टेक बाकी नहीं है — फ़्लैशकार्ड डेक में ड्यू कार्ड्स दोहराओ!";
+        replyHinglish = "Solid! Koi open mistake pending nahi hai — Flashcards ke due cards revise kr lo!";
+        replyEn = "Zero open mistakes right now! Flip through your Due Flashcards in the Lab to stay sharp.";
+        mood = "happy";
+      }
+    } else if (/trick|memory|yaad|ट्रिक|hint|formula|card/i.test(low)) {
+      const card = FLASHCARDS[Math.floor(Math.random() * FLASHCARDS.length)];
+      replyHi = `फ़्लैशकार्ड ट्रिक (${card.cat}): ${card.frontHi} → ${card.backHi}`;
+      replyHinglish = `Quick Trick (${card.cat}): ${card.frontEn} => ${card.backEn}`;
+      replyEn = `Quick Trick (${card.cat}): ${card.frontEn} — ${card.backEn}`;
+      mood = "happy";
+    } else if (/focus|pomo|timer|time|waqt|वक्त|गिनती|clock/i.test(low)) {
+      if (activeExam) {
+        const rem = formatClock(activeExam.sess.timeLeft);
+        const qt = activeExam.sess.times[activeExam.sess.currentIdx] || 0;
+        replyHi = `परीक्षा में अभी ${rem} बाकी हैं और इस प्रश्न पर ${qt} सेकंड हुए हैं। शांत रहो पर गति बनाए रखो!`;
+        replyHinglish = `Exam me ${rem} baaki hain aur is question pe ${qt}s ho gaye. Calm rehke fast pace rakho!`;
+        replyEn = `${rem} left on the exam clock and ${qt}s on this question. Keep your rhythm crisp!`;
+      } else {
+        if (!pomoHandle) togglePomoTimer();
+        replyHi = "मैंने 25-मिनट डीप फ़ोकस पोमोडोरो टाइमर चालू कर दिया है — फ़ोन दूर रखो और पूरा ध्यान यहीं लगाओ!";
+        replyHinglish = "25-minute Focus Timer start kar diya hai! Phone side rakho aur lag jao yaar!";
+        replyEn = "Started your 25-minute Deep Focus timer! Lock out distractions and knock out one goal.";
+      }
+      mood = "warning";
+    } else if (/motiv|pep|himmat|हिम्मत|bore|tired|thak|dar/i.test(low)) {
+      replyHi = "अरे सुन, टॉप रैंकर कोई जादू नहीं करते — बस रोज़ गलत सवाल सुधारते हैं। एक और सेट पूरा करो, जीत पक्की है!";
+      replyHinglish = "Sun yaar, toppers alag nahi hote—wo bas apni galtiyan revise karna nahi chhodte. Ek aur set phod do, tum kar loge!";
+      replyEn = "Listen—top rankers aren't superhuman, they just refuse to repeat old mistakes. Stay calm, stay ruthless, finish strong!";
+      mood = "happy";
+    } else {
+      replyHi = "मैं यहीं हूँ दोस्त! गलत उत्तर पर टोकूँगा, धीमी गति पर याद दिलाऊँगा। मुझसे पूछो: 'मेरी कमज़ोरी क्या है?', 'रिवाइज?', या 'ट्रिक बताओ'।";
+      replyHinglish = "Main yahin hoon yaar! Galat pe tokunga, slow pe bolunga. Puchho: 'weak areas', 'revise', 'trick', ya 'motivate'!";
+      replyEn = "Right beside you! Ask me about 'weak areas', 'what to revise', 'give a trick', 'focus timer', or 'motivate me'!";
+      mood = "speaking";
+    }
+
+    const bubble = lang === "hi" ? (uiHi ? replyHi : replyHinglish) : replyEn;
+    const tts = lang === "hi" ? replyHi : replyEn;
+    buddySpeak(bubble, tts, lang, mood, { logChat: true, durationMs: 7000 });
+  }
+
+  function syncBuddyUi() {
+    const sb = document.getElementById("study-buddy");
+    if (!sb) return;
+    sb.classList.toggle("is-min", !!buddyMin);
+    const vBtn = document.getElementById("buddy-voice-toggle");
+    const vMini = document.getElementById("buddy-voice-mini");
+    const voiceOn = settings.buddyVoice !== false;
+    if (vBtn) {
+      vBtn.classList.toggle("active", voiceOn);
+      vBtn.textContent = voiceOn ? "🔊 Voice ON" : "🔇 Muted";
+    }
+    if (vMini) {
+      vMini.textContent = voiceOn ? "🔊" : "🔇";
+      vMini.classList.toggle("muted", !voiceOn);
+    }
+    const cBtn = document.getElementById("buddy-coach-toggle");
+    const coachOn = activeExam ? (activeExam.sess.coach !== false) : (settings.buddyCoach !== false);
+    if (cBtn) {
+      cBtn.classList.toggle("active", coachOn);
+      cBtn.textContent = coachOn ? "⚡ Coach ON" : "🤫 Strict";
+    }
+    const bl = settings.buddyLang || "auto";
+    document.querySelectorAll("[data-buddy-lang]").forEach((b) => b.classList.toggle("active", b.dataset.buddyLang === bl));
+    const st = settings.buddyStyle || "light";
+    document.querySelectorAll("[data-buddy-style]").forEach((b) => b.classList.toggle("active", b.dataset.buddyStyle === st));
+    const pName = document.getElementById("buddy-panel-name");
+    const bLbl = document.getElementById("buddy-btn-label");
+    const persona = st === "kdrama" ? "Min-jun • K-Drama Buddy" : st === "cyber" ? "Kai • Study Prodigy" : "Ren • Hoodie Strategist";
+    const shortName = st === "kdrama" ? "Min-jun" : st === "cyber" ? "Kai" : "Ren";
+    if (pName) pName.textContent = persona;
+    if (bLbl) bLbl.textContent = buddyMin ? `${shortName} +` : shortName;
+    const minBtn = document.getElementById("buddy-min-btn");
+    if (minBtn) minBtn.textContent = buddyMin ? "+" : "−";
+  }
+
+  function initBuddyConsole() {
+    const panel = document.getElementById("buddy-agent-panel");
+    const openBtn = document.getElementById("buddy-avatar-btn");
+    const cvs = document.getElementById("hoodie-buddy-canvas");
+    const closePanel = document.getElementById("buddy-panel-close");
+    const closeBubble = document.getElementById("buddy-close-btn");
+    const replayBtn = document.getElementById("buddy-replay-btn");
+    const voiceToggle = document.getElementById("buddy-voice-toggle");
+    const voiceMini = document.getElementById("buddy-voice-mini");
+    const coachToggle = document.getElementById("buddy-coach-toggle");
+    const minBtn = document.getElementById("buddy-min-btn");
+    const chatForm = document.getElementById("buddy-chat-form");
+    const chatInput = document.getElementById("buddy-chat-input");
+    const micBtn = document.getElementById("buddy-mic-btn");
+
+    const togglePanel = (forceState) => {
+      buddyPanelOpen = forceState !== undefined ? !!forceState : !buddyPanelOpen;
+      if (panel) panel.classList.toggle("hidden", !buddyPanelOpen);
+      if (buddyPanelOpen && buddyMin) {
+        buddyMin = false;
+        try { localStorage.setItem("mphc_buddy_min", "0"); } catch (_) {}
+      }
+      if (buddyPanelOpen && !buddyChatLog.length) {
+        const hi = resolveBuddyLang() === "hi";
+        appendBuddyChat("buddy", hi
+          ? "नमस्ते! मैं तुम्हारा 3D हुडी स्टडी बडी हूँ — कोई भी डाउट, कमज़ोरी या रिवीज़न पूछो!"
+          : "Hey! I'm your 3D Hoodie Study Buddy. Ask about weak topics, revision tricks, or timer!");
+      }
+      syncBuddyUi();
+      playSfx("tap");
+    };
+
+    if (openBtn) openBtn.addEventListener("click", () => togglePanel());
+    if (closePanel) closePanel.addEventListener("click", () => togglePanel(false));
+    if (closeBubble) closeBubble.addEventListener("click", () => {
+      const bb = document.getElementById("buddy-bubble");
+      if (bb) bb.classList.add("hidden");
+    });
+    if (replayBtn) replayBtn.addEventListener("click", () => {
+      if (buddyLastSpeech.bubble) {
+        buddySpeak(buddyLastSpeech.bubble, buddyLastSpeech.tts, buddyLastSpeech.lang, buddyLastSpeech.mood, { force: true });
+      }
+    });
+
+    const flipVoice = () => {
+      settings.buddyVoice = settings.buddyVoice === false;
+      saveJson(STORE.settings, settings);
+      syncBuddyUi();
+      playSfx("tap");
+      if (settings.buddyVoice) {
+        const lang = resolveBuddyLang();
+        buddySpeak(lang === "hi" ? "आवाज़ चालू है यार — चलो पढ़ते हैं!" : "Voice talker active—let's study sharp!", lang === "hi" ? "आवाज़ चालू है यार — चलो पढ़ते हैं!" : "Voice talker active—let's study sharp!", lang, "happy");
+      } else {
+        try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch (_) {}
+        buddyIsSpeaking = false;
+      }
+    };
+    if (voiceToggle) voiceToggle.addEventListener("click", flipVoice);
+    if (voiceMini) voiceMini.addEventListener("click", flipVoice);
+
+    if (coachToggle) coachToggle.addEventListener("click", () => {
+      const next = activeExam ? (activeExam.sess.coach === false) : (settings.buddyCoach === false);
+      settings.buddyCoach = next;
+      if (activeExam) {
+        activeExam.sess.coach = next;
+        renderExamHeader();
+      }
+      saveJson(STORE.settings, settings);
+      syncBuddyUi();
+      playSfx("tap");
+      toast(next ? "Live answer feedback ON ⚡" : "Strict silent exam coach (timer only) 🤫");
+    });
+
+    if (minBtn) minBtn.addEventListener("click", () => {
+      buddyMin = !buddyMin;
+      if (buddyMin && buddyPanelOpen) {
+        buddyPanelOpen = false;
+        if (panel) panel.classList.add("hidden");
+      }
+      try { localStorage.setItem("mphc_buddy_min", buddyMin ? "1" : "0"); } catch (_) {}
+      syncBuddyUi();
+      playSfx("tap");
+    });
+
+    document.querySelectorAll("[data-buddy-lang]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        settings.buddyLang = btn.dataset.buddyLang;
+        saveJson(STORE.settings, settings);
+        syncBuddyUi();
+        playSfx("tap");
+        buddyReact("portal_greet", { force: true, speakGreet: true });
+      });
+    });
+
+    document.querySelectorAll("[data-buddy-style]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        settings.buddyStyle = btn.dataset.buddyStyle;
+        saveJson(STORE.settings, settings);
+        syncBuddyUi();
+        playSfx("chime");
+      });
+    });
+
+    document.querySelectorAll("[data-buddy-ask]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.buddyAsk;
+        const map = { weak: "My weak areas?", revise: "What should I revise?", trick: "Give me a quick trick", motivate: "Motivate me!", focus: "Start focus timer" };
+        askStudyBuddy(map[key] || key);
+      });
+    });
+
+    if (chatForm && chatInput) {
+      chatForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const txt = chatInput.value.trim();
+        if (!txt) return;
+        chatInput.value = "";
+        askStudyBuddy(txt);
+      });
+    }
+
+    if (micBtn) {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        micBtn.title = "Voice mic unavailable in this browser (type below instead)";
+        micBtn.style.opacity = "0.45";
+      }
+      let activeRec = null;
+      micBtn.addEventListener("click", () => {
+        if (!SR) return toast("Microphone voice input isn't supported here—type your question to Buddy!");
+        if (activeRec) {
+          try { activeRec.stop(); } catch (_) {}
+          return;
+        }
+        try {
+          const rec = new SR();
+          activeRec = rec;
+          rec.lang = resolveBuddyLang() === "hi" ? "hi-IN" : "en-IN";
+          rec.interimResults = false;
+          rec.maxAlternatives = 1;
+          micBtn.classList.add("recording");
+          rec.onresult = (ev) => {
+            const heard = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : "";
+            if (heard) askStudyBuddy(heard);
+          };
+          rec.onerror = () => toast("Couldn't hear mic—try typing below!");
+          rec.onend = () => {
+            micBtn.classList.remove("recording");
+            activeRec = null;
+          };
+          rec.start();
+        } catch (_) {
+          micBtn.classList.remove("recording");
+          activeRec = null;
+        }
+      });
+    }
+
+    if (cvs) {
+      let clickReactAt = 0;
+      cvs.addEventListener("pointerdown", () => {
+        clickReactAt = Date.now();
+        buddyMood = "happy";
+        buddyMoodUntil = Date.now() + 2000;
+        playSfx("chime");
+        if (!buddyPanelOpen) togglePanel(true);
+        else buddyReact("tip", { force: true });
+      });
+    }
+    if ("speechSynthesis" in window && typeof window.speechSynthesis.addEventListener === "function") {
+      try { window.speechSynthesis.getVoices(); } catch (_) {}
+    }
+    syncBuddyUi();
+  }
+
+  function initHoodieBuddyEngine() {
+    const cvs = document.getElementById("hoodie-buddy-canvas");
+    if (!cvs) return;
+    const ctx = cvs.getContext("2d");
+    const size = () => {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const cw = Math.max(84, cvs.clientWidth || 130);
+      const ch = Math.max(92, cvs.clientHeight || 142);
+      const tw = Math.round(cw * dpr);
+      const th = Math.round(ch * dpr);
+      if (cvs.width !== tw || cvs.height !== th) {
+        cvs.width = tw;
+        cvs.height = th;
+      }
+      ctx.setTransform((cw / 130) * dpr, 0, 0, (ch / 142) * dpr, 0, 0);
+    };
+    size();
+    window.addEventListener("resize", size);
+
+    const STYLES = {
+      light: {
+        hair: "#3b1d12", hairHi: "#7c4228", hairShade: "#1c0d07",
+        eye: "#b45309", eyeHi: "#f59e0b",
+        hoodMain: "#1c1f29", hoodHi: "#2e3446", hoodDark: "#0b0d14",
+        rim: "#f43f5e", jean: "#1e293b", jeanDark: "#0f172a", shoe: "#e2e8f0",
+      },
+      kdrama: {
+        hair: "#111624", hairHi: "#475569", hairShade: "#070910",
+        eye: "#1d4ed8", eyeHi: "#60a5fa",
+        hoodMain: "#1e293b", hoodHi: "#334155", hoodDark: "#0f172a",
+        rim: "#38bdf8", jean: "#1f2937", jeanDark: "#111827", shoe: "#f8fafc",
+      },
+      cyber: {
+        hair: "#2b2740", hairHi: "#818cf8", hairShade: "#131120",
+        eye: "#6d28d9", eyeHi: "#c084fc",
+        hoodMain: "#1d1b2e", hoodHi: "#312e52", hoodDark: "#0d0c18",
+        rim: "#a78bfa", jean: "#1e1b33", jeanDark: "#0f0e1c", shoe: "#e0e7ff",
+      },
+    };
+
+    let blinkCooldown = 140;
+    let t = 0;
+
+    const drawIsoPedestal = (x, y, rimClr, breath) => {
+      ctx.save();
+      // Drop shadow under 3D cube
+      const sg = ctx.createRadialGradient(x, y + 18, 2, x, y + 18, 46);
+      sg.addColorStop(0, "rgba(0,0,0,0.42)");
+      sg.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.ellipse(x, y + 17, 46, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const dy = breath * 0.4;
+      // Top isometric face
+      ctx.beginPath();
+      ctx.moveTo(x, y - 16 + dy);
+      ctx.lineTo(x + 44, y - 2 + dy);
+      ctx.lineTo(x, y + 12 + dy);
+      ctx.lineTo(x - 44, y - 2 + dy);
+      ctx.closePath();
+      const topG = ctx.createLinearGradient(x - 44, y - 16, x + 44, y + 12);
+      topG.addColorStop(0, "#334155");
+      topG.addColorStop(1, "#1e293b");
+      ctx.fillStyle = topG;
+      ctx.fill();
+
+      // Left lit face
+      ctx.beginPath();
+      ctx.moveTo(x - 44, y - 2 + dy);
+      ctx.lineTo(x, y + 12 + dy);
+      ctx.lineTo(x, y + 23 + dy);
+      ctx.lineTo(x - 44, y + 9 + dy);
+      ctx.closePath();
+      ctx.fillStyle = "#182234";
+      ctx.fill();
+
+      // Right shaded face
+      ctx.beginPath();
+      ctx.moveTo(x + 44, y - 2 + dy);
+      ctx.lineTo(x, y + 12 + dy);
+      ctx.lineTo(x, y + 23 + dy);
+      ctx.lineTo(x + 44, y + 9 + dy);
+      ctx.closePath();
+      ctx.fillStyle = "#0d1320";
+      ctx.fill();
+
+      // Glowing 3D neon seam around bevel
+      ctx.strokeStyle = rimClr;
+      ctx.globalAlpha = 0.72;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(x - 44, y - 2 + dy);
+      ctx.lineTo(x, y + 12 + dy);
+      ctx.lineTo(x + 44, y - 2 + dy);
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    const drawHoloSolid = (cx, cy, sizeRad, rx, ry, color) => {
+      const verts = [[0, -1.25, 0], [1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1], [0, 1.25, 0]];
+      const edges = [[0, 1], [0, 2], [0, 3], [0, 4], [5, 1], [5, 2], [5, 3], [5, 4], [1, 2], [2, 3], [3, 4], [4, 1]];
+      const cX = Math.cos(rx), sX = Math.sin(rx), cY = Math.cos(ry), sY = Math.sin(ry);
+      const pts = verts.map(([vx, vy, vz]) => {
+        const x1 = vx * cY - vz * sY;
+        const z1 = vx * sY + vz * cY;
+        const y2 = vy * cX - z1 * sX;
+        const z2 = vy * sX + z1 * cX;
+        const p = 3.2 / (3.2 + z2);
+        return [cx + x1 * sizeRad * p, cy + y2 * sizeRad * p];
+      });
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 6;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      edges.forEach(([a, b]) => { ctx.moveTo(pts[a][0], pts[a][1]); ctx.lineTo(pts[b][0], pts[b][1]); });
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    const tick = () => {
+      const sb = document.getElementById("study-buddy");
+      if (sb && !sb.classList.contains("hidden") && !buddyMin) {
+        size();
+        ctx.clearRect(0, 0, 130, 142);
+        t += 0.045;
+
+        const now = Date.now();
+        const activeMood = buddyIsSpeaking ? (buddyMood === "scolding" || buddyMood === "warning" ? buddyMood : "speaking")
+          : (now < buddyMoodUntil ? buddyMood : "idle");
+
+        const st = STYLES[settings.buddyStyle] || STYLES.light;
+        const auraClr = activeMood === "scolding" ? "#ef4444"
+          : activeMood === "warning" ? "#f59e0b"
+          : activeMood === "happy" ? "#10b981"
+          : st.rim;
+
+        const breath = Math.sin(t * 0.9) * 1.4;
+        const headBob = activeMood === "scolding" ? Math.sin(t * 3.1) * 1.2 : breath * 0.85;
+
+        // Blink timer
+        blinkCooldown--;
+        const isBlink = blinkCooldown <= 0 && blinkCooldown > -7;
+        if (blinkCooldown < -7) blinkCooldown = 110 + Math.floor(Math.random() * 140);
+
+        // Gaze offset toward cursor
+        const rect = cvs.getBoundingClientRect();
+        const dxG = fxPointer.x > 0 ? Math.max(-1, Math.min(1, (fxPointer.x - (rect.left + rect.width * 0.5)) / 240)) : -0.25;
+        const dyG = fxPointer.y > 0 ? Math.max(-1, Math.min(1, (fxPointer.y - (rect.top + rect.height * 0.35)) / 240)) : 0;
+
+        // 1) Orbiting 3D Holo-Diamond (background upper-left)
+        drawHoloSolid(20, 34 + Math.sin(t * 1.1) * 3, 10, t * 0.7, t * 0.95, auraClr);
+
+        // 2) Mood Aura Halo behind hoodie
+        ctx.save();
+        const aura = ctx.createRadialGradient(67, 68, 8, 67, 68, 52);
+        aura.addColorStop(0, auraClr + "44");
+        aura.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(67, 68, 52, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // 3) 3D Isometric Desk Pedestal
+        drawIsoPedestal(66, 114, auraClr, breath * 0.4);
+
+        // 4) Sitting Legs + Sneakers on 3D Pedestal
+        ctx.save();
+        const by = 82 + breath * 0.6;
+        // Right folded horizontal leg
+        ctx.fillStyle = st.jeanDark;
+        ctx.beginPath();
+        ctx.ellipse(76, by + 23, 18, 7.5, -0.1, 0, Math.PI * 2);
+        ctx.fill();
+        // Raised left knee (classic anime strategist sitting pose!)
+        const kneeGrad = ctx.createLinearGradient(38, by + 4, 62, by + 28);
+        kneeGrad.addColorStop(0, st.jean);
+        kneeGrad.addColorStop(1, st.jeanDark);
+        ctx.fillStyle = kneeGrad;
+        ctx.beginPath();
+        ctx.moveTo(57, by + 16);
+        ctx.quadraticCurveTo(44, by + 2, 41, by + 16);
+        ctx.lineTo(39, by + 31);
+        ctx.lineTo(54, by + 32);
+        ctx.closePath();
+        ctx.fill();
+        // Chunky sneakers
+        ctx.fillStyle = st.shoe;
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(33, by + 29, 17, 7, 3) : ctx.rect(33, by + 29, 17, 7);
+        ctx.fill();
+        ctx.fillStyle = auraClr;
+        ctx.fillRect(34, by + 34, 15, 2);
+        ctx.restore();
+
+        // 5) Raised Sculpted 3D Hoodie Hood Back + Torso
+        ctx.save();
+        const hy = 52 + headBob;
+        // Outer raised hoodie silhouette framing head/neck
+        const hoodBackG = ctx.createRadialGradient(54, hy - 14, 4, 67, hy + 4, 34);
+        hoodBackG.addColorStop(0, st.hoodHi);
+        hoodBackG.addColorStop(0.55, st.hoodMain);
+        hoodBackG.addColorStop(1, st.hoodDark);
+        ctx.fillStyle = hoodBackG;
+        ctx.beginPath();
+        ctx.moveTo(39, by + 6);
+        ctx.bezierCurveTo(37, hy + 2, 41, hy - 31, 67, hy - 31);
+        ctx.bezierCurveTo(93, hy - 31, 97, hy + 2, 95, by + 8);
+        ctx.closePath();
+        ctx.fill();
+        // Rim light along hood crest
+        ctx.strokeStyle = auraClr;
+        ctx.globalAlpha = activeMood === "idle" ? 0.55 : 0.92;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(41, hy - 2);
+        ctx.bezierCurveTo(43, hy - 30, 91, hy - 30, 93, hy - 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+
+        // Hoodie Torso with 3D volumetric shading
+        const bodyG = ctx.createRadialGradient(58, by + 2, 4, 67, by + 12, 30);
+        bodyG.addColorStop(0, st.hoodHi);
+        bodyG.addColorStop(0.6, st.hoodMain);
+        bodyG.addColorStop(1, st.hoodDark);
+        ctx.fillStyle = bodyG;
+        ctx.beginPath();
+        ctx.moveTo(45, by - 4);
+        ctx.lineTo(89, by - 4);
+        ctx.quadraticCurveTo(94, by + 18, 86, by + 24);
+        ctx.lineTo(48, by + 24);
+        ctx.quadraticCurveTo(40, by + 16, 45, by - 4);
+        ctx.closePath();
+        ctx.fill();
+
+        // Kangaroo pocket & hoodie drawstrings
+        ctx.strokeStyle = "rgba(0,0,0,0.38)";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(56, by + 11);
+        ctx.lineTo(78, by + 11);
+        ctx.lineTo(81, by + 20);
+        ctx.lineTo(53, by + 20);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.lineWidth = 1.5;
+        ctx.lineCap = "round";
+        const sway = Math.sin(t * 1.4) * 1.3;
+        ctx.beginPath();
+        ctx.moveTo(61, by - 1);
+        ctx.quadraticCurveTo(60 + sway, by + 8, 59 + sway, by + 14);
+        ctx.moveTo(73, by - 1);
+        ctx.quadraticCurveTo(74 + sway, by + 8, 75 + sway, by + 14);
+        ctx.stroke();
+
+        // Left arm resting casually over raised knee
+        ctx.fillStyle = st.hoodMain;
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(39, by + 2, 16, 9, 4.5) : ctx.rect(39, by + 2, 16, 9);
+        ctx.fill();
+        ctx.fillStyle = "#f2c3a4";
+        ctx.beginPath();
+        ctx.arc(41, by + 9, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Right arm: holds stylus/wrist-watch depending on mood!
+        const armAng = activeMood === "warning" ? -0.45 : activeMood === "scolding" ? -0.35 + Math.sin(t * 6) * 0.12 : 0.18;
+        ctx.save();
+        ctx.translate(86, by + 2);
+        ctx.rotate(armAng);
+        ctx.fillStyle = st.hoodMain;
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(-5, -2, 14, 9, 4) : ctx.rect(-5, -2, 14, 9);
+        ctx.fill();
+        ctx.fillStyle = "#f2c3a4";
+        ctx.beginPath();
+        ctx.arc(-5, 3, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        if (activeMood === "warning") {
+          ctx.fillStyle = "#fbbf24";
+          ctx.fillRect(-3, 0, 4, 5);
+        } else {
+          // Glowing tablet stylus / pen
+          ctx.strokeStyle = auraClr;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(-7, 4);
+          ctx.lineTo(-14, -4);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Sleek neckband headphones on collar
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(67, by - 4, 15, 0.2, Math.PI - 0.2);
+        ctx.stroke();
+        ctx.fillStyle = "#1e293b";
+        ctx.strokeStyle = auraClr;
+        ctx.lineWidth = 1.2;
+        [[52, by + 2], [82, by + 2]].forEach(([hx, hp]) => {
+          ctx.beginPath();
+          ctx.ellipse(hx, hp, 3.8, 5.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        });
+        ctx.restore();
+
+        // 6) Neck & 3D-Shaded Light-Yagami / K-Drama Head
+        ctx.save();
+        ctx.fillStyle = "#dfae8d";
+        ctx.fillRect(62, hy + 13, 10, 9);
+
+        // Dark inner hood shadow behind ears/hair
+        ctx.fillStyle = "#08090f";
+        ctx.beginPath();
+        ctx.arc(67, hy - 2, 20, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Ears
+        ctx.fillStyle = "#e8b999";
+        ctx.beginPath();
+        ctx.ellipse(48.5, hy + 1, 2.5, 4.8, -0.1, 0, Math.PI * 2);
+        ctx.ellipse(85.5, hy + 1, 2.5, 4.8, 0.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Sculpted jawline face with 3D directional lighting
+        const skinG = ctx.createRadialGradient(62, hy - 3, 2, 67, hy, 20);
+        skinG.addColorStop(0, "#ffeadb");
+        skinG.addColorStop(0.65, "#f3c7a7");
+        skinG.addColorStop(1, "#d69f7e");
+        ctx.fillStyle = skinG;
+        ctx.beginPath();
+        ctx.moveTo(50, hy - 8);
+        ctx.quadraticCurveTo(50, hy + 9, 67, hy + 17);
+        ctx.quadraticCurveTo(84, hy + 9, 84, hy - 8);
+        ctx.quadraticCurveTo(84, hy - 20, 67, hy - 20);
+        ctx.quadraticCurveTo(50, hy - 20, 50, hy - 8);
+        ctx.closePath();
+        ctx.fill();
+
+        // Soft cheek warmth
+        ctx.fillStyle = "rgba(244, 63, 94, 0.11)";
+        ctx.beginPath();
+        ctx.ellipse(56, hy + 4, 4, 2, 0, 0, Math.PI * 2);
+        ctx.ellipse(78, hy + 4, 4, 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Expressive Eyes (tracking cursor + mood expressions!)
+        const eyeOffsets = [59, 75];
+        eyeOffsets.forEach((ex, side) => {
+          const ey = hy + 0.5;
+          if (isBlink) {
+            ctx.strokeStyle = "#1e1b18";
+            ctx.lineWidth = 1.9;
+            ctx.beginPath();
+            ctx.moveTo(ex - 4, ey);
+            ctx.quadraticCurveTo(ex, ey + 1.8, ex + 4, ey);
+            ctx.stroke();
+          } else if (activeMood === "happy") {
+            ctx.strokeStyle = "#1e1b18";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(ex, ey + 1, 3.6, Math.PI * 1.1, Math.PI * 1.9);
+            ctx.stroke();
+          } else {
+            // Crisp sclera + iris + anime catchlight
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.ellipse(ex, ey, 4.1, 3.4, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            const irisClr = activeMood === "scolding" ? "#dc2626" : st.eye;
+            const irisGlow = activeMood === "scolding" ? "#fbbf24" : st.eyeHi;
+            const ig = ctx.createLinearGradient(ex, ey - 3, ex, ey + 3);
+            ig.addColorStop(0, irisClr);
+            ig.addColorStop(1, irisGlow);
+            ctx.fillStyle = ig;
+            ctx.beginPath();
+            ctx.arc(ex + dxG * 1.1, ey + dyG * 0.8, 2.55, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = "#090a0f";
+            ctx.beginPath();
+            ctx.arc(ex + dxG * 1.1, ey + dyG * 0.8, 1.1, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(ex - 1 + dxG * 0.5, ey - 1.2, 0.9, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Upper sharp anime eyelash
+            ctx.strokeStyle = "#14110f";
+            ctx.lineWidth = 1.7;
+            ctx.beginPath();
+            ctx.moveTo(ex - 4.4, ey - 1.8);
+            ctx.quadraticCurveTo(ex, ey - 4.2, ex + 4.4, ey - 1.6);
+            ctx.stroke();
+          }
+          // Mood-aware eyebrows
+          ctx.strokeStyle = st.hairShade;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          if (activeMood === "scolding") {
+            if (side === 0) { ctx.moveTo(ex - 4, ey - 7.5); ctx.lineTo(ex + 3.5, ey - 4.8); }
+            else { ctx.moveTo(ex - 3.5, ey - 4.8); ctx.lineTo(ex + 4, ey - 7.5); }
+          } else if (activeMood === "warning") {
+            if (side === 0) { ctx.moveTo(ex - 4, ey - 6); ctx.lineTo(ex + 3.5, ey - 7.6); }
+            else { ctx.moveTo(ex - 3.5, ey - 7.6); ctx.lineTo(ex + 4, ey - 6); }
+          } else {
+            ctx.moveTo(ex - 3.8, ey - 6.2);
+            ctx.quadraticCurveTo(ex, ey - 7.4, ex + 3.8, ey - 6.2);
+          }
+          ctx.stroke();
+        });
+
+        // Minimal crisp anime nose shadow
+        ctx.strokeStyle = "rgba(160, 102, 72, 0.65)";
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(67, hy + 2.5);
+        ctx.lineTo(66, hy + 5.8);
+        ctx.stroke();
+
+        // Lip-Synced Mouth!
+        const my = hy + 10.6;
+        if (buddyIsSpeaking) {
+          const openH = 1.8 + Math.abs(Math.sin(t * 7.5)) * 3.1;
+          ctx.fillStyle = "#7f1d1d";
+          ctx.beginPath();
+          ctx.ellipse(67, my, 3.6, openH, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#fb7185";
+          ctx.beginPath();
+          ctx.ellipse(67, my + openH * 0.45, 2.1, openH * 0.35, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (activeMood === "scolding") {
+          ctx.strokeStyle = "#7c3f34";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(63.5, my + 0.8);
+          ctx.quadraticCurveTo(67, my - 1.2, 70.5, my + 0.8);
+          ctx.stroke();
+        } else if (activeMood === "happy") {
+          ctx.strokeStyle = "#7c3f34";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(67, my - 1.5, 4, 0.25, Math.PI - 0.25);
+          ctx.stroke();
+        } else {
+          // Cool slight confident smirk
+          ctx.strokeStyle = "#8a4b3d";
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.moveTo(64, my);
+          ctx.quadraticCurveTo(68, my + 1.2, 71, my - 0.7);
+          ctx.stroke();
+        }
+
+        // Layered Light-Yagami / K-Drama Bangs framing forehead
+        const hairG = ctx.createLinearGradient(52, hy - 24, 82, hy + 2);
+        hairG.addColorStop(0, st.hairHi);
+        hairG.addColorStop(0.5, st.hair);
+        hairG.addColorStop(1, st.hairShade);
+        ctx.fillStyle = hairG;
+        ctx.beginPath();
+        ctx.moveTo(49, hy - 6);
+        ctx.bezierCurveTo(48, hy - 24, 86, hy - 24, 85, hy - 6);
+        // Jagged stylish center-parted K-drama bangs!
+        ctx.lineTo(82, hy - 3);
+        ctx.lineTo(79, hy - 10);
+        ctx.lineTo(74, hy - 2);
+        ctx.lineTo(68.5, hy - 11);
+        ctx.lineTo(64, hy - 1.5);
+        ctx.lineTo(59, hy - 10);
+        ctx.lineTo(54, hy - 2.5);
+        ctx.closePath();
+        ctx.fill();
+
+        // Glossy anime hair sheen
+        ctx.strokeStyle = "rgba(255,255,255,0.22)";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(56, hy - 14);
+        ctx.quadraticCurveTo(67, hy - 17, 77, hy - 13);
+        ctx.stroke();
+        ctx.restore();
+
+        // 7) Live Soundwave Equalizer Arcs when Buddy Talks!
+        if (buddyIsSpeaking) {
+          ctx.save();
+          ctx.strokeStyle = auraClr;
+          ctx.lineWidth = 1.5;
+          for (let wIdx = 0; wIdx < 2; wIdx++) {
+            const prog = ((t * 1.4 + wIdx * 0.5) % 1);
+            ctx.globalAlpha = (1 - prog) * 0.85;
+            ctx.beginPath();
+            ctx.arc(96, hy + 2, 7 + prog * 11, -0.7, 0.7);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+  initHoodieBuddyEngine();
+
   // ─── Boot ───
   applyTheme(settings.theme);
   applyAvatarArt(settings.avatar);
@@ -6695,6 +8046,9 @@
     loadActiveUserData(matchedAcc.id);
     document.getElementById("login-gate").classList.add("hidden");
     document.getElementById("portal-shell").classList.remove("hidden");
+    const sb = document.getElementById("study-buddy");
+    if (sb) sb.classList.remove("hidden");
+    syncBuddyUi();
     syncProfileHeader();
     showView("home");
     if (settings.motion !== false) startFxCanvas();
