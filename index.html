@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#14533c" />
+  <meta name="theme-color" content="#111827" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="MPHC CBT" />
-  <link rel="manifest" href="manifest.webmanifest?v=20270102f" />
+  <link rel="manifest" href="manifest.webmanifest?v=20270102g" />
   <link rel="apple-touch-icon" href="assets/icon-192.png" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
@@ -17,8 +17,8 @@
   <title>MPHC AG-3 / Steno Prelims — Candidate Login &amp; CBT Portal</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" />
-  <link rel="stylesheet" href="styles.css?v=20270102f" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="styles.css?v=20270102g" />
 </head>
 <body>
   <!-- Portal Shell (strictly hidden & locked until candidate signs in) -->
@@ -58,7 +58,7 @@
             <button data-lang="hi">हिंदी</button>
           </div>
           <select class="theme-select" id="theme-select" aria-label="Theme selector">
-            <option value="sage">🌿 Sage</option>
+            <option value="sage">⚖ Broadsheet</option>
             <option value="royal">🏛️ Royal</option>
             <option value="ocean">🌊 Ocean</option>
             <option value="warm">☕ Warm</option>
@@ -180,7 +180,7 @@
         <button class="btn btn-sm" id="exam-font-btn" title="Cycle question text size">A±</button>
         <button class="btn btn-sm" id="exam-fs-btn" title="Toggle fullscreen focus mode">⛶</button>
         <select class="theme-select" id="exam-theme-select" aria-label="Theme">
-          <option value="sage">🌿</option>
+          <option value="sage">⚖</option>
           <option value="royal">🏛️</option>
           <option value="ocean">🌊</option>
           <option value="warm">☕</option>
@@ -281,7 +281,7 @@
         <div class="field">
           <label for="set-theme" data-i18n="theme">Theme</label>
           <select id="set-theme">
-            <option value="sage">🌿 Sage Daylight</option>
+            <option value="sage">⚖ Judicial Broadsheet</option>
             <option value="royal">🏛️ High Court Royal</option>
             <option value="ocean">🌊 Ocean Blue</option>
             <option value="warm">☕ Warm Paper</option>
@@ -752,7 +752,7 @@
   </div>
 
   <!-- Manifest loaded as JS so double-click file:// works without CORS -->
-  <script src="mocks/manifest.js?v=20270102f"></script>
-  <script src="app.js?v=20270102f"></script>
+  <script src="mocks/manifest.js?v=20270102g"></script>
+  <script src="app.js?v=20270102g"></script>
 </body>
 </html>

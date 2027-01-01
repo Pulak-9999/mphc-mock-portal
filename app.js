@@ -53,7 +53,7 @@
   ];
 
   const THEMES = [
-    { id: "sage", icon: "🌿", en: "Sage Daylight", hi: "सेज डेलाइट", dots: ["#f1f6f3", "#256b4d", "#2c7a74"] },
+    { id: "sage", icon: "⚖", en: "Broadsheet", hi: "ब्रॉडशीट", dots: ["#f8f9fb", "#111827", "#b91c1c"] },
     { id: "royal", icon: "🏛️", en: "High Court Royal", hi: "हाई कोर्ट रॉयल", dots: ["#f3f5f9", "#183153", "#b8860b"] },
     { id: "ocean", icon: "🌊", en: "Ocean Blue", hi: "ओशन ब्लू", dots: ["#eff6fc", "#0b5ed7", "#0891b2"] },
     { id: "warm", icon: "☕", en: "Warm Paper", hi: "वॉर्म पेपर", dots: ["#f6f0e4", "#9a4e1c", "#b47c24"] },
@@ -1080,7 +1080,7 @@
     if (theme === "warm") return { main: "rgba(180, 124, 36, 0.42)", glow: "rgba(251, 211, 141, 0.35)", shape: "dust" };
     if (theme === "lavender") return { main: "rgba(147, 112, 219, 0.46)", glow: "rgba(233, 213, 255, 0.44)", shape: "spark" };
     if (theme === "slate") return { main: "rgba(147, 197, 253, 0.65)", glow: "rgba(253, 230, 138, 0.5)", shape: "spark" };
-    return { main: "rgba(255, 204, 218, 0.62)", glow: "rgba(253, 224, 140, 0.45)", shape: "petal" };
+    return { main: "rgba(185, 28, 28, 0.28)", glow: "rgba(217, 119, 6, 0.42)", shape: "spark" };
   }
   function stopFxCanvas() {
     if (fxRaf && typeof window.cancelAnimationFrame === "function") {
@@ -1972,7 +1972,7 @@
   }
 
   const THEME_META_COLOR = {
-    sage: "#14533c", royal: "#183153", ocean: "#0b5ed7",
+    sage: "#111827", royal: "#183153", ocean: "#0b5ed7",
     warm: "#9a4e1c", lavender: "#5e43a8", slate: "#0b111a",
     obsidian: "#07090b", midnight: "#0b090e", cyber: "#090b14", espresso: "#0f0d0a",
   };
@@ -6149,7 +6149,7 @@
       ctx.fill();
 
       // Cute collar matching portal accent
-      ctx.strokeStyle = darkMode ? "#f43f5e" : "#256b4d";
+      ctx.strokeStyle = darkMode ? "#f43f5e" : "#b91c1c";
       ctx.lineWidth = 2.6;
       ctx.beginPath();
       ctx.moveTo(-7, -1);
