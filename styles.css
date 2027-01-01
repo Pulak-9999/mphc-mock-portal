@@ -4706,3 +4706,203 @@ html[data-motion="off"] .portal-fx-canvas { display: none !important; }
   .exams-grid { grid-template-columns: 1fr; }
   .exam-picker-btn { max-width: 148px; }
 }
+
+/* ─── 4 NEW DARK / BLACK EDITION THEMES (total 5 dark + 5 light = 10 themes) ─── */
+[data-theme="obsidian"] {
+  --bg: #07090b;
+  --bg-accent: radial-gradient(circle at 12% 8%, rgba(16, 185, 129, 0.12), transparent 42%),
+               radial-gradient(circle at 88% 4%, rgba(45, 212, 191, 0.08), transparent 36%);
+  --surface: #0f1318;
+  --surface-alt: #161c24;
+  --surface-elev: #12171e;
+  --border: #26303c;
+  --border-subtle: #1c242e;
+  --text: #f1f5f9;
+  --text-muted: #a1b0c0;
+  --text-soft: #6f8092;
+  --primary: #10b981;
+  --primary-hover: #059669;
+  --primary-soft: #0f2c23;
+  --primary-ink: #04130d;
+  --accent: #2dd4bf;
+  --accent-soft: #0e2a29;
+  --success: #34d399;
+  --success-soft: #0e2d22;
+  --danger: #f87171;
+  --danger-soft: #36171a;
+  --warning: #fbbf24;
+  --warning-soft: #33260f;
+  --review: #a78bfa;
+  --review-soft: #261d40;
+  --trick-bg: #0e2920;
+  --trick-border: #1e6b51;
+  --trick-text: #86efac;
+  --trap-bg: #122634;
+  --trap-border: #2d5d7b;
+  --trap-text: #7dd3fc;
+  --mark-bg: rgba(251, 191, 36, 0.25);
+  --mark-text: #fde68a;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.55);
+  --shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.55);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.65);
+  --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.78);
+  --ring: 0 0 0 3px rgba(16, 185, 129, 0.34);
+  color-scheme: dark;
+}
+
+[data-theme="midnight"] {
+  --bg: #0b090e;
+  --bg-accent: radial-gradient(circle at 12% 8%, rgba(244, 63, 94, 0.13), transparent 44%),
+               radial-gradient(circle at 88% 6%, rgba(190, 18, 60, 0.09), transparent 38%);
+  --surface: #141019;
+  --surface-alt: #1e1825;
+  --surface-elev: #18131f;
+  --border: #33293f;
+  --border-subtle: #251d2f;
+  --text: #f5eff6;
+  --text-muted: #b8abc2;
+  --text-soft: #857690;
+  --primary: #f43f5e;
+  --primary-hover: #e11d48;
+  --primary-soft: #3a1421;
+  --primary-ink: #ffffff;
+  --accent: #fb7185;
+  --accent-soft: #351622;
+  --success: #34d399;
+  --success-soft: #113026;
+  --danger: #fb7185;
+  --danger-soft: #3d141d;
+  --warning: #fbbf24;
+  --warning-soft: #36270e;
+  --review: #c084fc;
+  --review-soft: #2e1d44;
+  --trick-bg: #122b23;
+  --trick-border: #256f57;
+  --trick-text: #86efac;
+  --trap-bg: #2e1823;
+  --trap-border: #7f2d47;
+  --trap-text: #fda4af;
+  --mark-bg: rgba(251, 191, 36, 0.25);
+  --mark-text: #fde68a;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.55);
+  --shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.55);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.65);
+  --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.78);
+  --ring: 0 0 0 3px rgba(244, 63, 94, 0.34);
+  color-scheme: dark;
+}
+
+[data-theme="cyber"] {
+  --bg: #090b14;
+  --bg-accent: radial-gradient(circle at 10% 8%, rgba(129, 140, 248, 0.14), transparent 44%),
+               radial-gradient(circle at 90% 6%, rgba(56, 189, 248, 0.10), transparent 36%);
+  --surface: #111526;
+  --surface-alt: #181f36;
+  --surface-elev: #151a2e;
+  --border: #2b3556;
+  --border-subtle: #1f2740;
+  --text: #eef1fb;
+  --text-muted: #a4b0cf;
+  --text-soft: #7180a3;
+  --primary: #818cf8;
+  --primary-hover: #6366f1;
+  --primary-soft: #1f234c;
+  --primary-ink: #0b0e1e;
+  --accent: #38bdf8;
+  --accent-soft: #122a40;
+  --success: #34d399;
+  --success-soft: #102f25;
+  --danger: #f87171;
+  --danger-soft: #36171d;
+  --warning: #fbbf24;
+  --warning-soft: #35270f;
+  --review: #c084fc;
+  --review-soft: #2a1d47;
+  --trick-bg: #112d26;
+  --trick-border: #22735c;
+  --trick-text: #86efac;
+  --trap-bg: #19264a;
+  --trap-border: #3d5299;
+  --trap-text: #a5b4fc;
+  --mark-bg: rgba(251, 191, 36, 0.25);
+  --mark-text: #fde68a;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.55);
+  --shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.55);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.65);
+  --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.78);
+  --ring: 0 0 0 3px rgba(129, 140, 248, 0.36);
+  color-scheme: dark;
+}
+
+[data-theme="espresso"] {
+  --bg: #0f0d0a;
+  --bg-accent: radial-gradient(circle at 12% 8%, rgba(245, 158, 11, 0.12), transparent 44%),
+               radial-gradient(circle at 88% 6%, rgba(217, 119, 6, 0.08), transparent 36%);
+  --surface: #191510;
+  --surface-alt: #241e16;
+  --surface-elev: #1e1913;
+  --border: #3b3124;
+  --border-subtle: #2b2319;
+  --text: #f5efe4;
+  --text-muted: #c0b29b;
+  --text-soft: #8d7f69;
+  --primary: #f59e0b;
+  --primary-hover: #d97706;
+  --primary-soft: #36250b;
+  --primary-ink: #140e05;
+  --accent: #fbbf24;
+  --accent-soft: #33260f;
+  --success: #4ade80;
+  --success-soft: #142c1c;
+  --danger: #f87171;
+  --danger-soft: #381818;
+  --warning: #fbbf24;
+  --warning-soft: #38270d;
+  --review: #a78bfa;
+  --review-soft: #261d40;
+  --trick-bg: #152b1d;
+  --trick-border: #2c6d43;
+  --trick-text: #86efac;
+  --trap-bg: #31230f;
+  --trap-border: #7f5a22;
+  --trap-text: #fde68a;
+  --mark-bg: rgba(251, 191, 36, 0.25);
+  --mark-text: #fde68a;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.55);
+  --shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.55);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.65);
+  --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.78);
+  --ring: 0 0 0 3px rgba(245, 158, 11, 0.34);
+  color-scheme: dark;
+}
+
+/* Shared dark-mode polish for all 5 dark themes */
+:is([data-theme="obsidian"], [data-theme="midnight"], [data-theme="cyber"], [data-theme="espresso"]) .portal-ambient .aurora-orb { opacity: 0.16; }
+:is([data-theme="obsidian"], [data-theme="midnight"], [data-theme="cyber"], [data-theme="espresso"]) .scratch-canvas-wrap { background: #0e1217; }
+:is([data-theme="obsidian"], [data-theme="midnight"], [data-theme="cyber"], [data-theme="espresso"]) .gt-wm-ghost { opacity: 0.18; filter: brightness(0.95) contrast(1.06); }
+:is([data-theme="obsidian"], [data-theme="midnight"], [data-theme="cyber"], [data-theme="espresso"]) .hero-float-chip,
+:is([data-theme="obsidian"], [data-theme="midnight"], [data-theme="cyber"], [data-theme="espresso"]) .hero-art-badge {
+  background: rgba(10, 12, 18, 0.78);
+  color: #f1f5f9;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+:is([data-theme="obsidian"], [data-theme="midnight"], [data-theme="cyber"], [data-theme="espresso"]) {
+  --lvl-1: #34d399;
+  --lvl-2: #60a5fa;
+  --lvl-3: #fbbf24;
+}
+
+/* Compact 3-column grid for 9 offline Focus Soundscape tracks */
+.amb-track-row {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+}
+.amb-btn {
+  font-size: 0.74rem !important;
+  padding: 6px 6px !important;
+  min-height: 32px !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -58,7 +58,11 @@
     { id: "ocean", icon: "🌊", en: "Ocean Blue", hi: "ओशन ब्लू", dots: ["#eff6fc", "#0b5ed7", "#0891b2"] },
     { id: "warm", icon: "☕", en: "Warm Paper", hi: "वॉर्म पेपर", dots: ["#f6f0e4", "#9a4e1c", "#b47c24"] },
     { id: "lavender", icon: "💜", en: "Lavender Mist", hi: "लैवेंडर मिस्ट", dots: ["#f4f2fa", "#5e43a8", "#7456c4"] },
-    { id: "slate", icon: "🌙", en: "Deep Slate Night", hi: "डीप स्लेट नाइट", dots: ["#0f1722", "#3b82f6", "#38bdf8"] },
+    { id: "slate", icon: "🌙", en: "Deep Slate", hi: "डीप स्लेट", dots: ["#0f1722", "#3b82f6", "#38bdf8"] },
+    { id: "obsidian", icon: "⬛", en: "Obsidian OLED", hi: "ऑब्सीडियन OLED", dots: ["#07090b", "#10b981", "#2dd4bf"] },
+    { id: "midnight", icon: "🖤", en: "Midnight Crimson", hi: "मिडनाइट क्रिमसन", dots: ["#0b090e", "#f43f5e", "#fb7185"] },
+    { id: "cyber", icon: "🌌", en: "Carbon Indigo", hi: "कार्बन इंडिगो", dots: ["#090b14", "#818cf8", "#38bdf8"] },
+    { id: "espresso", icon: "☕", en: "Noir Amber", hi: "नोयर अंबर", dots: ["#0f0d0a", "#f59e0b", "#fbbf24"] },
   ];
 
   const LEVEL_META = {
@@ -1103,8 +1107,29 @@
   function setAmbientVolume(v) {
     ambVol = Math.max(0.02, Math.min(0.85, Number(v) || 0.25));
     if (ambNodes && ambNodes.gain && audioCtx) {
-      ambNodes.gain.gain.setTargetAtTime(ambVol * (ambMode === "pad" ? 0.14 : 0.35), audioCtx.currentTime, 0.08);
+      const mult = (ambMode === "pad" || ambMode === "lofi" || ambMode === "alpha") ? 0.14 : 0.34;
+      ambNodes.gain.gain.setTargetAtTime(ambVol * mult, audioCtx.currentTime, 0.08);
     }
+  }
+  function makeNoiseBuf(mode) {
+    const len = audioCtx.sampleRate * 3;
+    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1;
+      if (mode === "brown" || mode === "ocean" || mode === "fireplace") {
+        last = (last + 0.02 * white) / 1.02;
+        data[i] = last * 3.1;
+      } else if (mode === "library") {
+        last = 0.85 * last + 0.15 * white;
+        data[i] = last * 0.28;
+      } else {
+        last = 0.7 * last + 0.3 * white;
+        data[i] = last * 0.55;
+      }
+    }
+    return buf;
   }
   function toggleAmbientSound(mode) {
     if (mode === ambMode) { stopAmbientSound(); playSfx("tap"); return; }
@@ -1114,40 +1139,151 @@
       if (!AC) return toast("Ambient audio is not supported in this browser.");
       if (!audioCtx) audioCtx = new AC();
       if (audioCtx.state === "suspended") audioCtx.resume();
+      const mult = (mode === "pad" || mode === "lofi" || mode === "alpha") ? 0.14 : 0.34;
       const master = audioCtx.createGain();
       master.gain.setValueAtTime(0.0001, audioCtx.currentTime);
-      master.gain.linearRampToValueAtTime(ambVol * (mode === "pad" ? 0.14 : 0.35), audioCtx.currentTime + 0.35);
+      master.gain.linearRampToValueAtTime(ambVol * mult, audioCtx.currentTime + 0.35);
       master.connect(audioCtx.destination);
       const cleanups = [];
 
-      if (mode === "rain" || mode === "brown") {
-        const len = audioCtx.sampleRate * 3;
-        const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
-        const data = buf.getChannelData(0);
-        let last = 0;
-        for (let i = 0; i < len; i++) {
-          const white = Math.random() * 2 - 1;
-          if (mode === "brown") {
-            last = (last + 0.02 * white) / 1.02;
-            data[i] = last * 3.1;
-          } else {
-            last = 0.7 * last + 0.3 * white;
-            data[i] = last * 0.55;
-          }
-        }
+      if (mode === "rain" || mode === "brown" || mode === "library") {
         const src = audioCtx.createBufferSource();
-        src.buffer = buf;
+        src.buffer = makeNoiseBuf(mode);
         src.loop = true;
         const filt = audioCtx.createBiquadFilter();
         filt.type = mode === "rain" ? "bandpass" : "lowpass";
-        filt.frequency.value = mode === "rain" ? 950 : 320;
+        filt.frequency.value = mode === "rain" ? 950 : mode === "library" ? 420 : 320;
         if (mode === "rain") filt.Q.value = 0.45;
         src.connect(filt);
         filt.connect(master);
         src.start();
         cleanups.push(() => { src.stop(); src.disconnect(); filt.disconnect(); master.disconnect(); });
+      } else if (mode === "ocean") {
+        // Slow rolling ocean waves via LFO-modulated lowpass filter & gain
+        const src = audioCtx.createBufferSource();
+        src.buffer = makeNoiseBuf("ocean");
+        src.loop = true;
+        const filt = audioCtx.createBiquadFilter();
+        filt.type = "lowpass";
+        filt.frequency.value = 380;
+        const waveGain = audioCtx.createGain();
+        waveGain.gain.value = 0.65;
+        const lfo = audioCtx.createOscillator();
+        const lfoAmt = audioCtx.createGain();
+        lfo.frequency.value = 0.11;
+        lfoAmt.gain.value = 0.35;
+        lfo.connect(lfoAmt);
+        lfoAmt.connect(waveGain.gain);
+        src.connect(filt);
+        filt.connect(waveGain);
+        waveGain.connect(master);
+        src.start(); lfo.start();
+        cleanups.push(() => { src.stop(); lfo.stop(); src.disconnect(); lfo.disconnect(); lfoAmt.disconnect(); filt.disconnect(); waveGain.disconnect(); master.disconnect(); });
+      } else if (mode === "forest") {
+        // Soft canopy breeze + delicate occasional distant chirp
+        const src = audioCtx.createBufferSource();
+        src.buffer = makeNoiseBuf("rain");
+        src.loop = true;
+        const filt = audioCtx.createBiquadFilter();
+        filt.type = "bandpass";
+        filt.frequency.value = 540;
+        filt.Q.value = 0.7;
+        src.connect(filt);
+        filt.connect(master);
+        src.start();
+        const chirpIv = setInterval(() => {
+          if (ambMode !== "forest" || !audioCtx) return;
+          const now = audioCtx.currentTime;
+          const o = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          o.type = "sine";
+          const base = 1850 + Math.random() * 650;
+          o.frequency.setValueAtTime(base, now);
+          o.frequency.exponentialRampToValueAtTime(base * 1.24, now + 0.08);
+          o.frequency.exponentialRampToValueAtTime(base * 0.92, now + 0.16);
+          g.gain.setValueAtTime(0.0001, now);
+          g.gain.linearRampToValueAtTime(0.09, now + 0.03);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+          o.connect(g); g.connect(master);
+          o.start(now); o.stop(now + 0.2);
+        }, 4200);
+        cleanups.push(() => { clearInterval(chirpIv); src.stop(); src.disconnect(); filt.disconnect(); master.disconnect(); });
+      } else if (mode === "fireplace") {
+        // Warm low hearth rumble + subtle wood crackles
+        const src = audioCtx.createBufferSource();
+        src.buffer = makeNoiseBuf("fireplace");
+        src.loop = true;
+        const filt = audioCtx.createBiquadFilter();
+        filt.type = "lowpass";
+        filt.frequency.value = 210;
+        src.connect(filt);
+        filt.connect(master);
+        src.start();
+        const popIv = setInterval(() => {
+          if (ambMode !== "fireplace" || !audioCtx) return;
+          const now = audioCtx.currentTime;
+          const len = Math.floor(audioCtx.sampleRate * 0.025);
+          const pb = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+          const pd = pb.getChannelData(0);
+          for (let i = 0; i < len; i++) pd[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.22));
+          const ps = audioCtx.createBufferSource();
+          ps.buffer = pb;
+          const pg = audioCtx.createGain();
+          pg.gain.value = 0.22;
+          const pf = audioCtx.createBiquadFilter();
+          pf.type = "highpass"; pf.frequency.value = 1200;
+          ps.connect(pf); pf.connect(pg); pg.connect(master);
+          ps.start(now);
+        }, 680);
+        cleanups.push(() => { clearInterval(popIv); src.stop(); src.disconnect(); filt.disconnect(); master.disconnect(); });
+      } else if (mode === "lofi") {
+        // Soft cycling Lo-Fi electric-piano chord progression
+        const chords = [
+          [174.61, 220.0, 261.63, 329.63], // Fmaj7
+          [164.81, 196.0, 246.94, 293.66], // Em7
+          [146.83, 174.61, 220.0, 261.63], // Dm7
+          [130.81, 164.81, 196.0, 246.94], // Cmaj7
+        ];
+        let step = 0;
+        const lpf = audioCtx.createBiquadFilter();
+        lpf.type = "lowpass"; lpf.frequency.value = 620;
+        lpf.connect(master);
+        const playChord = () => {
+          if (ambMode !== "lofi" || !audioCtx) return;
+          const now = audioCtx.currentTime;
+          const notes = chords[step % chords.length];
+          step++;
+          notes.forEach((f, idx) => {
+            const o = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            o.type = "triangle";
+            o.frequency.value = f;
+            o.detune.value = (idx - 1.5) * 3;
+            g.gain.setValueAtTime(0.0001, now);
+            g.gain.linearRampToValueAtTime(0.18, now + 0.5);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + 3.8);
+            o.connect(g); g.connect(lpf);
+            o.start(now); o.stop(now + 4.0);
+          });
+        };
+        playChord();
+        const chIv = setInterval(playChord, 3800);
+        cleanups.push(() => { clearInterval(chIv); lpf.disconnect(); master.disconnect(); });
+      } else if (mode === "alpha") {
+        // Gentle 10 Hz alpha binaural-style warm focus drone (200 Hz L / 210 Hz R)
+        const oL = audioCtx.createOscillator();
+        const oR = audioCtx.createOscillator();
+        oL.type = "sine"; oR.type = "sine";
+        oL.frequency.value = 200; oR.frequency.value = 210;
+        const gL = audioCtx.createGain(); gL.gain.value = 0.45;
+        const gR = audioCtx.createGain(); gR.gain.value = 0.45;
+        const merger = audioCtx.createChannelMerger(2);
+        oL.connect(gL); gL.connect(merger, 0, 0);
+        oR.connect(gR); gR.connect(merger, 0, 1);
+        merger.connect(master);
+        oL.start(); oR.start();
+        cleanups.push(() => { oL.stop(); oR.stop(); oL.disconnect(); oR.disconnect(); gL.disconnect(); gR.disconnect(); merger.disconnect(); master.disconnect(); });
       } else if (mode === "pad") {
-        // Warm Fmaj7 ambient chord pad with gentle breathing LFO
         const freqs = [174.61, 220.0, 261.63, 329.63];
         const lpf = audioCtx.createBiquadFilter();
         lpf.type = "lowpass";
@@ -1182,9 +1318,19 @@
       st.className = "amb-status";
       st.innerHTML = hi ? "शांत" : "Off";
     } else {
-      const names = { rain: hi ? "हल्की बारिश" : "Soft Rain", brown: hi ? "कैफ़े / ब्राउन" : "Warm Cafe", pad: hi ? "शांत पैड" : "Calm Pad" };
+      const names = {
+        rain: hi ? "हल्की बारिश" : "Soft Rain",
+        brown: hi ? "कैफ़े" : "Warm Cafe",
+        pad: hi ? "शांत पैड" : "Calm Pad",
+        forest: hi ? "जंगल हवा" : "Forest Breeze",
+        ocean: hi ? "समुद्री लहरें" : "Ocean Waves",
+        fireplace: hi ? "अंगीठी" : "Fireplace",
+        lofi: hi ? "लो-फ़ाई कॉर्ड्स" : "Lo-Fi Chords",
+        library: hi ? "लाइब्रेरी" : "Library",
+        alpha: hi ? "अल्फ़ा फ़ोकस" : "Alpha 10Hz",
+      };
       st.className = "amb-status playing";
-      st.innerHTML = `<span class="amb-bars"><i></i><i></i><i></i></span> ${escapeHtml(names[ambMode])}`;
+      st.innerHTML = `<span class="amb-bars"><i></i><i></i><i></i></span> ${escapeHtml(names[ambMode] || ambMode)}`;
     }
   }
 
@@ -1388,19 +1534,19 @@
     const total = getAllMocks().length;
     if (settings.lang === "hi") {
       return [
-        `शुभकामनाएँ, ${name}! सेट 47 से शुरुआत करो और लय बनाओ ✨`,
-        `अभी ${total} मॉक उपलब्ध हैं — पूरा होते ही बता देना, अगले तुरंत जोड़ दूँगा!`,
-        `'नहीं', 'असत्य' और 'छोड़कर' वाले शब्द दो बार पढ़ो — मुफ़्त के +1 अंक! 🛡️`,
-        `दो मॉक के बीच थोड़ा पानी पीकर आँखों को आराम दो 💧`,
-        `हर छोटा सुधार बड़ी रैंक बनाता है — बस निरंतर अभ्यास जारी रखो 🌸`,
+        `शुभकामनाएँ, ${name}! लेवल 1 से शुरुआत करें और अपनी गति बनाएँ।`,
+        `इस सीरीज़ में कुल ${total} पूर्ण द्विभाषी मॉक टेस्ट उपलब्ध हैं।`,
+        `'नहीं', 'असत्य' और 'छोड़कर' वाले शब्द ध्यान से पढ़ें — सटीकता बढ़ेगी!`,
+        `दो मॉक टेस्ट के बीच आँखों को 5 मिनट का आराम दें।`,
+        `निरंतर दैनिक अभ्यास से परीक्षा हॉल में आत्मविश्वास बढ़ता है।`,
       ];
     }
     return [
-      `All the best, ${name}! Warm up with Level 1 Set 47 ✨`,
-      `${total} mocks are ready — finish them & let me know for the next batch!`,
-      `Read 'NOT', 'EXCEPT' & 'INCORRECT' twice — easy +1 saved every time! 🛡️`,
-      `Take a quick water & eye break between 2-hour mocks 💧`,
-      `Steady daily practice beats cramming — you've totally got this 🌸`,
+      `Stay focused, ${name}. Start with Level 1 to build speed and accuracy.`,
+      `${total} full bilingual mock tests are currently live in this series.`,
+      `Read negative cues like NOT, EXCEPT, and INCORRECT twice before selecting.`,
+      `Take a short water and eye break between full-length sessions.`,
+      `Consistent practice and mistake review drive steady score gains.`,
     ];
   }
   function updateBuddyMessage(advance) {
@@ -1659,6 +1805,7 @@
   const THEME_META_COLOR = {
     sage: "#14533c", royal: "#183153", ocean: "#0b5ed7",
     warm: "#9a4e1c", lavender: "#5e43a8", slate: "#0b111a",
+    obsidian: "#07090b", midnight: "#0b090e", cyber: "#090b14", espresso: "#0f0d0a",
   };
   let lastQSlideDir = ""; // "" | "next" | "prev"
   let revealObserver = null;
@@ -1914,12 +2061,12 @@
 
   function avatarHeroSrc(av) {
     return (av || settings.avatar) === "male"
-      ? "assets/study-hero-male.jpg?v=20270101a"
+      ? "assets/study-hero-male.jpg?v=20270101d"
       : "assets/study-hero-female.jpg?v=20270101a";
   }
   function avatarBuddySrc(av) {
     return (av || settings.avatar) === "male"
-      ? "assets/study-buddy-male.jpg?v=20270101a"
+      ? "assets/study-buddy-male.jpg?v=20270101d"
       : "assets/study-buddy-female.jpg?v=20270101a";
   }
   function applyAvatarArt(av) {
@@ -2308,8 +2455,8 @@
     const setNums = mocks.map((m) => m.setNumber).filter((n) => n != null).sort((a, b) => a - b);
     const setRangeTxt = setNums.length ? `${setNums[0]}–${setNums[setNums.length - 1]}` : "47+";
     const mentorMsg = settings.lang === "hi"
-      ? `अभी कुल ${stats.totalMocks} मॉक टेस्ट उपलब्ध हैं (सेट ${setRangeTxt})। इन्हें पूरा करते ही मुझे बता देना — मैं आपके लिए और नए मॉक तुरंत तैयार कर दूँगा!`
-      : `There are currently ${stats.totalMocks} full mocks available (Sets ${setRangeTxt}). Once you finish them, just let me know and I'll create more for you right away!`;
+      ? `लेवल 1 से लेवल 3 तक कुल ${stats.totalMocks} पूर्ण द्विभाषी मॉक टेस्ट (सेट ${setRangeTxt}) — संतुलित विकल्प शफ़ल, विस्तृत स्कोरकार्ड और क्लाउड-सिंक्ड प्रगति के साथ।`
+      : `Structured Level 1 to Level 3 bilingual mock tests (Sets ${setRangeTxt}) with balanced option shuffling, diagnostic scorecards, and cloud-synced progress tracking.`;
 
     const tipText = getBuddyTips()[buddyTipIdx % getBuddyTips().length];
 
@@ -2328,7 +2475,7 @@
           <div class="mentor-note-box">
             <div class="mentor-note-ic"><img src="${avatarBuddySrc()}" alt="" /></div>
             <div class="mentor-note-content">
-              <strong>${settings.lang === "hi" ? `📌 टेस्ट सीरीज़ सूचना • कुल ${stats.totalMocks} मॉक उपलब्ध` : `📌 Test Series Note • ${stats.totalMocks} Mocks Available`}</strong>
+              <strong>${settings.lang === "hi" ? `टेस्ट सीरीज़ विवरण • ${stats.totalMocks} मॉक उपलब्ध` : `Test Series Overview • ${stats.totalMocks} Full Mocks`}</strong>
               <span>${escapeHtml(mentorMsg)}</span>
             </div>
           </div>
@@ -2430,9 +2577,15 @@
                 <span class="amb-status ${ambMode !== "off" ? "playing" : ""}" id="amb-status-el">${ambMode === "off" ? (hi ? "शांत" : "Off") : `<span class="amb-bars"><i></i><i></i><i></i></span>`}</span>
               </div>
               <div class="amb-track-row">
-                <button type="button" class="amb-btn ${ambMode === "rain" ? "active" : ""}" data-amb-mode="rain">🌧 ${hi ? "बारिश" : "Rain"}</button>
-                <button type="button" class="amb-btn ${ambMode === "brown" ? "active" : ""}" data-amb-mode="brown">☕ ${hi ? "कैफ़े" : "Cafe"}</button>
-                <button type="button" class="amb-btn ${ambMode === "pad" ? "active" : ""}" data-amb-mode="pad">🎹 ${hi ? "पैड" : "Pad"}</button>
+                <button type="button" class="amb-btn ${ambMode === "rain" ? "active" : ""}" data-amb-mode="rain">${hi ? "बारिश" : "Rain"}</button>
+                <button type="button" class="amb-btn ${ambMode === "brown" ? "active" : ""}" data-amb-mode="brown">${hi ? "कैफ़े" : "Cafe"}</button>
+                <button type="button" class="amb-btn ${ambMode === "pad" ? "active" : ""}" data-amb-mode="pad">${hi ? "पैड" : "Pad"}</button>
+                <button type="button" class="amb-btn ${ambMode === "forest" ? "active" : ""}" data-amb-mode="forest">${hi ? "जंगल" : "Forest"}</button>
+                <button type="button" class="amb-btn ${ambMode === "ocean" ? "active" : ""}" data-amb-mode="ocean">${hi ? "लहरें" : "Ocean"}</button>
+                <button type="button" class="amb-btn ${ambMode === "fireplace" ? "active" : ""}" data-amb-mode="fireplace">${hi ? "अंगीठी" : "Fireplace"}</button>
+                <button type="button" class="amb-btn ${ambMode === "lofi" ? "active" : ""}" data-amb-mode="lofi">${hi ? "लो-फ़ाई" : "Lo-Fi"}</button>
+                <button type="button" class="amb-btn ${ambMode === "library" ? "active" : ""}" data-amb-mode="library">${hi ? "लाइब्रेरी" : "Library"}</button>
+                <button type="button" class="amb-btn ${ambMode === "alpha" ? "active" : ""}" data-amb-mode="alpha">${hi ? "अल्फ़ा" : "Alpha 10Hz"}</button>
               </div>
               <div class="amb-vol-row">
                 <span>🔈</span>
@@ -4907,7 +5060,7 @@
         ctx.strokeStyle = "#2563eb";
       } else {
         ctx.lineWidth = 2.4;
-        ctx.strokeStyle = settings.theme === "slate" ? "#e2e8f0" : "#18261f";
+        ctx.strokeStyle = ["slate", "obsidian", "midnight", "cyber", "espresso"].includes(settings.theme) ? "#e2e8f0" : "#18261f";
       }
       ctx.beginPath();
       ctx.moveTo(st.pts[0].x, st.pts[0].y);
