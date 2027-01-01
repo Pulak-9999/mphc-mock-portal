@@ -5884,6 +5884,14 @@
     };
     size();
     window.addEventListener("resize", size);
+    window.addEventListener("orientationchange", () => {
+      setTimeout(() => {
+        size();
+        const sd = document.getElementById("scratchpad-drawer");
+        if (sd && !sd.classList.contains("hidden")) sizeScratchCanvas();
+        if (!activeExam && settings.motion !== false) startFxCanvas();
+      }, 180);
+    });
 
     const DARK_THEMES = new Set(["slate", "obsidian", "midnight", "cyber", "espresso"]);
     const isDark = () => DARK_THEMES.has(settings.theme);

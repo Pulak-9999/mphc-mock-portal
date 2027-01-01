@@ -5073,6 +5073,21 @@ html[data-motion="off"] .study-buddy { bottom: 18px !important; }
   .study-buddy { bottom: calc(74px + env(safe-area-inset-bottom)) !important; right: 12px !important; }
   .portal-footer { padding-bottom: calc(82px + env(safe-area-inset-bottom)) !important; }
 }
+/* Keep running puppy + animations visible on mini-tablets (600px–760px) right above bottom nav */
+@media (min-width: 600px) and (max-width: 760px) {
+  .puppy-lane {
+    display: block !important;
+    bottom: calc(58px + env(safe-area-inset-bottom)) !important;
+    height: 44px !important;
+    padding-bottom: 0 !important;
+  }
+  .puppy-canvas { height: 44px !important; }
+  .puppy-score-pill, .puppy-hide-btn { bottom: 8px !important; }
+  .study-buddy { bottom: calc(108px + env(safe-area-inset-bottom)) !important; right: 12px !important; }
+  .portal-footer { padding-bottom: calc(116px + env(safe-area-inset-bottom)) !important; }
+  html[data-widgets="min"] .puppy-lane { height: 34px !important; }
+  html[data-widgets="min"] .study-buddy { bottom: calc(96px + env(safe-area-inset-bottom)) !important; }
+}
 
 /* Collapsible ambient widgets */
 .puppy-hide-btn {
@@ -5396,3 +5411,97 @@ html[data-widgets="min"] .study-buddy { bottom: calc(48px + env(safe-area-inset-
 .dw-ok { color: var(--success); }
 .dw-bad { background: var(--danger-soft); color: var(--danger); padding: 1px 4px; border-radius: 4px; text-decoration: line-through; }
 .dw-miss { background: var(--warning-soft); color: var(--warning); padding: 1px 4px; border-radius: 4px; }
+
+/* ─── v15: Complete Tablet Audit (600px–1180px Portrait & Landscape) ─── */
+@media (pointer: coarse), (max-width: 1180px) {
+  /* Avoid iPadOS Safari background-attachment: fixed flicker so all 10 themes render cleanly */
+  body { background-attachment: scroll; }
+  .data-table-wrap { -webkit-overflow-scrolling: touch; }
+  .opt-elim-btn { width: 42px; font-size: 1.02rem; }
+  .conf-chip { min-height: 32px; padding: 5px 11px; }
+  .lts-pill { min-height: 36px; padding: 6px 12px; }
+  .amb-btn { min-height: 38px !important; font-size: 0.78rem !important; }
+  .sr-btn { min-height: 48px; }
+}
+
+@media (max-width: 1180px) {
+  /* Prevent sticky section tabs from sliding under a wrapped 2-row exam topbar */
+  .exam-sec-bar {
+    position: relative;
+    top: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .sec-pace-wrap { flex-wrap: wrap; padding: 6px 14px; }
+  .exam-top-controls { justify-content: flex-start; }
+}
+
+@media (min-width: 641px) and (max-width: 1180px) {
+  /* Balanced 2-row sticky header so zero controls clip on iPad / Android tabs */
+  .header-inner {
+    flex-wrap: wrap;
+    padding: 10px 16px;
+    gap: 8px 12px;
+  }
+  .brand-wrap { flex: 0 1 auto; }
+  .portal-nav {
+    flex: 1 1 auto;
+    justify-content: flex-end;
+    max-width: 100%;
+    -webkit-overflow-scrolling: touch;
+  }
+  .header-controls {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .header-controls .theme-select { min-height: 36px; }
+  .exam-picker-btn { max-width: 210px; min-height: 36px; }
+
+  /* Ensure live theme strip & all 10 themes + hero animations remain fully visible */
+  .live-theme-strip { gap: 8px; }
+  .lts-pills {
+    width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .hero-float-chips { display: flex !important; }
+  .portal-fx-canvas, .portal-ambient { display: block !important; opacity: 0.78; }
+
+  /* Comfortably sized stylus scratchpad & palette drawer on tablets */
+  .scratch-drawer {
+    width: min(560px, calc(100vw - 24px));
+    height: min(440px, 58vh);
+    right: 12px;
+    bottom: 84px;
+  }
+  .palette-card { z-index: 205; }
+  .typing-bar, .dictation-bar { gap: 8px; }
+  .flip-audit-strip { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+  .weak-quiz-bar { flex-wrap: wrap; gap: 10px; }
+  .exams-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: 54vh; }
+
+  /* Landscape tablet login screen safety (e.g., 1024x768) */
+  .login-gate { align-items: start; padding: 16px; }
+  .login-card { margin: auto; max-height: none; }
+  .login-art { min-height: 320px; }
+}
+
+@media (max-width: 920px) {
+  /* Guarantee portrait-tablet slide-over palette sits above exam bar & dock */
+  .palette-card { z-index: 205; }
+  .palette-backdrop { z-index: 200; }
+}
+
+@media (min-width: 761px) and (max-width: 1180px) {
+  /* Keep floating puppy lane & study buddy cleanly layered on full tablets */
+  .puppy-lane { display: block !important; height: 54px; }
+  .puppy-canvas { height: 54px; }
+  .study-buddy { bottom: calc(62px + env(safe-area-inset-bottom)) !important; right: 16px !important; }
+  .portal-footer { padding-bottom: calc(74px + env(safe-area-inset-bottom)) !important; }
+  html[data-widgets="min"] .study-buddy { bottom: calc(44px + env(safe-area-inset-bottom)) !important; }
+  html[data-widgets="min"] .portal-footer { padding-bottom: calc(42px + env(safe-area-inset-bottom)) !important; }
+}
