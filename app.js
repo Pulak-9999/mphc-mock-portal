@@ -122,11 +122,10 @@
       importBackup: "Import Backup JSON",
       cancel: "Cancel",
       save: "Save Settings",
-      heroEyebrow: "MPHC District Court • Candidate Prelims CBT Portal",
-      heroTitle: "Ready for 15 January, {name}?",
-      heroDesc:
-        "Your complete Level 1 to Level 3 bilingual test series (Sets 47–55+) — balanced option shuffling, flashcards, typing lab, tablet scratchpad, Mistake Notebook, and analytics.",
-      startNewBtn: "⚡ Start Mock Set 47",
+      heroEyebrow: "MPHC District Court • Prelims CBT",
+      heroTitle: "Ready for your exam?",
+      heroDesc: "Focused bilingual practice, diagnostics, and revision.",
+      startNewBtn: "Start Practice →",
       countdownLabel: "Exam Countdown",
       days: "DAYS",
       hours: "HRS",
@@ -206,11 +205,10 @@
       importBackup: "बैकअप JSON अपलोड करें",
       cancel: "रद्द करें",
       save: "सेटिंग्स सेव करें",
-      heroEyebrow: "म.प्र. उच्च न्यायालय जिला कोर्ट • अभ्यर्थी प्रारंभिक CBT पोर्टल",
-      heroTitle: "15 जनवरी के लिए तैयार हैं, {name}?",
-      heroDesc:
-        "लेवल 1 से लेवल 3 तक की आपकी संपूर्ण द्विभाषी टेस्ट सीरीज़ (सेट 47–55+) — संतुलित विकल्प शफ़ल, फ़्लैशकार्ड, टाइपिंग लैब, टैबलेट स्क्रैचपैड, मिस्टेक नोटबुक और विश्लेषण।",
-      startNewBtn: "⚡ मॉक सेट 47 शुरू करें",
+      heroEyebrow: "म.प्र. उच्च न्यायालय • प्रारंभिक CBT",
+      heroTitle: "परीक्षा के लिए तैयार हैं?",
+      heroDesc: "सटीक द्विभाषी अभ्यास, विश्लेषण और रिवीज़न।",
+      startNewBtn: "अभ्यास शुरू करें →",
       countdownLabel: "परीक्षा उलटी गिनती",
       days: "दिन",
       hours: "घंटे",
@@ -1006,13 +1004,11 @@
     const display = (activeUser && activeUser.username) || settings.candidateUsername || settings.candidateName || "Candidate";
     const nameHtml = `<span class="name-glow">${escapeHtml(display)}</span>`;
     if (settings.lang === "hi") {
-      if (h < 12) return `शुभ प्रभात, ${nameHtml}! 15 जनवरी के लिए तैयार हैं?`;
-      if (h < 17) return `शुभ दोपहर, ${nameHtml}! 15 जनवरी के लिए तैयार हैं?`;
-      return `शुभ संध्या, ${nameHtml}! 15 जनवरी के लिए तैयार हैं?`;
+      const sal = h < 12 ? "शुभ प्रभात" : h < 17 ? "शुभ दोपहर" : "शुभ संध्या";
+      return `<span class="hero-greet-eyebrow">${sal}, ${nameHtml}</span><span class="hero-greet-main">${escapeHtml(t("heroTitle"))}</span>`;
     }
-    if (h < 12) return `Good morning, ${nameHtml}! Ready for 15 January?`;
-    if (h < 17) return `Good afternoon, ${nameHtml}! Ready for 15 January?`;
-    return `Good evening, ${nameHtml}! Ready for 15 January?`;
+    const sal = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+    return `<span class="hero-greet-eyebrow">${sal}, ${nameHtml}</span><span class="hero-greet-main">${escapeHtml(t("heroTitle"))}</span>`;
   }
   function animateCountUps() {
     if (didCountUpOnce || settings.motion === false || typeof window.requestAnimationFrame !== "function") return;
@@ -1578,13 +1574,13 @@
     const h = new Date().getHours();
     const name = settings.candidateName || "Candidate";
     if (settings.lang === "hi") {
-      if (h < 12) return `शुभ प्रभात, ${name}! 15 जनवरी के लिए तैयार हैं?`;
-      if (h < 17) return `शुभ दोपहर, ${name}! 15 जनवरी के लिए तैयार हैं?`;
-      return `शुभ संध्या, ${name}! 15 जनवरी के लिए तैयार हैं?`;
+      if (h < 12) return `शुभ प्रभात, ${name}!`;
+      if (h < 17) return `शुभ दोपहर, ${name}!`;
+      return `शुभ संध्या, ${name}!`;
     }
-    if (h < 12) return `Good morning, ${name}! Ready for 15 January?`;
-    if (h < 17) return `Good afternoon, ${name}! Ready for 15 January?`;
-    return `Good evening, ${name}! Ready for 15 January?`;
+    if (h < 12) return `Good morning, ${name}!`;
+    if (h < 17) return `Good afternoon, ${name}!`;
+    return `Good evening, ${name}!`;
   }
   function getBuddyTips() {
     const name = settings.candidateName || "Candidate";
@@ -1847,7 +1843,7 @@
       </div>
       <div class="id-pass-meta">
         <div class="id-meta-cell"><span>${hi ? "लक्ष्य परीक्षा" : "Target Exam"}</span><strong>${escapeHtml(settings.examDate)}</strong></div>
-        <div class="id-meta-cell"><span>${hi ? "सक्रिय सीरीज़" : "Active Series"}</span><strong>Sets 47–55 (L1–3)</strong></div>
+        <div class="id-meta-cell"><span>${hi ? "सक्रिय सीरीज़" : "Active Series"}</span><strong>MPHC Prelims (L1–L3)</strong></div>
         <div class="id-meta-cell"><span>${hi ? "पूर्ण मॉक" : "Completed"}</span><strong>${stats.completedCount} / ${stats.totalMocks}</strong></div>
         <div class="id-meta-cell"><span>${hi ? "सर्वश्रेष्ठ स्कोर" : "Best Score"}</span><strong>${stats.bestPct !== null ? stats.bestPct.toFixed(1) + "%" : "—"}</strong></div>
       </div>
@@ -2487,12 +2483,12 @@
       const done = lm.filter((m) => getMockHistory(m.id).length > 0).length;
       const pct = lm.length ? Math.round((done / lm.length) * 100) : 0;
       const setsText = lm.length
-        ? lm.map((m) => (m.setNumber != null ? `Set ${m.setNumber}` : m.title)).join(" • ")
+        ? (settings.lang === "hi" ? info.descHi : info.descEn)
         : (settings.lang === "hi" ? "शीघ्र उपलब्ध" : "Coming soon");
       return `
       <button class="level-track-card spotlight-card lvl-${lv}" data-home-tab="lvl-${lv}">
           <div class="lt-top">
-            <span class="lt-title">${escapeHtml(settings.lang === "hi" ? `${info.hi} — ${info.descHi}` : `${info.en} — ${info.descEn}`)}</span>
+            <span class="lt-title">${escapeHtml(settings.lang === "hi" ? info.hi : info.en)}</span>
             <span class="badge ${info.cls}">${lm.length} ${settings.lang === "hi" ? "मॉक" : (lm.length === 1 ? "Mock" : "Mocks")}</span>
           </div>
           <div class="lt-sub">${escapeHtml(setsText)}</div>
@@ -2511,40 +2507,25 @@
     `).join("");
 
     const savedBookmarkCount = Object.keys(bookmarks || {}).length;
-
-    const setNums = mocks.map((m) => m.setNumber).filter((n) => n != null).sort((a, b) => a - b);
-    const setRangeTxt = setNums.length ? `${setNums[0]}–${setNums[setNums.length - 1]}` : "47+";
-    const mentorMsg = settings.lang === "hi"
-      ? `लेवल 1 से लेवल 3 तक कुल ${stats.totalMocks} पूर्ण द्विभाषी मॉक टेस्ट (सेट ${setRangeTxt}) — संतुलित विकल्प शफ़ल, विस्तृत स्कोरकार्ड और क्लाउड-सिंक्ड प्रगति के साथ।`
-      : `Structured Level 1 to Level 3 bilingual mock tests (Sets ${setRangeTxt}) with balanced option shuffling, diagnostic scorecards, and cloud-synced progress tracking.`;
-
     const tipText = getBuddyTips()[buddyTipIdx % getBuddyTips().length];
 
     container.innerHTML = `
       ${examSwitchStrip}
-      <div class="hero-card">
+      <div class="hero-card hero-card-minimal">
         <div class="hero-left">
           <div class="hero-meta-pills">
-            <span class="hero-pill">${escapeHtml(hi ? "अभ्यर्थी" : "Candidate")}: ${escapeHtml(settings.candidateName)}${settings.candidateUsername ? ` (@${escapeHtml(settings.candidateUsername)})` : ""}</span>
-            <span class="hero-pill">${hi ? "लेवल 1 • 2 • 3" : "Levels 1 • 2 • 3"}</span>
-            <span class="hero-pill">${hi ? "द्विभाषी EN | हिंदी" : "Bilingual EN | हिंदी"}</span>
+            <span class="hero-pill">${stats.totalMocks} ${hi ? "मॉक टेस्ट" : "Full Mocks"}</span>
+            <span class="hero-pill">${hi ? "लेवल 1–3" : "Levels 1–3"}</span>
+            <span class="hero-pill">EN | हिंदी</span>
           </div>
           <h1 class="hero-title">${getTimeGreetingHtml()}</h1>
           <p class="hero-desc">${escapeHtml(t("heroDesc"))}</p>
 
-          <div class="mentor-note-box">
-            <div class="mentor-note-ic"><img src="${avatarBuddySrc()}" alt="" /></div>
-            <div class="mentor-note-content">
-              <strong>${settings.lang === "hi" ? `टेस्ट सीरीज़ विवरण • ${stats.totalMocks} मॉक उपलब्ध` : `Test Series Overview • ${stats.totalMocks} Full Mocks`}</strong>
-              <span>${escapeHtml(mentorMsg)}</span>
-            </div>
-          </div>
-
           <div class="hero-actions">
             ${flagship ? `<button class="btn btn-primary btn-lg btn-shine" data-start-mock="${escapeHtml(flagship.id)}">${escapeHtml(t("startNewBtn"))}</button>` : ""}
-            <button class="btn btn-lg" data-goto-view="blueprint">📊 ${settings.lang === "hi" ? "परीक्षा पैटर्न" : "Exam Blueprint"}</button>
+            <button class="btn btn-lg" data-goto-view="blueprint">${settings.lang === "hi" ? "परीक्षा पैटर्न" : "Blueprint"}</button>
           </div>
-          <div class="greeting-tip">💡 ${escapeHtml(tipText)}</div>
+          <div class="greeting-tip">${escapeHtml(tipText)}</div>
         </div>
 
         <div class="hero-visual">
@@ -2562,7 +2543,7 @@
           <div class="countdown-panel">
             <div class="cd-label"><span class="live-dot"></span> ${escapeHtml(t("countdownLabel"))}</div>
             <div class="cd-grid-4" id="hero-cd-grid">${cdHtml}</div>
-            <div class="cd-date">📅 ${escapeHtml(settings.examDate)} • 100 Qs / 120 min</div>
+            <div class="cd-date">📅 ${escapeHtml(settings.examDate)}</div>
           </div>
         </div>
       </div>
@@ -2601,9 +2582,9 @@
               <div class="studio-info">
                 <h3>${hi ? "तैयारी एवं स्ट्रीक" : "Readiness & Streak"}</h3>
                 <p>${readyPct === 0
-                  ? (hi ? "सेट 47 से शुरुआत कर अपनी प्रगति रिंग रोशन करें।" : "Start Set 47 to light up your readiness ring.")
+                  ? (hi ? "अपना पहला मॉक शुरू कर प्रगति ट्रैक करें।" : "Start your first mock to begin tracking.")
                   : readyPct >= 100
-                    ? (hi ? "सभी 4 मॉक पूरे — अगले बैच हेतु बता दें!" : "All 4 mocks done! Message for Sets 51+.")
+                    ? (hi ? "सभी उपलब्ध मॉक पूरे हो चुके हैं!" : "All available mocks completed!")
                     : (hi ? `${stats.completedCount}/${stats.totalMocks} मॉक पूर्ण — शानदार गति!` : `${stats.completedCount}/${stats.totalMocks} mocks done — keep going!`)}</p>
                 <div class="streak-pills">
                   <span class="chip">🔥 ${streak} ${hi ? "दिन" : "d streak"}</span>
