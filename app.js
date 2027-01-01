@@ -87,6 +87,7 @@
       navTools: "Lab",
       navBlueprint: "Blueprint",
       hub: "Hub",
+      back: "Back",
       pause: "Pause",
       paletteTitle: "Question Palette",
       legAnswered: "Answered",
@@ -170,6 +171,7 @@
       navTools: "लैब",
       navBlueprint: "ब्लूप्रिंट",
       hub: "होम",
+      back: "वापस",
       pause: "रोकें",
       paletteTitle: "प्रश्न पैलेट",
       legAnswered: "उत्तर दिया",
@@ -287,6 +289,18 @@
   let mistakeVaultTab = "mistakes"; // mistakes | bookmarks
   let historySearch = "";
   let lastResult = null;
+  let navStack = []; // tracks view & feature history so Back steps cleanly everywhere
+  const OPEN_MODAL_ORDER = [
+    "confirm-modal",
+    "cmdk-modal",
+    "exam-gate-modal",
+    "custom-test-modal",
+    "exams-modal",
+    "terms-modal",
+    "shortcuts-modal",
+    "id-card-modal",
+    "settings-modal",
+  ];
 
   // Exam engine state
   let activeExam = null;
@@ -2425,8 +2439,121 @@
     } catch (_) {}
   }
 
+  function captureNavSnapshot() {
+    return {
+      view: currentView,
+      labTab,
+      mistakeVaultTab,
+      homeTab,
+    };
+  }
+  function pushNavSnapshot() {
+    const snap = captureNavSnapshot();
+    const top = navStack[navStack.length - 1];
+    if (
+      top &&
+      top.view === snap.view &&
+      top.labTab === snap.labTab &&
+      top.mistakeVaultTab === snap.mistakeVaultTab &&
+      top.homeTab === snap.homeTab
+    ) {
+      return;
+    }
+    navStack.push(snap);
+    if (navStack.length > 30) navStack.shift();
+    try {
+      if (window.history && typeof window.history.pushState === "function") {
+        window.history.pushState({ mphcBack: navStack.length }, "");
+      }
+    } catch (_) {}
+  }
+  function canGoBack() {
+    return Boolean(activeExam) || navStack.length > 0 || currentView !== "home" || homeTab !== "all";
+  }
+  function syncBackButtons() {
+    const gb = document.getElementById("global-back-btn");
+    if (gb) gb.classList.toggle("hidden", !canGoBack());
+    const eb = document.getElementById("exam-exit-btn");
+    if (eb) {
+      const hi = settings.lang === "hi";
+      eb.setAttribute("title", hi ? "सेव करें और पिछले पेज पर वापस जाएँ" : "Save & go back to previous screen");
+    }
+  }
+  function closeTopOpenModal() {
+    for (let i = 0; i < OPEN_MODAL_ORDER.length; i++) {
+      const id = OPEN_MODAL_ORDER[i];
+      const m = document.getElementById(id);
+      if (m && !m.classList.contains("hidden")) {
+        if (id === "confirm-modal") confirmCallback = null;
+        m.classList.add("hidden");
+        return true;
+      }
+    }
+    return false;
+  }
+  function navigateBack() {
+    playSfx("tap");
+    if (closeTopOpenModal()) return true;
+    const sd = document.getElementById("scratchpad-drawer");
+    if (activeExam && sd && !sd.classList.contains("hidden")) {
+      sd.classList.add("hidden");
+      return true;
+    }
+    const pal = document.getElementById("exam-palette-card");
+    if (activeExam && pal && pal.classList.contains("open")) {
+      closeMobilePalette();
+      return true;
+    }
+    if (activeExam) {
+      exitExamToHub();
+      return true;
+    }
+    if (navStack.length > 0) {
+      const prev = navStack.pop();
+      if (prev.labTab) labTab = prev.labTab;
+      if (prev.mistakeVaultTab) mistakeVaultTab = prev.mistakeVaultTab;
+      if (prev.homeTab) homeTab = prev.homeTab;
+      showView(prev.view || "home", true, { fromBack: true });
+      return true;
+    }
+    if (currentView !== "home") {
+      showView("home", true, { fromBack: true });
+      return true;
+    }
+    if (homeTab !== "all") {
+      homeTab = "all";
+      renderHome();
+      syncBackButtons();
+      return true;
+    }
+    return false;
+  }
+  function renderBackBarHtml(crumbText) {
+    const hi = settings.lang === "hi";
+    return `
+      <div class="view-back-bar">
+        <button type="button" class="btn btn-sm view-back-btn" data-go-back="1">← ${hi ? "वापस" : "Back"}</button>
+        <span class="vbb-crumb">${escapeHtml(crumbText || "")}</span>
+        <button type="button" class="btn btn-sm btn-ghost vbb-home-btn" data-go-home="1">⌂ ${escapeHtml(t("hub"))}</button>
+      </div>
+    `;
+  }
+  function bindBackBarEvents(rootEl) {
+    if (!rootEl || typeof rootEl.querySelectorAll !== "function") return;
+    rootEl.querySelectorAll("[data-go-back]").forEach((btn) => {
+      btn.addEventListener("click", () => navigateBack());
+    });
+    rootEl.querySelectorAll("[data-go-home]").forEach((btn) => {
+      btn.addEventListener("click", () => showView("home", true));
+    });
+  }
+
   // ─── View Router ───
-  function showView(name, immediate) {
+  function showView(name, immediate, opts) {
+    const o = opts || {};
+    if (!o.fromBack && currentView && currentView !== name && !activeExam) {
+      pushNavSnapshot();
+    }
     currentView = name;
     document.getElementById("exam-shell").classList.add("hidden");
     document.getElementById("portal-shell").classList.remove("hidden");
@@ -2443,7 +2570,9 @@
       b.classList.toggle("active", b.dataset.view === name || (name === "results" && b.dataset.view === "home"));
     });
     updateNavCounts();
+    syncBackButtons();
     renderActiveView();
+    bindBackBarEvents(document.getElementById("view-" + name));
     const spBar = document.getElementById("scroll-progress");
     if (spBar) spBar.style.width = "0%";
     setTimeout(syncNavGlideBar, 20);
@@ -3165,8 +3294,10 @@
     container.querySelectorAll("[data-home-tab]").forEach((btn) => {
       btn.addEventListener("click", () => {
         playSfx("tap");
+        if (btn.dataset.homeTab !== homeTab) pushNavSnapshot();
         homeTab = btn.dataset.homeTab;
         renderHome();
+        syncBackButtons();
       });
     });
     container.querySelectorAll("[data-sec-drill]").forEach((btn) => {
@@ -3285,6 +3416,7 @@
       const payload = await loadMockPayload(entry);
       const questions = payload.questions || [];
       if (!questions.length) throw new Error("Empty question list");
+      if (!activeExam) pushNavSnapshot();
 
       let sess = resumeExisting ? sessions[mockId] : null;
       if (!sess || sess.questionCount !== questions.length) {
@@ -3340,6 +3472,7 @@
     if (!questions || !questions.length) {
       return toast(settings.lang === "hi" ? "ड्रिल के लिए कोई प्रश्न नहीं" : "No questions to drill!");
     }
+    if (!activeExam) pushNavSnapshot();
     const seed = Math.floor(Math.random() * 2147483647) || 4242;
     const shuffles = buildBalancedShuffles(questions, seed);
     const entry = {
@@ -3448,20 +3581,31 @@
   }
 
   function exitExamToHub() {
-    if (!activeExam) return showView("home");
+    if (!activeExam) return navigateBack() || showView("home", true, { fromBack: true });
     persistActiveSession();
     stopExamTick();
     document.body.classList.remove("in-exam");
+    const po = document.getElementById("pause-overlay");
+    if (po) po.classList.add("hidden");
     const sd = document.getElementById("scratchpad-drawer");
     if (sd) sd.classList.add("hidden");
     const pw = document.getElementById("sec-pace-wrap");
     if (pw) pw.remove();
+    closeMobilePalette();
     activeExam = null;
     try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch (_) {}
-    showView("home", true);
+    if (navStack.length > 0) {
+      const prev = navStack.pop();
+      if (prev.labTab) labTab = prev.labTab;
+      if (prev.mistakeVaultTab) mistakeVaultTab = prev.mistakeVaultTab;
+      if (prev.homeTab) homeTab = prev.homeTab;
+      showView(prev.view || "home", true, { fromBack: true });
+    } else {
+      showView("home", true, { fromBack: true });
+    }
     if (settings.motion !== false) startFxCanvas();
     if (typeof syncBuddyUi === "function") syncBuddyUi();
-    toast(settings.lang === "hi" ? "प्रगति सेव की गई — आप कभी भी जारी रख सकते हैं।" : "Progress saved — resume anytime from the hub.");
+    toast(settings.lang === "hi" ? "प्रगति सेव की गई — पिछली स्क्रीन पर वापस आ गए।" : "Progress saved — returned to previous screen.");
   }
 
   function persistActiveSession() {
@@ -4147,8 +4291,9 @@
   function renderResults() {
     const el = document.getElementById("view-results");
     if (!lastResult) {
-      el.innerHTML = `<div class="empty-state"><h3>${settings.lang === "hi" ? "कोई परिणाम उपलब्ध नहीं" : "No scorecard selected"}</h3><button class="btn btn-primary" data-back-home>← ${t("hub")}</button></div>`;
+      el.innerHTML = `${renderBackBarHtml(settings.lang === "hi" ? "स्कोरकार्ड" : "Scorecard")}<div class="empty-state"><h3>${settings.lang === "hi" ? "कोई परिणाम उपलब्ध नहीं" : "No scorecard selected"}</h3><button class="btn btn-primary" data-back-home>← ${t("hub")}</button></div>`;
       el.querySelector("[data-back-home]").addEventListener("click", () => showView("home"));
+      bindBackBarEvents(el);
       return;
     }
 
@@ -4249,6 +4394,7 @@
         : `<div class="empty-state"><p>${settings.lang === "hi" ? "इस फ़िल्टर में कोई प्रश्न नहीं।" : "No questions match this filter."}</p></div>`;
 
     el.innerHTML = `
+      ${renderBackBarHtml(settings.lang === "hi" ? (r.titleHi || "स्कोरकार्ड") : (r.title || "Scorecard"))}
       <div class="score-hero">
         <div class="score-ring-wrap">
           <svg width="132" height="132" viewBox="0 0 120 120">
@@ -4273,7 +4419,8 @@
             <button class="btn" id="res-whatsapp">📲 ${settings.lang === "hi" ? "WhatsApp शेयर" : "Share WhatsApp"}</button>
             <button class="btn" id="res-reattempt">↻ ${t("reattempt")}</button>
             <button class="btn" id="res-mistakes">📓 ${t("navMistakes")}</button>
-            <button class="btn btn-soft" id="res-hub">← ${t("hub")}</button>
+            <button class="btn btn-soft" id="res-back-btn">← ${t("back")}</button>
+            <button class="btn" id="res-hub">⌂ ${t("hub")}</button>
           </div>
         </div>
       </div>
@@ -4369,7 +4516,10 @@
     const pngBtn = document.getElementById("res-png");
     if (pngBtn) pngBtn.addEventListener("click", () => downloadScorecardPng(r));
     document.getElementById("res-print").addEventListener("click", () => window.print());
+    const resBack = document.getElementById("res-back-btn");
+    if (resBack) resBack.addEventListener("click", () => navigateBack());
     document.getElementById("res-hub").addEventListener("click", () => showView("home"));
+    bindBackBarEvents(el);
     document.getElementById("res-mistakes").addEventListener("click", () => showView("mistakes"));
     document.getElementById("res-reattempt").addEventListener("click", () => {
       if (r.mockId && getMockEntry(r.mockId)) launchMock(r.mockId, false);
@@ -4444,6 +4594,7 @@
 
     if (mistakeVaultTab === "bookmarks") {
       el.innerHTML = `
+        ${renderBackBarHtml(hi ? "बुकमार्क तिजोरी" : "Bookmark Vault")}
         <div class="page-head">
           <div>
             <h1>⭐ ${hi ? "बुकमार्क तिजोरी" : "Starred Bookmark Vault"}</h1>
@@ -4485,7 +4636,8 @@
                 </article>`;
             }).join("")}
       `;
-      el.querySelectorAll("[data-vault-tab]").forEach((b) => b.addEventListener("click", () => { playSfx("tap"); mistakeVaultTab = b.dataset.vaultTab; renderMistakes(); }));
+      el.querySelectorAll("[data-vault-tab]").forEach((b) => b.addEventListener("click", () => { playSfx("tap"); if (b.dataset.vaultTab !== mistakeVaultTab) pushNavSnapshot(); mistakeVaultTab = b.dataset.vaultTab; syncBackButtons(); renderMistakes(); }));
+      bindBackBarEvents(el);
       document.getElementById("mk-sec-sel").addEventListener("change", (e) => { mistakeSecFilter = e.target.value; renderMistakes(); });
       el.querySelectorAll("[data-bm-rm]").forEach((b) => {
         b.addEventListener("click", () => { delete bookmarks[b.dataset.bmRm]; saveJson(STORE.bookmarks, bookmarks); playSfx("tap"); renderMistakes(); });
@@ -4501,6 +4653,7 @@
     }
 
     el.innerHTML = `
+      ${renderBackBarHtml(hi ? "मिस्टेक नोटबुक" : "Mistake Notebook")}
       <div class="page-head">
         <div>
           <h1>📓 ${hi ? "मिस्टेक नोटबुक एवं बुकमार्क" : "Mistake Notebook & Vault"}</h1>
@@ -4561,7 +4714,8 @@
       }
     `;
 
-    el.querySelectorAll("[data-vault-tab]").forEach((b) => b.addEventListener("click", () => { playSfx("tap"); mistakeVaultTab = b.dataset.vaultTab; renderMistakes(); }));
+    el.querySelectorAll("[data-vault-tab]").forEach((b) => b.addEventListener("click", () => { playSfx("tap"); if (b.dataset.vaultTab !== mistakeVaultTab) pushNavSnapshot(); mistakeVaultTab = b.dataset.vaultTab; syncBackButtons(); renderMistakes(); }));
+    bindBackBarEvents(el);
     el.querySelectorAll("[data-mk-st]").forEach((b) => {
       b.addEventListener("click", () => { mistakeStatusFilter = b.dataset.mkSt; renderMistakes(); });
     });
@@ -4732,6 +4886,7 @@
     const filteredHist = history.filter((h) => !q || (h.title + " " + h.titleHi).toLowerCase().includes(q));
 
     el.innerHTML = `
+      ${renderBackBarHtml(settings.lang === "hi" ? "प्रदर्शन विश्लेषण" : "Analytics & History")}
       <div class="page-head">
         <div>
           <h1>📈 ${settings.lang === "hi" ? "प्रदर्शन विश्लेषण एवं इतिहास" : "Performance Analytics & History"}</h1>
@@ -4855,6 +5010,7 @@
         () => { history = []; saveJson(STORE.history, history); renderAnalytics(); }
       ));
     }
+    bindBackBarEvents(el);
   }
 
   function exportHistoryCsv() {
@@ -4883,6 +5039,7 @@
     const examMocks = getFilteredExamMocks();
     if (!examMocks.length) {
       el.innerHTML = `
+        ${renderBackBarHtml(hi ? (activeMeta.hi + " • ब्लूप्रिंट") : (activeMeta.name + " • Blueprint"))}
         <div class="page-head">
           <div>
             <h1>⚖️ ${escapeHtml(hi ? activeMeta.hi : activeMeta.name)} — ${hi ? "परीक्षा ब्लूप्रिंट" : "Exam Blueprint"}</h1>
@@ -4897,9 +5054,11 @@
       `;
       const bpBtn = document.getElementById("bp-switch-exam");
       if (bpBtn) bpBtn.addEventListener("click", openExamsModal);
+      bindBackBarEvents(el);
       return;
     }
     el.innerHTML = `
+      ${renderBackBarHtml(hi ? "MPHC परीक्षा ब्लूप्रिंट" : "MPHC Exam Blueprint")}
       <div class="page-head">
         <div>
           <h1>⚖️ ${hi ? "MPHC जिला कोर्ट AG-3 / स्टेनो परीक्षा ब्लूप्रिंट" : "MPHC District Court AG-3 / Steno Exam Blueprint"}</h1>
@@ -5052,6 +5211,16 @@
   // ─── Global Event Wiring ───
   function initEvents() {
     document.getElementById("brand-home").addEventListener("click", () => showView("home"));
+    const gbBtn = document.getElementById("global-back-btn");
+    if (gbBtn) gbBtn.addEventListener("click", () => navigateBack());
+    window.addEventListener("popstate", () => {
+      if (canGoBack() || OPEN_MODAL_ORDER.some((id) => {
+        const m = document.getElementById(id);
+        return m && !m.classList.contains("hidden");
+      })) {
+        navigateBack();
+      }
+    });
     document.querySelectorAll(".nav-pill[data-view], .mbn-btn[data-view]").forEach((btn) => {
       btn.addEventListener("click", () => showView(btn.dataset.view));
     });
@@ -5461,6 +5630,8 @@
     document.getElementById("exam-exit-btn").addEventListener("click", exitExamToHub);
     document.getElementById("exam-pause-btn").addEventListener("click", togglePause);
     document.getElementById("resume-exam-btn").addEventListener("click", togglePause);
+    const pBackBtn = document.getElementById("pause-back-btn");
+    if (pBackBtn) pBackBtn.addEventListener("click", exitExamToHub);
     document.getElementById("exam-marking-btn").addEventListener("click", () => {
       if (!activeExam) return;
       activeExam.sess.marking = activeExam.sess.marking === "ssc" ? "mphc" : "ssc";
@@ -5806,6 +5977,7 @@
     if (!el) return;
     const hi = settings.lang === "hi";
     el.innerHTML = `
+      ${renderBackBarHtml(hi ? "प्रैक्टिस लैब" : "Practice Lab")}
       <div class="page-head">
         <div>
           <h1>🧪 ${hi ? "प्रैक्टिस लैब — फ़्लैशकार्ड व टाइपिंग WPM" : "Practice Lab — Flashcards & Typing WPM"}</h1>
@@ -5822,11 +5994,14 @@
       b.addEventListener("click", () => {
         if (typingTimerHandle) { clearInterval(typingTimerHandle); typingTimerHandle = null; }
         if (typeof stopDictation === "function") stopDictation();
+        if (b.dataset.labTab !== labTab) pushNavSnapshot();
         labTab = b.dataset.labTab;
+        syncBackButtons();
         playSfx("tap");
         renderToolsLab();
       });
     });
+    bindBackBarEvents(el);
     if (labTab === "flashcards") renderFlashcardsPane();
     else renderTypingPane();
   }
