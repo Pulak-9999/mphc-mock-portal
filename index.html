@@ -8,14 +8,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="MPHC CBT" />
-  <link rel="manifest" href="manifest.webmanifest?v=20261231i" />
+  <link rel="manifest" href="manifest.webmanifest?v=20270101a" />
   <link rel="apple-touch-icon" href="assets/icon-192.png" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <meta name="description" content="Bilingual (English | Hindi) Institute CBT Test Series Portal for Madhya Pradesh High Court (MPHC) District Court AG-3 & Stenographer Prelims Exam — Levels 1 to 3 (Sets 47–55+), Flashcards, Typing Lab, Scratchpad, 6 Themes, Mistake Notebook, and Performance Analytics." />
   <title>MPHC AG-3 / Steno Prelims — Candidate Login &amp; CBT Portal</title>
-  <link rel="stylesheet" href="styles.css?v=20261231i" />
+  <link rel="stylesheet" href="styles.css?v=20270101a" />
 </head>
 <body>
   <!-- Portal Shell (strictly hidden & locked until candidate signs in) -->
@@ -103,7 +103,7 @@
         <div class="buddy-text" id="buddy-text">All the best for your exam prep! ✨</div>
       </div>
       <button type="button" class="buddy-avatar-btn" id="buddy-avatar-btn" title="Tap for a study tip">
-        <img src="assets/study-buddy.jpg" alt="Study buddy mascot" />
+        <img id="buddy-avatar-img" src="assets/study-buddy-female.jpg?v=20270101a" alt="Study buddy mascot" />
         <span class="buddy-dot"></span>
       </button>
     </div>
@@ -254,6 +254,13 @@
           <label for="set-exam-date" data-i18n="targetExamDate">Target Exam Date</label>
           <input id="set-exam-date" type="date" />
         </div>
+        <div class="field">
+          <label for="set-avatar">Study Buddy Mode</label>
+          <select id="set-avatar">
+            <option value="female">Crimson Scarf (Female)</option>
+            <option value="male">Midnight Desk (Male)</option>
+          </select>
+        </div>
       </div>
 
       <div id="settings-theme-swatches" class="theme-swatch-grid" aria-label="Visual theme gallery"></div>
@@ -333,7 +340,7 @@
   <div id="login-gate" class="login-gate" role="dialog" aria-modal="true" aria-labelledby="login-heading">
     <div class="login-card">
       <div class="login-art">
-        <img src="assets/study-hero.jpg" alt="Sunlit anime study desk with books and scales of justice" />
+        <img id="login-art-img" src="assets/study-hero-female.jpg?v=20270101a" alt="Modern anime study desk illustration" />
         <div class="login-art-veil"></div>
         <div class="login-art-overlay">
           <div class="login-emblem-row">
@@ -378,6 +385,19 @@
             <label for="auth-pass" id="lbl-auth-pass">Password</label>
             <input id="auth-pass" type="password" placeholder="Enter your password" autocomplete="current-password" required />
           </div>
+          <div class="avatar-pick-wrap">
+            <span class="avatar-pick-label" id="lbl-avatar-pick">Study Buddy Vibe</span>
+            <div class="avatar-pick-row" role="group" aria-label="Choose study buddy gender">
+              <button type="button" class="avatar-pick-btn active" data-avatar-pick="female">
+                <img src="assets/study-buddy-female.jpg?v=20270101a" alt="" />
+                <span>Female</span>
+              </button>
+              <button type="button" class="avatar-pick-btn" data-avatar-pick="male">
+                <img src="assets/study-buddy-male.jpg?v=20270101a" alt="" />
+                <span>Male</span>
+              </button>
+            </div>
+          </div>
           <div id="auth-error" class="auth-error hidden"></div>
           <button type="submit" class="btn btn-primary btn-lg btn-shine" id="auth-signin-submit">Sign In &amp; Unlock Portal →</button>
         </form>
@@ -407,6 +427,19 @@
               <input id="reg-pass2" type="password" minlength="6" placeholder="Re-enter password" required />
             </div>
           </div>
+          <div class="avatar-pick-wrap">
+            <span class="avatar-pick-label">Study Buddy Vibe</span>
+            <div class="avatar-pick-row" role="group" aria-label="Choose study buddy gender">
+              <button type="button" class="avatar-pick-btn active" data-avatar-pick="female">
+                <img src="assets/study-buddy-female.jpg?v=20270101a" alt="" />
+                <span>Female</span>
+              </button>
+              <button type="button" class="avatar-pick-btn" data-avatar-pick="male">
+                <img src="assets/study-buddy-male.jpg?v=20270101a" alt="" />
+                <span>Male</span>
+              </button>
+            </div>
+          </div>
           <label class="terms-check">
             <input id="reg-terms" type="checkbox" required />
             <span id="lbl-reg-terms">I accept the <button type="button" class="link-btn" id="reg-open-terms">Terms, Privacy &amp; Single-User License</button> (no copying or sharing of mocks).</span>
@@ -420,7 +453,7 @@
         <div class="login-legal-links">
           <button type="button" class="link-btn" id="login-open-terms">Unofficial Practice Disclaimer • Terms • Privacy &amp; Refund Policy</button>
         </div>
-        <div class="login-wm-card" aria-label="Watermark: GloomyTech by Pulak">
+        <div class="login-wm-card" aria-label="GloomyTech by Pulak">
           <img class="login-wm-avatar" src="assets/gloomytech-mark.jpg?v=20261231g" alt="Silver-haired anime character signature emblem" />
           <div class="login-wm-text">
             <strong>GLOOMYTECH</strong>
@@ -551,7 +584,7 @@
   </div>
 
   <!-- Manifest loaded as JS so double-click file:// works without CORS -->
-  <script src="mocks/manifest.js?v=20261231i"></script>
-  <script src="app.js?v=20261231i"></script>
+  <script src="mocks/manifest.js?v=20270101a"></script>
+  <script src="app.js?v=20270101a"></script>
 </body>
 </html>

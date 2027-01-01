@@ -4385,3 +4385,54 @@ html[data-motion="off"] .portal-fx-canvas { display: none !important; }
   .fc-main-text { font-size: 1.06rem; }
   .fc-face { padding: 18px 16px; }
 }
+
+/* ─── Male / Female Study Buddy Vibe Picker (Login & Sign Up) ─── */
+.avatar-pick-wrap { display: flex; flex-direction: column; gap: 5px; }
+.avatar-pick-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+}
+.avatar-pick-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.avatar-pick-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 10px;
+  min-height: 42px;
+  border: 1px solid var(--border);
+  border-radius: var(--rad-sm, 5px);
+  background: var(--surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease, transform 0.12s ease;
+}
+.avatar-pick-btn:hover { border-color: var(--primary); color: var(--text); }
+.avatar-pick-btn:active { transform: scale(0.98); }
+.avatar-pick-btn.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.avatar-pick-btn img {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 20%;
+  border: 1.5px solid var(--border);
+  flex-shrink: 0;
+}
+.avatar-pick-btn.active img { border-color: var(--primary); }
+.login-art img {
+  transition: opacity 0.28s ease;
+}

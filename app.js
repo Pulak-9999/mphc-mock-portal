@@ -34,6 +34,7 @@
     motion: true,
     sound: true,
     fontScale: "md", // "sm" | "md" | "lg"
+    avatar: "female", // "female" | "male"
     examDate: "2027-01-15",
     antiCopy: true,
     sbUrl: "",
@@ -1739,6 +1740,30 @@
     }, 120);
   }
 
+  function avatarHeroSrc(av) {
+    return (av || settings.avatar) === "male"
+      ? "assets/study-hero-male.jpg?v=20270101a"
+      : "assets/study-hero-female.jpg?v=20270101a";
+  }
+  function avatarBuddySrc(av) {
+    return (av || settings.avatar) === "male"
+      ? "assets/study-buddy-male.jpg?v=20270101a"
+      : "assets/study-buddy-female.jpg?v=20270101a";
+  }
+  function applyAvatarArt(av) {
+    const pick = av === "male" ? "male" : "female";
+    settings.avatar = pick;
+    const lImg = document.getElementById("login-art-img");
+    if (lImg) lImg.src = avatarHeroSrc(pick);
+    const bImg = document.getElementById("buddy-avatar-img");
+    if (bImg) bImg.src = avatarBuddySrc(pick);
+    document.querySelectorAll("[data-avatar-pick]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.avatarPick === pick);
+    });
+    const sel = document.getElementById("set-avatar");
+    if (sel) sel.value = pick;
+  }
+
   function applyTheme(theme) {
     const valid = THEMES.some((th) => th.id === theme) ? theme : "sage";
     document.documentElement.setAttribute("data-theme", valid);
@@ -2037,7 +2062,7 @@
           <p class="hero-desc">${escapeHtml(t("heroDesc"))}</p>
 
           <div class="mentor-note-box">
-            <div class="mentor-note-ic"><img src="assets/study-buddy.jpg" alt="" /></div>
+            <div class="mentor-note-ic"><img src="${avatarBuddySrc()}" alt="" /></div>
             <div class="mentor-note-content">
               <strong>${settings.lang === "hi" ? `📌 टेस्ट सीरीज़ सूचना • कुल ${stats.totalMocks} मॉक उपलब्ध` : `📌 Test Series Note • ${stats.totalMocks} Mocks Available`}</strong>
               <span>${escapeHtml(mentorMsg)}</span>
@@ -2053,7 +2078,7 @@
 
         <div class="hero-visual">
           <div class="hero-art-frame" id="hero-art-tilt">
-            <img src="assets/study-hero.jpg" alt="Calm anime study desk illustration with books and scales of justice" />
+            <img src="${avatarHeroSrc()}" alt="Modern anime study desk illustration" />
             <div class="hero-art-glow"></div>
             <div class="hero-art-sheen"></div>
             <span class="hero-art-badge"><span class="live-dot"></span> ${settings.lang === "hi" ? "फोकस मोड तैयार" : "Study Desk Live"}</span>
@@ -2247,14 +2272,13 @@
 
       <div class="mock-grid ${filtered.length === 4 || filtered.length === 2 ? "cols-2" : ""}">${cardsHtml}</div>
 
-      <div class="gt-watermark-banner" aria-label="Watermark: GloomyTech by Pulak">
+      <div class="gt-watermark-banner" aria-label="GloomyTech by Pulak">
         <img class="gt-wm-ghost" src="assets/gloomytech-mark.jpg?v=20261231g" alt="" aria-hidden="true" />
         <div class="gt-wm-left">
-          <img class="gt-wm-avatar" src="assets/gloomytech-mark.jpg?v=20261231g" alt="Silver-haired anime character watermark badge" />
+          <img class="gt-wm-avatar" src="assets/gloomytech-mark.jpg?v=20261231g" alt="GloomyTech emblem" />
           <div class="gt-wm-copy">
-            <span class="gt-wm-eyebrow">${settings.lang === "hi" ? "फ्रंट डेस्क वॉटरमार्क" : "FRONT DESK WATERMARK"}</span>
             <strong class="gt-wm-brand">GloomyTech <em>by Pulak</em></strong>
-            <span class="gt-wm-sub">${settings.lang === "hi" ? "MPHC जिला कोर्ट CBT टेस्ट सीरीज़ • केवल होम स्क्रीन" : "MPHC District Court CBT Series • Crafted Edition"}</span>
+            <span class="gt-wm-sub">${settings.lang === "hi" ? "MPHC जिला कोर्ट CBT टेस्ट सीरीज़" : "MPHC District Court CBT Series • Crafted Edition"}</span>
           </div>
         </div>
         <span class="gt-wm-tag">✦ OFFICIAL PORTAL</span>
@@ -3414,7 +3438,7 @@
         ${vaultTabs}
         ${!bmFiltered.length
           ? `<div class="empty-state">
-               <img src="assets/study-buddy.jpg" alt="" class="empty-buddy" />
+               <img src="${avatarBuddySrc()}" alt="" class="empty-buddy" />
                <h3>${hi ? "अभी कोई प्रश्न बुकमार्क नहीं है" : "Your Bookmark Vault is empty!"}</h3>
                <p>${hi ? "मॉक टेस्ट या होम पेज के 'आज का प्रश्न' में ☆ दबाकर महत्वपूर्ण प्रश्न यहाँ सहेजें।" : "Tap ☆ during any mock test, solution review, or Question of the Day to save tricky questions here."}</p>
                <button class="btn btn-primary" id="mk-go-mocks">${t("navMocks")}</button>
@@ -3482,7 +3506,7 @@
 
       ${!filtered.length
         ? `<div class="empty-state">
-             <img src="assets/study-buddy.jpg" alt="" class="empty-buddy" />
+             <img src="${avatarBuddySrc()}" alt="" class="empty-buddy" />
              <h3>${hi ? "अभी कोई गलत प्रश्न सहेजा नहीं गया" : "No mistakes here yet!"}</h3>
              <p>${hi ? "जैसे ही आप कोई मॉक सबमिट करेंगे, गलत प्रश्न यहाँ स्वतः दिखेंगे।" : "Complete any mock test and missed questions will appear here automatically."}</p>
              <button class="btn btn-primary" id="mk-go-mocks">${t("navMocks")}</button>
@@ -3792,6 +3816,8 @@
     if (sbU) sbU.value = settings.sbUrl || "";
     const sbK = document.getElementById("set-sb-key");
     if (sbK) sbK.value = settings.sbKey || "";
+    const avSel = document.getElementById("set-avatar");
+    if (avSel) avSel.value = settings.avatar === "male" ? "male" : "female";
     document.getElementById("set-webhook-on").checked = !!settings.webhookEnabled;
     document.getElementById("set-webhook-url").value = settings.webhookUrl || DEFAULT_WEBHOOK;
     renderThemeSwatches();
@@ -3821,10 +3847,13 @@
     if (sbU) settings.sbUrl = sbU.value.trim();
     const sbK = document.getElementById("set-sb-key");
     if (sbK) settings.sbKey = sbK.value.trim();
+    const avSel = document.getElementById("set-avatar");
+    if (avSel) settings.avatar = avSel.value === "male" ? "male" : "female";
     settings.webhookEnabled = document.getElementById("set-webhook-on").checked;
     settings.webhookUrl = document.getElementById("set-webhook-url").value.trim();
     saveJson(STORE.settings, settings);
     applyTheme(settings.theme);
+    applyAvatarArt(settings.avatar);
     applyMotion(settings.motion);
     updateSoundBtn();
     applyLanguage(settings.lang);
@@ -3859,6 +3888,13 @@
     if (idSignOut) idSignOut.addEventListener("click", signOutUser);
     document.querySelectorAll("[data-auth-tab]").forEach((btn) => {
       btn.addEventListener("click", () => { playSfx("tap"); switchAuthTab(btn.dataset.authTab); });
+    });
+    document.querySelectorAll("[data-avatar-pick]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        playSfx("tap");
+        applyAvatarArt(btn.dataset.avatarPick);
+        saveJson(STORE.settings, settings);
+      });
     });
     const siForm = document.getElementById("auth-signin-form");
     if (siForm) {
@@ -4819,6 +4855,7 @@
 
   // ─── Boot ───
   applyTheme(settings.theme);
+  applyAvatarArt(settings.avatar);
   applyMotion(settings.motion);
   updateSoundBtn();
   initEvents();
