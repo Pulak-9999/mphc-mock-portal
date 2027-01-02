@@ -23,6 +23,7 @@
     fcKnown: "mphc_portal_fc_known_v1",
     typingBest: "mphc_portal_typing_best_v1",
     dailyGoals: "mphc_portal_daily_goals_v1",
+    reminders: "mphc_portal_reminders_v1",
     accounts: "mphc_portal_accounts_v2",
     activeUserId: "mphc_portal_active_user_v2",
     sbSession: "mphc_portal_sb_session_v1",
@@ -86,9 +87,10 @@
 
   const I18N = {
     en: {
-      brandName: "MPHC Steno & AG-3 Hub",
+      brandName: "MockPulse",
       navMocks: "Mocks",
       navMistakes: "Mistakes",
+      navReminders: "Reminders",
       navAnalytics: "Analytics",
       navTools: "Lab",
       navBlueprint: "Blueprint",
@@ -166,13 +168,14 @@
       noMocksFound: "No mocks match your filters",
       noMocksSub: "Try clearing the search query or switching to All Mocks.",
       clearFilters: "Clear Filters",
-      footerLeft: "MPHC District Court AG-3 / Stenographer Prelims CBT • Bilingual Practice Portal",
-      footerRight: "Institute Test Series • Bilingual Candidate Portal",
+      footerLeft: "MockPulse CBT • All-Exam Mock Series & Study Hub",
+      footerRight: "MockPulse by Pulak • Bilingual Candidate Portal",
     },
     hi: {
-      brandName: "MPHC स्टेनो एवं AG-3 हब",
+      brandName: "MockPulse",
       navMocks: "मॉक टेस्ट",
       navMistakes: "गलतियाँ",
+      navReminders: "रिमाइंडर",
       navAnalytics: "विश्लेषण",
       navTools: "लैब",
       navBlueprint: "ब्लूप्रिंट",
@@ -250,8 +253,8 @@
       noMocksFound: "इस फ़िल्टर में कोई मॉक नहीं मिला",
       noMocksSub: "खोज शब्द हटाएँ या 'सभी मॉक' टैब चुनें।",
       clearFilters: "फ़िल्टर साफ़ करें",
-      footerLeft: "म.प्र. जिला न्यायालय AG-3 / स्टेनोग्राफर प्रारंभिक CBT • द्विभाषी अभ्यास पोर्टल",
-      footerRight: "संस्थान टेस्ट सीरीज़ • द्विभाषी अभ्यर्थी पोर्टल",
+      footerLeft: "MockPulse CBT • सभी परीक्षाएँ व द्विभाषी अभ्यास पोर्टल",
+      footerRight: "MockPulse by Pulak • द्विभाषी अभ्यर्थी पोर्टल",
     },
   };
 
@@ -351,6 +354,11 @@
   let buddyMin = (() => { try { return localStorage.getItem("mphc_buddy_min") === "1"; } catch (_) { return false; } })();
   let buddyPanelOpen = false;
   const buddyChatLog = [];
+  let reminders = loadJson(STORE.reminders, []);
+  if (!Array.isArray(reminders)) reminders = [];
+  let remViewFilter = "today"; // "today" | "scheduled" | "all" | "flagged" | "completed" | "list:<id>"
+  let remSearch = "";
+  let remLastTickCheck = 0;
 
   // ─── Storage Helpers ───
   function loadJson(key, fallback) {
@@ -372,6 +380,7 @@
     STORE.fcKnown,
     STORE.typingBest,
     STORE.dailyGoals,
+    STORE.reminders,
   ];
   function saveJson(key, val) {
     try {
@@ -918,7 +927,11 @@
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
-      if (!audioCtx) audioCtx = new AC();
+      if (!audioCtx || audioCtx.state === "closed") {
+        audioCtx = new AC();
+        ambMasterComp = null;
+        audioUnlocked = false;
+      }
       if (audioCtx.state === "suspended" && typeof audioCtx.resume === "function") {
         audioCtx.resume().catch(() => {});
       }
@@ -938,15 +951,16 @@
     }
   }
   function getAudioOutNode(ctx) {
-    if (ambMasterComp) return ambMasterComp;
+    if (ambMasterComp && ambMasterComp.context === ctx) return ambMasterComp;
+    ambMasterComp = null;
     try {
       if (typeof ctx.createDynamicsCompressor === "function") {
         const comp = ctx.createDynamicsCompressor();
-        comp.threshold.value = -16;
-        comp.knee.value = 18;
-        comp.ratio.value = 4;
-        comp.attack.value = 0.01;
-        comp.release.value = 0.15;
+        comp.threshold.value = -12;
+        comp.knee.value = 14;
+        comp.ratio.value = 2.5;
+        comp.attack.value = 0.008;
+        comp.release.value = 0.14;
         comp.connect(ctx.destination);
         ambMasterComp = comp;
         return comp;
@@ -959,39 +973,33 @@
     try {
       const ctx = ensureAudioCtx();
       if (!ctx) return;
-      const fire = () => {
-        try {
-          const out = getAudioOutNode(ctx);
-          const now = ctx.currentTime + 0.005;
-          const tone = (freq, start, dur, vol, type, endFreq) => {
-            const osc = ctx.createOscillator();
-            const gain = ctx.createGain();
-            osc.type = type || "sine";
-            osc.frequency.setValueAtTime(freq, now + start);
-            if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + start + dur);
-            gain.gain.setValueAtTime(0.0001, now + start);
-            gain.gain.linearRampToValueAtTime(vol, now + start + 0.008);
-            gain.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
-            osc.connect(gain);
-            gain.connect(out);
-            osc.start(now + start);
-            osc.stop(now + start + dur + 0.03);
-          };
-          if (kind === "tap") {
-            tone(620, 0, 0.048, 0.12, "triangle", 410);
-            tone(1240, 0, 0.022, 0.045, "sine", 860);
-          } else if (kind === "chime") {
-            tone(880, 0, 0.16, 0.13, "triangle");
-            tone(1318.5, 0.07, 0.24, 0.11, "sine");
-          } else if (kind === "success") {
-            [523.25, 659.25, 783.99, 987.77, 1174.66].forEach((f, idx) => tone(f, idx * 0.075, 0.36, 0.12, "triangle"));
-          }
-        } catch (_) {}
-      };
       if (ctx.state === "suspended" && typeof ctx.resume === "function") {
-        ctx.resume().then(fire).catch(fire);
-      } else {
-        fire();
+        ctx.resume().catch(() => {});
+      }
+      const out = getAudioOutNode(ctx);
+      const now = (ctx.currentTime || 0) + 0.005;
+      const tone = (freq, start, dur, vol, type, endFreq) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type || "sine";
+        osc.frequency.setValueAtTime(freq, now + start);
+        if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + start + dur);
+        gain.gain.setValueAtTime(0.0001, now + start);
+        gain.gain.linearRampToValueAtTime(vol, now + start + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
+        osc.connect(gain);
+        gain.connect(out);
+        osc.start(now + start);
+        osc.stop(now + start + dur + 0.03);
+      };
+      if (kind === "tap") {
+        tone(620, 0, 0.048, 0.12, "triangle", 410);
+        tone(1240, 0, 0.022, 0.045, "sine", 860);
+      } else if (kind === "chime") {
+        tone(880, 0, 0.16, 0.13, "triangle");
+        tone(1318.5, 0.07, 0.24, 0.11, "sine");
+      } else if (kind === "success") {
+        [523.25, 659.25, 783.99, 987.77, 1174.66].forEach((f, idx) => tone(f, idx * 0.075, 0.36, 0.12, "triangle"));
       }
     } catch (_) {}
   }
@@ -1108,6 +1116,7 @@
     });
     [
       { label: hi ? "🌐 भाषा बदलें (EN ↔ हिंदी)" : "🌐 Toggle Language (EN ↔ हिंदी)", hint: "L", run: () => applyLanguage(hi ? "en" : "hi") },
+      { label: hi ? "⏰ अध्ययन रिमाइंडर (Apple-Style)" : "⏰ Study Reminders (Apple-Style)", hint: "View", run: () => showView("reminders") },
       { label: hi ? "📓 मिस्टेक नोटबुक" : "📓 Mistake Notebook", hint: "View", run: () => showView("mistakes") },
       { label: hi ? "📊 प्रदर्शन विश्लेषण" : "📊 Analytics & Ledger", hint: "View", run: () => showView("analytics") },
       { label: hi ? "🎯 लक्ष्य परीक्षा बदलें (सभी भारतीय परीक्षाएँ)" : `🎯 Change Target Exam (${EXAM_CATALOG.length} Indian Exams)`, hint: "Menu", run: () => openExamsModal() },
@@ -1254,7 +1263,7 @@
     if (!ctx) return;
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, (window.innerWidth || 1200) < 760 ? 1.5 : 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const w = window.innerWidth || 1200;
       const h = window.innerHeight || 800;
       canvas.width = Math.round(w * dpr);
@@ -1360,11 +1369,14 @@
       ctx.moveTo(0, -r * 4.2);
       ctx.lineTo(0, 0);
       ctx.stroke();
-      ctx.globalAlpha = 0.88;
+      ctx.globalAlpha = 0.22;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.65, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.92;
       ctx.rotate(rot);
       ctx.fillStyle = color;
-      ctx.shadowColor = color;
-      ctx.shadowBlur = 9;
       ctx.beginPath();
       for (let i = 0; i < 8; i++) {
         const a = (i * Math.PI) / 4;
@@ -1381,16 +1393,34 @@
     let smoothCamX = 0;
     let smoothCamY = 0;
     let phase = 0;
+    let lastFxTickTs = 0;
+    let lastThemeCache = "";
+    let cachedPal = null;
+    let cachedRgbA = [56, 189, 248];
+    let cachedRgbB = [244, 63, 94];
 
-    const frame = () => {
+    const frame = (ts) => {
       if (settings.motion === false || activeExam) { stopFxCanvas(); return; }
+      const nowTs = ts || Date.now();
+      const targetMs = burstParticles.length ? 16 : 30;
+      if (nowTs - lastFxTickTs < targetMs) {
+        fxRaf = window.requestAnimationFrame(frame);
+        return;
+      }
+      lastFxTickTs = nowTs;
       const w = window.innerWidth || 1200;
       const h = window.innerHeight || 800;
       ctx.clearRect(0, 0, w, h);
 
-      const pal = getFxPalette(settings.theme);
-      const rgbA = hexRgb(pal.meshA);
-      const rgbB = hexRgb(pal.meshB);
+      if (settings.theme !== lastThemeCache || !cachedPal) {
+        lastThemeCache = settings.theme;
+        cachedPal = getFxPalette(settings.theme);
+        cachedRgbA = hexRgb(cachedPal.meshA);
+        cachedRgbB = hexRgb(cachedPal.meshB);
+      }
+      const pal = cachedPal;
+      const rgbA = cachedRgbA;
+      const rgbB = cachedRgbB;
       const docMax = Math.max(1, (document.documentElement.scrollHeight || h * 2) - h);
       const rawScrollP = Math.max(0, Math.min(1, (window.scrollY || 0) / docMax));
       smoothScrollP += (rawScrollP - smoothScrollP) * 0.085;
@@ -1594,16 +1624,19 @@
     syncAmbientUi();
   }
   function ambGainMult(mode) {
-    if (mode === "pad" || mode === "lofi" || mode === "alpha") return 0.62;
-    return 0.56;
+    if (mode === "rain") return 0.92;
+    if (mode === "ocean" || mode === "fireplace") return 0.88;
+    if (mode === "library" || mode === "forest" || mode === "brown") return 0.84;
+    if (mode === "lofi" || mode === "pad" || mode === "alpha") return 0.78;
+    return 0.82;
   }
   function setAmbientVolume(v) {
     ambVol = Math.max(0.05, Math.min(0.95, Number(v) || 0.5));
     if (ambNodes && ambNodes.gain && audioCtx) {
-      const target = ambVol * ambGainMult(ambMode);
+      const target = Math.max(0.08, ambVol * ambGainMult(ambMode));
       try {
         if (typeof ambNodes.gain.gain.setTargetAtTime === "function") {
-          ambNodes.gain.gain.setTargetAtTime(target, audioCtx.currentTime, 0.06);
+          ambNodes.gain.gain.setTargetAtTime(target, audioCtx.currentTime || 0, 0.06);
         } else {
           ambNodes.gain.gain.value = target;
         }
@@ -1617,19 +1650,32 @@
     const len = sr * 3;
     const buf = audioCtx.createBuffer(1, len, sr);
     const data = buf.getChannelData(0);
-    let last = 0;
+    // Pink noise (Paul Kellet 3-pole filter) gives crisp full rain/library frequencies,
+    // while Brown noise gives deep fireplace/ocean warmth. Normalize cleanly near full scale.
+    let b0 = 0, b1 = 0, b2 = 0, last = 0, peak = 0.001;
     for (let i = 0; i < len; i++) {
       const white = Math.random() * 2 - 1;
+      let sample = 0;
       if (mode === "brown" || mode === "ocean" || mode === "fireplace") {
-        last = (last + 0.02 * white) / 1.02;
-        data[i] = Math.max(-1, Math.min(1, last * 4.2));
+        last = (last + 0.025 * white) / 1.025;
+        sample = last * 3.8 + white * 0.06;
       } else if (mode === "library") {
-        last = 0.85 * last + 0.15 * white;
-        data[i] = Math.max(-1, Math.min(1, last * 0.85));
+        b0 = 0.997 * b0 + white * 0.029;
+        b1 = 0.985 * b1 + white * 0.032;
+        sample = b0 * 0.7 + b1 * 0.5 + white * 0.08;
       } else {
-        last = 0.7 * last + 0.3 * white;
-        data[i] = Math.max(-1, Math.min(1, last * 1.15));
+        b0 = 0.99886 * b0 + white * 0.0555179;
+        b1 = 0.99332 * b1 + white * 0.0750759;
+        b2 = 0.96900 * b2 + white * 0.1538520;
+        sample = (b0 + b1 + b2 + white * 0.35) * 0.24;
       }
+      data[i] = sample;
+      const absS = sample < 0 ? -sample : sample;
+      if (absS > peak) peak = absS;
+    }
+    const norm = 0.88 / peak;
+    for (let i = 0; i < len; i++) {
+      data[i] = Math.max(-0.98, Math.min(0.98, data[i] * norm));
     }
     return buf;
   }
@@ -1639,193 +1685,237 @@
     try {
       const ctx = ensureAudioCtx();
       if (!ctx) return toast("Ambient audio is not supported in this browser.");
-      const startGraph = () => {
-        try {
-          if (ambNodes) { try { ambNodes.stop(); } catch (_) {} ambNodes = null; }
-          ambMode = mode;
-          const mult = ambGainMult(mode);
-          const out = getAudioOutNode(ctx);
-          const master = ctx.createGain();
-          master.gain.setValueAtTime(0.0001, ctx.currentTime);
-          master.gain.linearRampToValueAtTime(Math.max(0.08, ambVol * mult), ctx.currentTime + 0.25);
-          master.connect(out);
-          const cleanups = [];
-          const safeStop = (fn) => cleanups.push(() => { try { fn(); } catch (_) {} });
+      // Start graph synchronously within the user-click stack so Safari/iPadOS/Android WebView
+      // never drop the gesture authorization before oscillators/BufferSources start.
+      if (ctx.state === "suspended" && typeof ctx.resume === "function") {
+        ctx.resume().catch(() => {});
+      }
+      try {
+        if (ambNodes) { try { ambNodes.stop(); } catch (_) {} ambNodes = null; }
+        ambMode = mode;
+        const mult = ambGainMult(mode);
+        const out = getAudioOutNode(ctx);
+        const master = ctx.createGain();
+        const now0 = ctx.currentTime || 0;
+        const targetGain = Math.max(0.14, ambVol * mult);
+        master.gain.setValueAtTime(0.001, now0);
+        master.gain.linearRampToValueAtTime(targetGain, now0 + 0.18);
+        master.connect(out);
+        const cleanups = [];
+        const safeStop = (fn) => cleanups.push(() => { try { fn(); } catch (_) {} });
 
-          if (mode === "rain" || mode === "brown" || mode === "library") {
-            const src = ctx.createBufferSource();
-            src.buffer = makeNoiseBuf(mode);
-            src.loop = true;
-            const filt = ctx.createBiquadFilter();
-            filt.type = mode === "rain" ? "bandpass" : "lowpass";
-            filt.frequency.value = mode === "rain" ? 1150 : mode === "library" ? 560 : 420;
-            if (mode === "rain") filt.Q.value = 0.4;
-            src.connect(filt);
-            filt.connect(master);
-            src.start();
-            safeStop(() => { src.stop(); src.disconnect(); filt.disconnect(); master.disconnect(); });
-          } else if (mode === "ocean") {
-            const src = ctx.createBufferSource();
-            src.buffer = makeNoiseBuf("ocean");
-            src.loop = true;
-            const filt = ctx.createBiquadFilter();
-            filt.type = "lowpass";
-            filt.frequency.value = 460;
-            const waveGain = ctx.createGain();
-            waveGain.gain.value = 0.72;
-            const lfo = ctx.createOscillator();
-            const lfoAmt = ctx.createGain();
-            lfo.frequency.value = 0.14;
-            lfoAmt.gain.value = 0.38;
-            lfo.connect(lfoAmt);
-            lfoAmt.connect(waveGain.gain);
-            src.connect(filt);
-            filt.connect(waveGain);
-            waveGain.connect(master);
-            src.start(); lfo.start();
-            safeStop(() => { src.stop(); lfo.stop(); src.disconnect(); lfo.disconnect(); lfoAmt.disconnect(); filt.disconnect(); waveGain.disconnect(); master.disconnect(); });
-          } else if (mode === "forest") {
-            const src = ctx.createBufferSource();
-            src.buffer = makeNoiseBuf("rain");
-            src.loop = true;
-            const filt = ctx.createBiquadFilter();
-            filt.type = "bandpass";
-            filt.frequency.value = 620;
-            filt.Q.value = 0.65;
-            src.connect(filt);
-            filt.connect(master);
-            src.start();
-            const chirp = () => {
-              if (ambMode !== "forest" || !audioCtx) return;
-              const now = ctx.currentTime;
+        if (mode === "rain") {
+          // Layered realistic rain: crisp patter bandpass + soft low shower bed + subtle droplets
+          const src = ctx.createBufferSource();
+          src.buffer = makeNoiseBuf("rain");
+          src.loop = true;
+          const midFilt = ctx.createBiquadFilter();
+          midFilt.type = "bandpass";
+          midFilt.frequency.value = 1450;
+          midFilt.Q.value = 0.35;
+          const midGain = ctx.createGain();
+          midGain.gain.value = 0.95;
+
+          const lowFilt = ctx.createBiquadFilter();
+          lowFilt.type = "lowpass";
+          lowFilt.frequency.value = 420;
+          const lowGain = ctx.createGain();
+          lowGain.gain.value = 0.58;
+
+          src.connect(midFilt); midFilt.connect(midGain); midGain.connect(master);
+          src.connect(lowFilt); lowFilt.connect(lowGain); lowGain.connect(master);
+          src.start(0);
+
+          const rainDrop = () => {
+            if (ambMode !== "rain" || !audioCtx || audioCtx.state === "closed") return;
+            const now = ctx.currentTime || 0;
+            const o = ctx.createOscillator();
+            const g = ctx.createGain();
+            const base = 620 + Math.random() * 880;
+            o.type = "sine";
+            o.frequency.setValueAtTime(base, now);
+            o.frequency.exponentialRampToValueAtTime(base * 1.38, now + 0.045);
+            g.gain.setValueAtTime(0.0001, now);
+            g.gain.linearRampToValueAtTime(0.055, now + 0.008);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+            o.connect(g); g.connect(master);
+            o.start(now); o.stop(now + 0.09);
+          };
+          const dropIv = setInterval(rainDrop, 380);
+          safeStop(() => { clearInterval(dropIv); src.stop(); src.disconnect(); midFilt.disconnect(); midGain.disconnect(); lowFilt.disconnect(); lowGain.disconnect(); master.disconnect(); });
+        } else if (mode === "brown" || mode === "library") {
+          const src = ctx.createBufferSource();
+          src.buffer = makeNoiseBuf(mode);
+          src.loop = true;
+          const filt = ctx.createBiquadFilter();
+          filt.type = "lowpass";
+          filt.frequency.value = mode === "library" ? 1150 : 780;
+          const bedGain = ctx.createGain();
+          bedGain.gain.value = 1.0;
+          src.connect(filt);
+          filt.connect(bedGain);
+          bedGain.connect(master);
+          src.start(0);
+          safeStop(() => { src.stop(); src.disconnect(); filt.disconnect(); bedGain.disconnect(); master.disconnect(); });
+        } else if (mode === "ocean") {
+          const src = ctx.createBufferSource();
+          src.buffer = makeNoiseBuf("ocean");
+          src.loop = true;
+          const filt = ctx.createBiquadFilter();
+          filt.type = "lowpass";
+          filt.frequency.value = 720;
+          const waveGain = ctx.createGain();
+          waveGain.gain.value = 0.78;
+          const lfo = ctx.createOscillator();
+          const lfoAmt = ctx.createGain();
+          lfo.frequency.value = 0.14;
+          lfoAmt.gain.value = 0.34;
+          lfo.connect(lfoAmt);
+          lfoAmt.connect(waveGain.gain);
+          src.connect(filt);
+          filt.connect(waveGain);
+          waveGain.connect(master);
+          src.start(0); lfo.start(0);
+          safeStop(() => { src.stop(); lfo.stop(); src.disconnect(); lfo.disconnect(); lfoAmt.disconnect(); filt.disconnect(); waveGain.disconnect(); master.disconnect(); });
+        } else if (mode === "forest") {
+          const src = ctx.createBufferSource();
+          src.buffer = makeNoiseBuf("rain");
+          src.loop = true;
+          const filt = ctx.createBiquadFilter();
+          filt.type = "bandpass";
+          filt.frequency.value = 920;
+          filt.Q.value = 0.48;
+          src.connect(filt);
+          filt.connect(master);
+          src.start(0);
+          const chirp = () => {
+            if (ambMode !== "forest" || !audioCtx) return;
+            const now = ctx.currentTime || 0;
+            const o = ctx.createOscillator();
+            const g = ctx.createGain();
+            o.type = "sine";
+            const base = 1750 + Math.random() * 680;
+            o.frequency.setValueAtTime(base, now);
+            o.frequency.exponentialRampToValueAtTime(base * 1.24, now + 0.08);
+            o.frequency.exponentialRampToValueAtTime(base * 0.92, now + 0.16);
+            g.gain.setValueAtTime(0.0001, now);
+            g.gain.linearRampToValueAtTime(0.22, now + 0.03);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+            o.connect(g); g.connect(master);
+            o.start(now); o.stop(now + 0.22);
+          };
+          chirp();
+          const chirpIv = setInterval(chirp, 3800);
+          safeStop(() => { clearInterval(chirpIv); src.stop(); src.disconnect(); filt.disconnect(); master.disconnect(); });
+        } else if (mode === "fireplace") {
+          const src = ctx.createBufferSource();
+          src.buffer = makeNoiseBuf("fireplace");
+          src.loop = true;
+          const filt = ctx.createBiquadFilter();
+          filt.type = "lowpass";
+          filt.frequency.value = 460;
+          src.connect(filt);
+          filt.connect(master);
+          src.start(0);
+          const pop = () => {
+            if (ambMode !== "fireplace" || !audioCtx) return;
+            const now = ctx.currentTime || 0;
+            const len = Math.floor((ctx.sampleRate || 44100) * 0.03);
+            const pb = ctx.createBuffer(1, len, ctx.sampleRate || 44100);
+            const pd = pb.getChannelData(0);
+            for (let i = 0; i < len; i++) pd[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.24));
+            const ps = ctx.createBufferSource();
+            ps.buffer = pb;
+            const pg = ctx.createGain();
+            pg.gain.value = 0.55;
+            const pf = ctx.createBiquadFilter();
+            pf.type = "highpass"; pf.frequency.value = 1000;
+            ps.connect(pf); pf.connect(pg); pg.connect(master);
+            ps.start(now);
+          };
+          pop();
+          const popIv = setInterval(pop, 580);
+          safeStop(() => { clearInterval(popIv); src.stop(); src.disconnect(); filt.disconnect(); master.disconnect(); });
+        } else if (mode === "lofi") {
+          const chords = [
+            [174.61, 220.0, 261.63, 329.63],
+            [164.81, 196.0, 246.94, 293.66],
+            [146.83, 174.61, 220.0, 261.63],
+            [130.81, 164.81, 196.0, 246.94],
+          ];
+          let step = 0;
+          const lpf = ctx.createBiquadFilter();
+          lpf.type = "lowpass"; lpf.frequency.value = 1150;
+          lpf.connect(master);
+          const playChord = () => {
+            if (ambMode !== "lofi" || !audioCtx) return;
+            const now = ctx.currentTime || 0;
+            const notes = chords[step % chords.length];
+            step++;
+            notes.forEach((f, idx) => {
               const o = ctx.createOscillator();
               const g = ctx.createGain();
-              o.type = "sine";
-              const base = 1750 + Math.random() * 680;
-              o.frequency.setValueAtTime(base, now);
-              o.frequency.exponentialRampToValueAtTime(base * 1.24, now + 0.08);
-              o.frequency.exponentialRampToValueAtTime(base * 0.92, now + 0.16);
-              g.gain.setValueAtTime(0.0001, now);
-              g.gain.linearRampToValueAtTime(0.18, now + 0.03);
-              g.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
-              o.connect(g); g.connect(master);
-              o.start(now); o.stop(now + 0.22);
-            };
-            chirp();
-            const chirpIv = setInterval(chirp, 3800);
-            safeStop(() => { clearInterval(chirpIv); src.stop(); src.disconnect(); filt.disconnect(); master.disconnect(); });
-          } else if (mode === "fireplace") {
-            const src = ctx.createBufferSource();
-            src.buffer = makeNoiseBuf("fireplace");
-            src.loop = true;
-            const filt = ctx.createBiquadFilter();
-            filt.type = "lowpass";
-            filt.frequency.value = 280;
-            src.connect(filt);
-            filt.connect(master);
-            src.start();
-            const pop = () => {
-              if (ambMode !== "fireplace" || !audioCtx) return;
-              const now = ctx.currentTime;
-              const len = Math.floor((ctx.sampleRate || 44100) * 0.028);
-              const pb = ctx.createBuffer(1, len, ctx.sampleRate || 44100);
-              const pd = pb.getChannelData(0);
-              for (let i = 0; i < len; i++) pd[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.24));
-              const ps = ctx.createBufferSource();
-              ps.buffer = pb;
-              const pg = ctx.createGain();
-              pg.gain.value = 0.45;
-              const pf = ctx.createBiquadFilter();
-              pf.type = "highpass"; pf.frequency.value = 1100;
-              ps.connect(pf); pf.connect(pg); pg.connect(master);
-              ps.start(now);
-            };
-            pop();
-            const popIv = setInterval(pop, 620);
-            safeStop(() => { clearInterval(popIv); src.stop(); src.disconnect(); filt.disconnect(); master.disconnect(); });
-          } else if (mode === "lofi") {
-            const chords = [
-              [174.61, 220.0, 261.63, 329.63],
-              [164.81, 196.0, 246.94, 293.66],
-              [146.83, 174.61, 220.0, 261.63],
-              [130.81, 164.81, 196.0, 246.94],
-            ];
-            let step = 0;
-            const lpf = ctx.createBiquadFilter();
-            lpf.type = "lowpass"; lpf.frequency.value = 820;
-            lpf.connect(master);
-            const playChord = () => {
-              if (ambMode !== "lofi" || !audioCtx) return;
-              const now = ctx.currentTime;
-              const notes = chords[step % chords.length];
-              step++;
-              notes.forEach((f, idx) => {
-                const o = ctx.createOscillator();
-                const g = ctx.createGain();
-                o.type = idx % 2 === 0 ? "triangle" : "sine";
-                o.frequency.value = f;
-                if (o.detune) o.detune.value = (idx - 1.5) * 3;
-                g.gain.setValueAtTime(0.0001, now);
-                g.gain.linearRampToValueAtTime(0.24, now + 0.35);
-                g.gain.exponentialRampToValueAtTime(0.0001, now + 3.7);
-                o.connect(g); g.connect(lpf);
-                o.start(now); o.stop(now + 3.9);
-              });
-            };
-            playChord();
-            const chIv = setInterval(playChord, 3700);
-            safeStop(() => { clearInterval(chIv); lpf.disconnect(); master.disconnect(); });
-          } else if (mode === "alpha") {
-            const oL = ctx.createOscillator();
-            const oR = ctx.createOscillator();
-            oL.type = "sine"; oR.type = "sine";
-            oL.frequency.value = 210; oR.frequency.value = 220;
-            const gL = ctx.createGain(); gL.gain.value = 0.38;
-            const gR = ctx.createGain(); gR.gain.value = 0.38;
-            if (typeof ctx.createChannelMerger === "function") {
-              const merger = ctx.createChannelMerger(2);
-              oL.connect(gL); gL.connect(merger, 0, 0);
-              oR.connect(gR); gR.connect(merger, 0, 1);
-              merger.connect(master);
-              oL.start(); oR.start();
-              safeStop(() => { oL.stop(); oR.stop(); oL.disconnect(); oR.disconnect(); gL.disconnect(); gR.disconnect(); merger.disconnect(); master.disconnect(); });
-            } else {
-              oL.connect(gL); gL.connect(master);
-              oR.connect(gR); gR.connect(master);
-              oL.start(); oR.start();
-              safeStop(() => { oL.stop(); oR.stop(); master.disconnect(); });
-            }
-          } else if (mode === "pad") {
-            const freqs = [174.61, 220.0, 261.63, 329.63];
-            const lpf = ctx.createBiquadFilter();
-            lpf.type = "lowpass";
-            lpf.frequency.value = 720;
-            lpf.connect(master);
-            const oscs = freqs.map((f, idx) => {
-              const o = ctx.createOscillator();
-              o.type = idx % 2 === 0 ? "sine" : "triangle";
+              o.type = idx % 2 === 0 ? "triangle" : "sine";
               o.frequency.value = f;
-              if (o.detune) o.detune.value = (idx - 1.5) * 4;
-              const og = ctx.createGain();
-              og.gain.value = 0.22;
-              o.connect(og); og.connect(lpf);
-              o.start();
-              return o;
+              if (o.detune) o.detune.value = (idx - 1.5) * 3;
+              g.gain.setValueAtTime(0.0001, now);
+              g.gain.linearRampToValueAtTime(0.28, now + 0.35);
+              g.gain.exponentialRampToValueAtTime(0.0001, now + 3.7);
+              o.connect(g); g.connect(lpf);
+              o.start(now); o.stop(now + 3.9);
             });
-            safeStop(() => { oscs.forEach((o) => { o.stop(); o.disconnect(); }); lpf.disconnect(); master.disconnect(); });
+          };
+          playChord();
+          const chIv = setInterval(playChord, 3700);
+          safeStop(() => { clearInterval(chIv); lpf.disconnect(); master.disconnect(); });
+        } else if (mode === "alpha") {
+          const oL = ctx.createOscillator();
+          const oR = ctx.createOscillator();
+          oL.type = "sine"; oR.type = "sine";
+          oL.frequency.value = 210; oR.frequency.value = 220;
+          const gL = ctx.createGain(); gL.gain.value = 0.42;
+          const gR = ctx.createGain(); gR.gain.value = 0.42;
+          if (typeof ctx.createChannelMerger === "function") {
+            const merger = ctx.createChannelMerger(2);
+            oL.connect(gL); gL.connect(merger, 0, 0);
+            oR.connect(gR); gR.connect(merger, 0, 1);
+            merger.connect(master);
+            oL.start(0); oR.start(0);
+            safeStop(() => { oL.stop(); oR.stop(); oL.disconnect(); oR.disconnect(); gL.disconnect(); gR.disconnect(); merger.disconnect(); master.disconnect(); });
+          } else {
+            oL.connect(gL); gL.connect(master);
+            oR.connect(gR); gR.connect(master);
+            oL.start(0); oR.start(0);
+            safeStop(() => { oL.stop(); oR.stop(); master.disconnect(); });
           }
-          ambNodes = { gain: master, stop: () => cleanups.forEach((fn) => fn()) };
-          syncAmbientUi();
-        } catch (err) {
-          ambMode = "off";
-          syncAmbientUi();
-          toast("Audio unavailable: " + err.message);
+        } else if (mode === "pad") {
+          const freqs = [174.61, 220.0, 261.63, 329.63];
+          const lpf = ctx.createBiquadFilter();
+          lpf.type = "lowpass";
+          lpf.frequency.value = 920;
+          lpf.connect(master);
+          const oscs = freqs.map((f, idx) => {
+            const o = ctx.createOscillator();
+            o.type = idx % 2 === 0 ? "sine" : "triangle";
+            o.frequency.value = f;
+            if (o.detune) o.detune.value = (idx - 1.5) * 4;
+            const og = ctx.createGain();
+            og.gain.value = 0.26;
+            o.connect(og); og.connect(lpf);
+            o.start(0);
+            return o;
+          });
+          safeStop(() => { oscs.forEach((o) => { o.stop(); o.disconnect(); }); lpf.disconnect(); master.disconnect(); });
         }
-      };
-      if (ctx.state === "suspended" && typeof ctx.resume === "function") {
-        ctx.resume().then(startGraph).catch(startGraph);
-      } else {
-        startGraph();
+        ambNodes = { gain: master, stop: () => cleanups.forEach((fn) => fn()) };
+        syncAmbientUi();
+        if (ctx.state === "suspended" && typeof ctx.resume === "function") {
+          ctx.resume().catch(() => {});
+        }
+      } catch (err) {
+        ambMode = "off";
+        syncAmbientUi();
+        toast("Audio unavailable: " + err.message);
       }
     } catch (err) {
       toast("Audio unavailable: " + err.message);
@@ -2179,6 +2269,14 @@
     fcKnown = loadUserOrLegacy(uid, STORE.fcKnown, {});
     const tb = loadUserOrLegacy(uid, STORE.typingBest, { en: 0, hi: 0 });
     typingBestWpm = (tb && typeof tb === "object") ? tb : { en: 0, hi: 0 };
+    const scopedRems = loadJson(userStoreKey(uid, STORE.reminders), null);
+    if (Array.isArray(scopedRems)) {
+      reminders = scopedRems;
+    } else {
+      const legacyRems = loadJson(STORE.reminders, null);
+      reminders = Array.isArray(legacyRems) ? legacyRems : createDefaultReminders();
+      try { localStorage.setItem(userStoreKey(uid, STORE.reminders), JSON.stringify(reminders)); } catch (_) {}
+    }
   }
   function saveCurrentUserAllData() {
     if (!activeUser) return;
@@ -2193,6 +2291,7 @@
       localStorage.setItem(userStoreKey(uid, STORE.fcSr), JSON.stringify(srData));
       localStorage.setItem(userStoreKey(uid, STORE.fcKnown), JSON.stringify(fcKnown));
       localStorage.setItem(userStoreKey(uid, STORE.typingBest), JSON.stringify(typingBestWpm));
+      localStorage.setItem(userStoreKey(uid, STORE.reminders), JSON.stringify(reminders));
     } catch (_) {}
   }
   function syncProfileHeader() {
@@ -2232,8 +2331,8 @@
     setTxt("login-art-title", "Calm Focus. Smart Practice.", "शांत एकाग्रता। स्मार्ट अभ्यास।");
     setTxt("login-art-sub", "Bilingual District Court Prelims CBT • Levels 1–3", "द्विभाषी जिला न्यायालय प्रारंभिक CBT • लेवल 1–3");
     setTxt("login-note",
-      "Protected by GloomyTech Cloud Auth. Every new tab verifies your session; your progress syncs across phone, tablet & laptop.",
-      "GloomyTech क्लाउड लॉगिन द्वारा सुरक्षित। हर नए टैब पर लॉगिन सत्यापित होता है; आपकी प्रगति फ़ोन, टैबलेट और लैपटॉप पर सिंक रहती है।");
+      "Protected by MockPulse Cloud Auth. Every new tab verifies your session; your progress syncs across phone, tablet & laptop.",
+      "MockPulse क्लाउड लॉगिन द्वारा सुरक्षित। हर नए टैब पर लॉगिन सत्यापित होता है; आपकी प्रगति फ़ोन, टैबलेट और लैपटॉप पर सिंक रहती है।");
   }
   function renderSavedAccountChips() {
     const wrap = document.getElementById("saved-accounts-wrap");
@@ -2437,6 +2536,7 @@
     srData = {};
     fcKnown = {};
     typingBestWpm = { en: 0, hi: 0 };
+    reminders = [];
     sbAuthSignOut();
     try {
       sessionStorage.removeItem(STORE.activeUserId);
@@ -2464,10 +2564,12 @@
     body.innerHTML = `
       <div class="id-pass-top">
         <div>
-          <strong>MPHC District Court Test Series</strong>
+          <strong>MockPulse • ${escapeHtml(getActiveExamMeta().name)}</strong>
           <span>${hi ? "आधिकारिक अभ्यर्थी पहचान पत्र" : "Institute Candidate Pass"}</span>
         </div>
-        <div class="brand-emblem" style="box-shadow:none;border:1.5px solid rgba(255,255,255,0.5);">HC</div>
+        <div class="brand-emblem brand-emblem-svg" style="box-shadow:none;" aria-hidden="true">
+          <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="1" y="1" width="34" height="34" rx="10" fill="#0f766e" stroke="rgba(255,255,255,0.55)" stroke-width="1.5"/><polyline points="6.5,19.5 11.5,19.5 14.5,10 18.5,26.5 22.2,15.5 24.8,19.5 29.5,19.5" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="27.5" cy="9.5" r="2.4" fill="#fbbf24"/></svg>
+        </div>
       </div>
       <div class="id-pass-body">
         <div class="id-pass-avatar">${escapeHtml((name.charAt(0) || "C").toUpperCase())}</div>
@@ -2695,13 +2797,13 @@
     if (bName) {
       bName.textContent = meta.id === "mphc-ag3-steno"
         ? t("brandName")
-        : (hi ? `${meta.hi || meta.name} हब` : `${meta.name} Hub`);
+        : (hi ? `MockPulse • ${meta.hi || meta.name}` : `MockPulse • ${meta.name}`);
     }
     const fLeft = document.getElementById("ui-footer-left");
     if (fLeft) {
       fLeft.textContent = meta.id === "mphc-ag3-steno"
-        ? t("footerLeft")
-        : (hi ? `${meta.hi || meta.name} CBT तैयारी पोर्टल • अभ्यास मोड` : `${meta.name} CBT Portal • All-India Exam Hub`);
+        ? (hi ? "MockPulse • म.प्र. जिला न्यायालय AG-3 / स्टेनोग्राफर CBT पोर्टल" : "MockPulse • MPHC District Court AG-3 / Stenographer Prelims CBT")
+        : (hi ? `MockPulse • ${meta.hi || meta.name} CBT तैयारी पोर्टल` : `MockPulse • ${meta.name} CBT Portal • All-India Exam Hub`);
     }
   }
   function getFilteredExamMocks() {
@@ -2883,9 +2985,17 @@
     }
   }
   function updateNavCounts() {
-    document.getElementById("nav-mock-count").textContent = String(getFilteredExamMocks().length);
+    const mc = document.getElementById("nav-mock-count");
+    if (mc) mc.textContent = String(getFilteredExamMocks().length);
     const openMistakes = mistakes.filter((m) => !m.mastered).length;
-    document.getElementById("nav-mistake-count").textContent = String(openMistakes);
+    const msc = document.getElementById("nav-mistake-count");
+    if (msc) msc.textContent = String(openMistakes);
+    const rc = document.getElementById("nav-reminder-count");
+    if (rc) {
+      const openRems = Array.isArray(reminders) ? reminders.filter((r) => r && !r.completed).length : 0;
+      rc.textContent = String(openRems);
+      rc.setAttribute("data-zero", openRems === 0 ? "1" : "0");
+    }
   }
 
   function syncDeviceLayout() {
@@ -3061,8 +3171,9 @@
     document.getElementById("exam-shell").classList.add("hidden");
     document.getElementById("portal-shell").classList.remove("hidden");
     closeBuddyPanel();
-    ["home", "results", "mistakes", "analytics", "tools", "blueprint"].forEach((v) => {
-      document.getElementById("view-" + v).classList.toggle("hidden", v !== name);
+    ["home", "results", "mistakes", "reminders", "analytics", "tools", "blueprint"].forEach((v) => {
+      const sec = document.getElementById("view-" + v);
+      if (sec) sec.classList.toggle("hidden", v !== name);
     });
     document.querySelectorAll(".nav-pill[data-view]").forEach((b) => {
       b.classList.toggle("active", b.dataset.view === name || (name === "results" && b.dataset.view === "home"));
@@ -3102,6 +3213,7 @@
     if (currentView === "home") renderHome();
     else if (currentView === "results") renderResults();
     else if (currentView === "mistakes") renderMistakes();
+    else if (currentView === "reminders") renderReminders();
     else if (currentView === "analytics") renderAnalytics();
     else if (currentView === "tools") renderToolsLab();
     else if (currentView === "blueprint") renderBlueprint();
@@ -3131,6 +3243,11 @@
     if (countdownHandle) clearInterval(countdownHandle);
     countdownHandle = setInterval(() => {
       if (activeExam) return;
+      const nowMs = Date.now();
+      if (nowMs - remLastTickCheck >= 15000) {
+        remLastTickCheck = nowMs;
+        if (typeof checkDueReminderNotifications === "function") checkDueReminderNotifications();
+      }
       const cdEl = document.getElementById("hero-cd-grid");
       if (!cdEl) return;
       cdEl.innerHTML = renderCountdownHtml(computeCountdown());
@@ -3276,13 +3393,13 @@
             ${THEMES.map((th) => `<button type="button" class="lts-pill ${settings.theme === th.id ? "active" : ""}" data-live-theme="${th.id}"><span class="lts-dot" style="background:${th.dots[1]}"></span>${escapeHtml(hi ? th.hi : th.en)}</button>`).join("")}
           </div>
         </div>
-        <div class="gt-watermark-banner" aria-label="GloomyTech by Pulak">
-          <img class="gt-wm-ghost" src="assets/gloomytech-mark.jpg?v=20270102t" alt="" aria-hidden="true" />
+        <div class="gt-watermark-banner" aria-label="MockPulse by Pulak">
+          <img class="gt-wm-ghost" src="assets/gloomytech-mark.jpg?v=20270102w" alt="" aria-hidden="true" />
           <div class="gt-wm-left">
-            <img class="gt-wm-avatar" src="assets/gloomytech-mark.jpg?v=20270102t" alt="GloomyTech emblem" />
+            <img class="gt-wm-avatar" src="assets/gloomytech-mark.jpg?v=20270102w" alt="MockPulse emblem" />
             <div class="gt-wm-copy">
-              <strong class="gt-wm-brand">GloomyTech <em>by Pulak</em></strong>
-              <span class="gt-wm-sub">${hi ? "भारतीय परीक्षा CBT पोर्टल" : "All-India CBT Portal • Crafted Edition"}</span>
+              <strong class="gt-wm-brand">MockPulse <em>by Pulak</em></strong>
+              <span class="gt-wm-sub">${hi ? "ऑल-इंडिया CBT व मॉक हब" : "All-Exam CBT & Mock Hub • Crafted Edition"}</span>
             </div>
           </div>
           <span class="gt-wm-tag">CANDIDATE PORTAL</span>
@@ -3485,6 +3602,15 @@
             <button type="button" class="hdg-item ${dailyGoals.qotd ? "done" : ""}" data-goal-id="qotd" data-goal-jump="qotd"><i class="hdg-dot"></i><span>${hi ? "1 प्रश्न" : "Daily Q"}</span></button>
             <button type="button" class="hdg-item ${dailyGoals.fc ? "done" : ""}" data-goal-id="fc" data-goal-jump="fc"><i class="hdg-dot"></i><span>${hi ? "फ़्लैशकार्ड" : "Flashcards"}</span></button>
             <button type="button" class="hdg-item ${dailyGoals.session ? "done" : ""}" data-goal-id="session" data-goal-jump="session"><i class="hdg-dot"></i><span>${hi ? "1 अभ्यास" : "1 Session"}</span></button>
+            ${(() => {
+              const todayStr = typeof todayYmd === "function" ? todayYmd() : new Date().toISOString().slice(0, 10);
+              const dueCount = Array.isArray(reminders) ? reminders.filter((r) => r && !r.completed && r.dueDate && r.dueDate <= todayStr).length : 0;
+              const openAll = Array.isArray(reminders) ? reminders.filter((r) => r && !r.completed).length : 0;
+              const label = dueCount > 0
+                ? (hi ? `🔔 ${dueCount} आज देय` : `🔔 ${dueCount} Due Today`)
+                : (hi ? `🔔 रिमाइंडर (${openAll})` : `🔔 Reminders (${openAll})`);
+              return `<button type="button" class="hero-rem-pill ${dueCount > 0 ? "is-due" : ""}" data-goto-view="reminders">${label}</button>`;
+            })()}
           </div>
 
           <button type="button" class="greeting-tip greeting-tip-btn" id="hero-tip-cycle" title="Tap for next tip">${escapeHtml(tipText)}</button>
@@ -3690,13 +3816,13 @@
 
       <div class="mock-grid ${filtered.length === 4 || filtered.length === 2 ? "cols-2" : ""}">${cardsHtml}</div>
 
-      <div class="gt-watermark-banner" aria-label="GloomyTech by Pulak">
-        <img class="gt-wm-ghost" src="assets/gloomytech-mark.jpg?v=20270102t" alt="" aria-hidden="true" />
+      <div class="gt-watermark-banner" aria-label="MockPulse by Pulak">
+        <img class="gt-wm-ghost" src="assets/gloomytech-mark.jpg?v=20270102w" alt="" aria-hidden="true" />
         <div class="gt-wm-left">
-          <img class="gt-wm-avatar" src="assets/gloomytech-mark.jpg?v=20270102t" alt="GloomyTech emblem" />
+          <img class="gt-wm-avatar" src="assets/gloomytech-mark.jpg?v=20270102w" alt="MockPulse emblem" />
           <div class="gt-wm-copy">
-            <strong class="gt-wm-brand">GloomyTech <em>by Pulak</em></strong>
-            <span class="gt-wm-sub">${settings.lang === "hi" ? "MPHC जिला कोर्ट CBT टेस्ट सीरीज़" : "MPHC District Court CBT Series • Crafted Edition"}</span>
+            <strong class="gt-wm-brand">MockPulse <em>by Pulak</em></strong>
+            <span class="gt-wm-sub">${settings.lang === "hi" ? "MPHC व सभी परीक्षा CBT सीरीज़" : `${escapeHtml(activeMeta.name)} CBT Series • MockPulse`}</span>
           </div>
         </div>
         <span class="gt-wm-tag">✦ CANDIDATE PORTAL</span>
@@ -5536,6 +5662,472 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  // ─── APPLE REMINDERS-INSPIRED STUDY REMINDERS MODULE ───
+  function todayYmd() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+  function addDaysYmd(ymd, days) {
+    const parts = String(ymd || todayYmd()).split("-").map(Number);
+    const dt = (parts.length === 3 && parts[0]) ? new Date(parts[0], parts[1] - 1, parts[2]) : new Date();
+    dt.setDate(dt.getDate() + (days || 0));
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+  }
+  function nextWeekdayYmd(ymd) {
+    let next = addDaysYmd(ymd, 1);
+    for (let i = 0; i < 4; i++) {
+      const p = next.split("-").map(Number);
+      const day = new Date(p[0], p[1] - 1, p[2]).getDay();
+      if (day !== 0 && day !== 6) return next;
+      next = addDaysYmd(next, 1);
+    }
+    return next;
+  }
+  function nextRecurringDate(ymd, repeat) {
+    const base = ymd || todayYmd();
+    if (repeat === "daily") return addDaysYmd(base, 1);
+    if (repeat === "weekdays") return nextWeekdayYmd(base);
+    if (repeat === "weekly") return addDaysYmd(base, 7);
+    return "";
+  }
+  function getReminderListsMeta(hi) {
+    return [
+      { id: "mocks", label: hi ? "मॉक टेस्ट" : "Mock Tests", color: "#0d9488", icon: "📝" },
+      { id: "revision", label: hi ? "रिवीज़न व गलतियाँ" : "Revision & Mistakes", color: "#8b5cf6", icon: "🧠" },
+      { id: "skills", label: hi ? "टाइपिंग व फ़्लैशकार्ड" : "Typing & Flashcards", color: "#0ea5e9", icon: "⌨" },
+      { id: "exams", label: hi ? "परीक्षा अलर्ट व फ़ॉर्म" : "Exam Alerts & Forms", color: "#f59e0b", icon: "🔔" },
+    ];
+  }
+  function createDefaultReminders() {
+    const tdy = todayYmd();
+    const nowIso = new Date().toISOString();
+    return [
+      {
+        id: "rem_seed_mock",
+        title: "Attempt 1 Full Timed Mock Test (100 Qs)",
+        notes: "Simulate real CBT exam posture with 0 distraction.",
+        listId: "mocks",
+        dueDate: tdy,
+        dueTime: "19:00",
+        priority: "high",
+        repeat: "none",
+        flagged: true,
+        completed: false,
+        completedAt: "",
+        notifiedAt: "",
+        action: "mock",
+        createdAt: nowIso,
+      },
+      {
+        id: "rem_seed_mistakes",
+        title: "Revise Mistake Notebook & Starred Qs",
+        notes: "Clear wrong questions from last mock before sleep.",
+        listId: "revision",
+        dueDate: tdy,
+        dueTime: "21:00",
+        priority: "medium",
+        repeat: "daily",
+        flagged: false,
+        completed: false,
+        completedAt: "",
+        notifiedAt: "",
+        action: "mistakes",
+        createdAt: nowIso,
+      },
+      {
+        id: "rem_seed_typing",
+        title: "15-min Typing Speed & Flashcard Sprint",
+        notes: "Keep speed steady in Practice Lab.",
+        listId: "skills",
+        dueDate: tdy,
+        dueTime: "08:30",
+        priority: "",
+        repeat: "weekdays",
+        flagged: false,
+        completed: false,
+        completedAt: "",
+        notifiedAt: "",
+        action: "typing",
+        createdAt: nowIso,
+      },
+    ];
+  }
+  function getReminderDueState(r) {
+    if (!r || !r.dueDate) return "none";
+    const tdy = todayYmd();
+    const now = new Date();
+    const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    if (r.dueDate < tdy) return "overdue";
+    if (r.dueDate === tdy) {
+      if (r.dueTime && r.dueTime <= hhmm && !r.completed) return "overdue";
+      return "today";
+    }
+    return "future";
+  }
+  function checkDueReminderNotifications() {
+    if (!Array.isArray(reminders) || !reminders.length || activeExam) return;
+    const tdy = todayYmd();
+    const now = new Date();
+    const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    let changed = false;
+    reminders.forEach((r) => {
+      if (!r || r.completed || r.notifiedAt || !r.dueDate || !r.dueTime) return;
+      if (r.dueDate === tdy && r.dueTime <= hhmm) {
+        r.notifiedAt = new Date().toISOString();
+        changed = true;
+        playSfx("chime");
+        toast(`⏰ ${settings.lang === "hi" ? "अध्ययन रिमाइंडर:" : "Reminder Due:"} ${r.title}`, 5000);
+      }
+    });
+    if (changed) saveJson(STORE.reminders, reminders);
+  }
+  function runReminderAction(action) {
+    playSfx("tap");
+    if (action === "mistakes") { showView("mistakes"); return; }
+    if (action === "flashcards") { labTab = "flashcards"; showView("tools"); return; }
+    if (action === "typing") { labTab = "typing"; showView("tools"); return; }
+    if (action === "weak") { launchWeakTopicQuiz(); return; }
+    showView("home");
+  }
+  function saveRemindersState() {
+    saveJson(STORE.reminders, reminders);
+    updateNavCounts();
+  }
+  function renderReminders() {
+    const el = document.getElementById("view-reminders");
+    if (!el) return;
+    const hi = settings.lang === "hi";
+    const lists = getReminderListsMeta(hi);
+    const listMap = Object.fromEntries(lists.map((l) => [l.id, l]));
+    const tdy = todayYmd();
+    if (!Array.isArray(reminders)) reminders = [];
+
+    const openItems = reminders.filter((r) => r && !r.completed);
+    const cntToday = openItems.filter((r) => r.dueDate && r.dueDate <= tdy).length;
+    const cntScheduled = openItems.filter((r) => Boolean(r.dueDate)).length;
+    const cntAll = openItems.length;
+    const cntFlagged = openItems.filter((r) => r.flagged).length;
+    const cntCompleted = reminders.filter((r) => r && r.completed).length;
+
+    const smartTiles = [
+      { id: "today", label: hi ? "आज" : "Today", cnt: cntToday, color: "#0ea5e9", ic: "📅" },
+      { id: "scheduled", label: hi ? "नियत समय" : "Scheduled", cnt: cntScheduled, color: "#ef4444", ic: "🗓" },
+      { id: "all", label: hi ? "सभी कार्य" : "All", cnt: cntAll, color: "#475569", ic: "📥" },
+      { id: "flagged", label: hi ? "फ़्लैग किए" : "Flagged", cnt: cntFlagged, color: "#f97316", ic: "⚑" },
+      { id: "completed", label: hi ? "पूर्ण" : "Completed", cnt: cntCompleted, color: "#10b981", ic: "✓" },
+    ];
+
+    const activeSmart = smartTiles.find((s) => s.id === remViewFilter);
+    const activeCatId = remViewFilter.startsWith("list:") ? remViewFilter.slice(5) : "";
+    const activeCat = listMap[activeCatId];
+    const headTitle = activeSmart ? activeSmart.label : (activeCat ? activeCat.label : (hi ? "रिमाइंडर" : "Reminders"));
+    const headColor = activeSmart ? activeSmart.color : (activeCat ? activeCat.color : "var(--primary)");
+
+    const q = remSearch.trim().toLowerCase();
+    const visibleItems = reminders.filter((r) => {
+      if (!r) return false;
+      if (remViewFilter === "completed") {
+        if (!r.completed) return false;
+      } else {
+        if (r.completed) return false;
+        if (remViewFilter === "today" && !(r.dueDate && r.dueDate <= tdy)) return false;
+        if (remViewFilter === "scheduled" && !r.dueDate) return false;
+        if (remViewFilter === "flagged" && !r.flagged) return false;
+        if (activeCatId && r.listId !== activeCatId) return false;
+      }
+      if (q) {
+        return `${r.title || ""} ${r.notes || ""}`.toLowerCase().includes(q);
+      }
+      return true;
+    }).sort((a, b) => {
+      if (a.flagged !== b.flagged) return a.flagged ? -1 : 1;
+      const ad = (a.dueDate || "9999-99-99") + (a.dueTime || "23:59");
+      const bd = (b.dueDate || "9999-99-99") + (b.dueTime || "23:59");
+      return ad.localeCompare(bd);
+    });
+
+    const presets = [
+      { label: hi ? "🎯 शाम 7 बजे मॉक" : "🎯 Full Mock Today 7 PM", title: hi ? "शाम 7 बजे 1 पूर्ण मॉक टेस्ट दें" : "Attempt Full Timed Mock Test", listId: "mocks", dueDate: tdy, dueTime: "19:00", priority: "high", repeat: "none", action: "mock" },
+      { label: hi ? "📓 रोज़ गलतियाँ रिवीज़न" : "📓 Daily Mistake Revision", title: hi ? "गलतियाँ नोटबुक का रिवीज़न करें" : "Revise Mistake Notebook Qs", listId: "revision", dueDate: tdy, dueTime: "21:00", priority: "medium", repeat: "daily", action: "mistakes" },
+      { label: hi ? "⌨ दैनिक 15m टाइपिंग" : "⌨ Daily 15-min Typing Sprint", title: hi ? "15 मिनट टाइपिंग और शॉर्टहैंड अभ्यास" : "15-min Typing Speed Sprint", listId: "skills", dueDate: tdy, dueTime: "08:30", priority: "", repeat: "weekdays", action: "typing" },
+      { label: hi ? "🃏 फ़्लैशकार्ड दोहराव" : "🃏 Flashcards Spaced Review", title: hi ? "फ़्लैशकार्ड डेक पूरा करें" : "Complete Due Flashcards Deck", listId: "skills", dueDate: tdy, dueTime: "16:30", priority: "", repeat: "daily", action: "flashcards" },
+    ];
+
+    const repeatLabel = (rep) => {
+      if (rep === "daily") return hi ? "रोज़ाना" : "Daily";
+      if (rep === "weekdays") return hi ? "सप्ताह के दिन" : "Weekdays";
+      if (rep === "weekly") return hi ? "साप्ताहिक" : "Weekly";
+      return "";
+    };
+    const actionLabel = (act) => {
+      if (act === "mock") return hi ? "▶ मॉक खोलें" : "▶ Start Mock";
+      if (act === "mistakes") return hi ? "📓 गलतियाँ खोलें" : "📓 Open Mistakes";
+      if (act === "flashcards") return hi ? "🃏 फ़्लैशकार्ड" : "🃏 Flashcards";
+      if (act === "typing") return hi ? "⌨ टाइपिंग लैब" : "⌨ Typing Lab";
+      if (act === "weak") return hi ? "🎯 ऑटो-क्विज़" : "🎯 Weak Quiz";
+      return "";
+    };
+
+    const itemsHtml = visibleItems.length ? visibleItems.map((r) => {
+      const cat = listMap[r.listId] || lists[0];
+      const dueSt = getReminderDueState(r);
+      const dueCls = dueSt === "overdue" ? "is-overdue" : dueSt === "today" ? "is-today" : "";
+      const dueTxt = r.dueDate
+        ? `${dueSt === "overdue" ? (hi ? "समय समाप्त • " : "Overdue • ") : r.dueDate === tdy ? (hi ? "आज" : "Today") : r.dueDate}${r.dueTime ? " • " + r.dueTime : ""}`
+        : "";
+      const priMark = r.priority === "high" ? "!!!" : r.priority === "medium" ? "!!" : "";
+      const repStr = repeatLabel(r.repeat);
+      const actStr = actionLabel(r.action);
+      return `
+        <div class="rem-item ${r.completed ? "is-done" : ""}" data-rem-id="${escapeHtml(r.id)}">
+          <button type="button" class="rem-check-ring" style="--rc:${cat.color};" data-rem-toggle="${escapeHtml(r.id)}" aria-label="${r.completed ? "Mark incomplete" : "Complete reminder"}"><span></span></button>
+          <div class="rem-item-body">
+            <div class="rem-item-title-row">
+              ${priMark ? `<span class="rem-pri-tag">${priMark}</span>` : ""}
+              <span class="rem-item-title">${escapeHtml(r.title)}</span>
+            </div>
+            ${r.notes ? `<div class="rem-item-notes">${escapeHtml(r.notes)}</div>` : ""}
+            <div class="rem-meta-row">
+              <span class="rem-cat-pill" style="color:${cat.color};">${cat.icon} ${escapeHtml(cat.label)}</span>
+              ${dueTxt ? `<span class="rem-due-pill ${dueCls}">🕒 ${escapeHtml(dueTxt)}</span>` : ""}
+              ${repStr ? `<span class="rem-rep-pill">↻ ${escapeHtml(repStr)}</span>` : ""}
+              ${actStr && !r.completed ? `<button type="button" class="btn btn-sm btn-soft" style="padding:2px 9px;font-size:0.71rem;" data-rem-act="${escapeHtml(r.action)}">${escapeHtml(actStr)}</button>` : ""}
+            </div>
+          </div>
+          <div class="rem-item-actions">
+            <button type="button" class="rem-act-icon ${r.flagged ? "is-flagged" : ""}" data-rem-flag="${escapeHtml(r.id)}" title="${r.flagged ? "Unflag" : "Flag"}">⚑</button>
+            <button type="button" class="rem-act-icon" data-rem-del="${escapeHtml(r.id)}" title="Delete">🗑</button>
+          </div>
+        </div>
+      `;
+    }).join("") : `
+      <div class="rem-empty">
+        <strong>${hi ? "इस सूची में कोई रिमाइंडर नहीं" : "No Reminders Here"}</strong>
+        <span>${hi ? "ऊपर नया रिमाइंडर जोड़ें या 1-टैप अध्ययन टेम्प्लेट चुनें।" : "Add a custom study task above or pick a 1-tap preset chip."}</span>
+      </div>
+    `;
+
+    el.innerHTML = `
+      ${renderBackBarHtml(hi ? "अध्ययन रिमाइंडर (Apple Style)" : "Study Reminders • Apple Style")}
+      <div class="rem-shell">
+        <aside class="rem-sidebar" aria-label="Smart Reminder Lists">
+          <div class="rem-smart-grid">
+            ${smartTiles.map((s) => `
+              <button type="button" class="rem-smart-card ${remViewFilter === s.id ? "active" : ""}" style="--sc:${s.color};" data-rem-filter="${s.id}">
+                <div class="rem-smart-top">
+                  <span class="rem-smart-ic">${s.ic}</span>
+                  <span class="rem-smart-cnt">${s.cnt}</span>
+                </div>
+                <span class="rem-smart-lbl">${escapeHtml(s.label)}</span>
+              </button>
+            `).join("")}
+          </div>
+          <div class="rem-section-lbl">${hi ? "मेरी अध्ययन सूचियाँ" : "My Study Lists"}</div>
+          <div class="rem-list-rows">
+            ${lists.map((l) => {
+              const cnt = openItems.filter((r) => r.listId === l.id).length;
+              const active = remViewFilter === ("list:" + l.id);
+              return `
+                <button type="button" class="rem-list-btn ${active ? "active" : ""}" style="--lc:${l.color};" data-rem-filter="list:${l.id}">
+                  <span class="rem-list-left">
+                    <span class="rem-list-dot">${l.icon}</span>
+                    <span>${escapeHtml(l.label)}</span>
+                  </span>
+                  <span class="rem-list-cnt">${cnt}</span>
+                </button>
+              `;
+            }).join("")}
+          </div>
+        </aside>
+
+        <div class="rem-main">
+          <div class="rem-header-bar">
+            <div class="rem-title-group">
+              <h1 class="rem-big-title" style="--rem-head-c:${headColor};">${escapeHtml(headTitle)}</h1>
+              <span class="rem-sub-cnt">${visibleItems.length} ${hi ? "आइटम" : (visibleItems.length === 1 ? "item" : "items")}</span>
+            </div>
+            <div class="rem-toolbar">
+              <input type="search" class="rem-search-inp" id="rem-search-inp" value="${escapeHtml(remSearch)}" placeholder="${hi ? "रिमाइंडर खोजें…" : "Search reminders…"}" />
+              ${cntCompleted > 0 ? `<button type="button" class="btn btn-sm" id="rem-clear-done-btn">${hi ? "पूर्ण हटाएँ" : "Clear Done"}</button>` : ""}
+            </div>
+          </div>
+
+          <form class="rem-composer" id="rem-add-form">
+            <div class="rem-comp-top">
+              <input type="text" id="rem-title-inp" required maxlength="140" placeholder="${hi ? "+ नया अध्ययन रिमाइंडर जोड़ें (जैसे: शाम 7 बजे मॉक 4)…" : "+ New Study Reminder (e.g., Attempt Mock 4 at 7 PM)…"}" />
+              <button type="submit" class="btn btn-primary btn-sm" id="rem-add-submit">${hi ? "जोड़ें" : "+ Add"}</button>
+            </div>
+            <div class="rem-comp-grid">
+              <input type="text" id="rem-notes-inp" maxlength="160" placeholder="${hi ? "नोट्स (वैकल्पिक)" : "Notes / chapters (optional)"}" />
+              <input type="date" id="rem-date-inp" value="${tdy}" aria-label="Due date" />
+              <input type="time" id="rem-time-inp" value="19:00" aria-label="Due time" />
+              <select id="rem-list-sel" aria-label="Study list">
+                ${lists.map((l) => `<option value="${l.id}" ${activeCatId === l.id ? "selected" : ""}>${l.icon} ${escapeHtml(l.label)}</option>`).join("")}
+              </select>
+              <select id="rem-repeat-sel" aria-label="Repeat cadence">
+                <option value="none">${hi ? "कोई दोहराव नहीं" : "No Repeat"}</option>
+                <option value="daily">${hi ? "रोज़ाना" : "Daily"}</option>
+                <option value="weekdays">${hi ? "सप्ताह के दिन" : "Weekdays"}</option>
+                <option value="weekly">${hi ? "साप्ताहिक" : "Weekly"}</option>
+              </select>
+            </div>
+            <div class="rem-preset-row">
+              <select id="rem-pri-sel" class="rem-preset-chip" style="padding:4px 8px;" aria-label="Priority">
+                <option value="">${hi ? "प्राथमिकता: सामान्य" : "Priority: Normal"}</option>
+                <option value="medium">${hi ? "!! मध्यम" : "!! Medium"}</option>
+                <option value="high">${hi ? "!!! उच्च" : "!!! High"}</option>
+              </select>
+              <select id="rem-act-sel" class="rem-preset-chip" style="padding:4px 8px;" aria-label="Linked portal action">
+                <option value="">${hi ? "लिंक क्रिया: कोई नहीं" : "Shortcut: None"}</option>
+                <option value="mock">${hi ? "▶ मॉक टेस्ट" : "▶ Start Mock"}</option>
+                <option value="mistakes">${hi ? "📓 गलतियाँ" : "📓 Mistake Notebook"}</option>
+                <option value="flashcards">${hi ? "🃏 फ़्लैशकार्ड" : "🃏 Flashcards"}</option>
+                <option value="typing">${hi ? "⌨ टाइपिंग लैब" : "⌨ Typing Lab"}</option>
+                <option value="weak">${hi ? "🎯 कमज़ोर क्विज़" : "🎯 Weak Quiz"}</option>
+              </select>
+              ${presets.map((p, idx) => `<button type="button" class="rem-preset-chip" data-rem-preset="${idx}">${escapeHtml(p.label)}</button>`).join("")}
+            </div>
+          </form>
+
+          <div class="rem-items-list">${itemsHtml}</div>
+        </div>
+      </div>
+    `;
+
+    el.querySelectorAll("[data-rem-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        remViewFilter = btn.dataset.remFilter;
+        playSfx("tap");
+        renderReminders();
+      });
+    });
+    const srch = document.getElementById("rem-search-inp");
+    if (srch) {
+      srch.addEventListener("input", () => {
+        remSearch = srch.value;
+        const caret = srch.selectionStart;
+        renderReminders();
+        const nextInp = document.getElementById("rem-search-inp");
+        if (nextInp) {
+          nextInp.focus();
+          try { if (typeof caret === "number") nextInp.setSelectionRange(caret, caret); } catch (_) {}
+        }
+      });
+    }
+    const clrDone = document.getElementById("rem-clear-done-btn");
+    if (clrDone) {
+      clrDone.addEventListener("click", () => {
+        reminders = reminders.filter((r) => !r.completed);
+        saveRemindersState();
+        playSfx("tap");
+        renderReminders();
+      });
+    }
+    const addForm = document.getElementById("rem-add-form");
+    if (addForm) {
+      addForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const title = (document.getElementById("rem-title-inp").value || "").trim();
+        if (!title) return;
+        const newRem = {
+          id: "rem_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+          title,
+          notes: (document.getElementById("rem-notes-inp").value || "").trim(),
+          listId: document.getElementById("rem-list-sel").value || "mocks",
+          dueDate: document.getElementById("rem-date-inp").value || "",
+          dueTime: document.getElementById("rem-time-inp").value || "",
+          priority: document.getElementById("rem-pri-sel").value || "",
+          repeat: document.getElementById("rem-repeat-sel").value || "none",
+          flagged: remViewFilter === "flagged",
+          completed: false,
+          completedAt: "",
+          notifiedAt: "",
+          action: document.getElementById("rem-act-sel").value || "",
+          createdAt: new Date().toISOString(),
+        };
+        reminders.unshift(newRem);
+        if (remViewFilter === "completed") remViewFilter = "all";
+        saveRemindersState();
+        playSfx("chime");
+        toast(hi ? "रिमाइंडर जोड़ा गया!" : "Reminder added!");
+        renderReminders();
+      });
+    }
+    el.querySelectorAll("[data-rem-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const p = presets[Number(btn.dataset.remPreset)];
+        if (!p) return;
+        reminders.unshift({
+          id: "rem_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+          title: p.title,
+          notes: "",
+          listId: p.listId,
+          dueDate: p.dueDate,
+          dueTime: p.dueTime,
+          priority: p.priority,
+          repeat: p.repeat,
+          flagged: false,
+          completed: false,
+          completedAt: "",
+          notifiedAt: "",
+          action: p.action,
+          createdAt: new Date().toISOString(),
+        });
+        saveRemindersState();
+        playSfx("chime");
+        toast(hi ? "क्विक रिमाइंडर जोड़ा गया!" : "Preset reminder added!");
+        renderReminders();
+      });
+    });
+    el.querySelectorAll("[data-rem-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const item = reminders.find((r) => r.id === btn.dataset.remToggle);
+        if (!item) return;
+        item.completed = !item.completed;
+        item.completedAt = item.completed ? new Date().toISOString() : "";
+        if (item.completed && item.repeat && item.repeat !== "none") {
+          const nextDate = nextRecurringDate(item.dueDate || tdy, item.repeat);
+          if (nextDate) {
+            reminders.unshift(Object.assign({}, item, {
+              id: "rem_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+              dueDate: nextDate,
+              completed: false,
+              completedAt: "",
+              notifiedAt: "",
+              createdAt: new Date().toISOString(),
+            }));
+            toast(hi ? `पूर्ण! अगला रिमाइंडर ${nextDate} के लिए सेट।` : `Completed! Next scheduled for ${nextDate}.`);
+          }
+        }
+        playSfx(item.completed ? "chime" : "tap");
+        saveRemindersState();
+        renderReminders();
+      });
+    });
+    el.querySelectorAll("[data-rem-flag]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const item = reminders.find((r) => r.id === btn.dataset.remFlag);
+        if (!item) return;
+        item.flagged = !item.flagged;
+        playSfx("tap");
+        saveRemindersState();
+        renderReminders();
+      });
+    });
+    el.querySelectorAll("[data-rem-del]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        reminders = reminders.filter((r) => r.id !== btn.dataset.remDel);
+        playSfx("tap");
+        saveRemindersState();
+        renderReminders();
+      });
+    });
+    el.querySelectorAll("[data-rem-act]").forEach((btn) => {
+      btn.addEventListener("click", () => runReminderAction(btn.dataset.remAct));
+    });
+    bindBackBarEvents(el);
+  }
+
   // ─── PYQ BLUEPRINT ───
   function renderBlueprint() {
     const el = document.getElementById("view-blueprint");
@@ -6132,70 +6724,63 @@
 
     let scrollParallaxRaf = 0;
     let lastScrollY = window.scrollY || 0;
-    let velResetTimer = null;
     window.addEventListener("scroll", () => {
       const sy = window.scrollY || 0;
-      const dy = sy - lastScrollY;
       lastScrollY = sy;
-      const bar = document.getElementById("scroll-progress");
-      if (bar && !activeExam) {
-        const docH = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-        const pct = Math.min(100, Math.max(0, (sy / docH) * 100));
-        bar.style.width = pct.toFixed(1) + "%";
-      }
-      if (!activeExam && settings.motion !== false && !scrollParallaxRaf && typeof requestAnimationFrame === "function") {
+      if (!activeExam && !scrollParallaxRaf && typeof requestAnimationFrame === "function") {
         scrollParallaxRaf = requestAnimationFrame(() => {
           scrollParallaxRaf = 0;
           const syNow = window.scrollY || 0;
           const vh = window.innerHeight || 800;
-          const p = Math.min(1, syNow / 520);
-          document.documentElement.style.setProperty("--scroll-depth", p.toFixed(3));
-          document.documentElement.style.setProperty("--scroll-shift", (-syNow * 0.14).toFixed(1) + "px");
-          document.documentElement.style.setProperty("--scroll-shift-2", (syNow * 0.09).toFixed(1) + "px");
-          const lean = Math.max(-2.6, Math.min(2.6, dy * 0.085));
-          document.documentElement.style.setProperty("--scroll-lean", lean.toFixed(2) + "deg");
-          if (velResetTimer) clearTimeout(velResetTimer);
-          velResetTimer = setTimeout(() => {
-            document.documentElement.style.setProperty("--scroll-lean", "0deg");
-          }, 140);
-          const hero = document.querySelector("#view-home .hero-card");
-          if (hero && currentView === "home") {
-            const ty = Math.min(30, syNow * 0.068);
-            const rx = Math.min(5.5, syNow * 0.012);
-            const sc = Math.max(0.955, 1 - syNow * 0.00012);
-            hero.style.transform = syNow > 2 ? `perspective(1100px) translate3d(0, ${ty.toFixed(1)}px, 0) rotateX(${rx.toFixed(2)}deg) scale(${sc.toFixed(4)})` : "";
+          const bar = document.getElementById("scroll-progress");
+          if (bar) {
+            const docH = Math.max(1, document.documentElement.scrollHeight - vh);
+            const pct = Math.min(100, Math.max(0, (syNow / docH) * 100));
+            bar.style.width = pct.toFixed(1) + "%";
           }
-          document.querySelectorAll("#portal-shell .reveal-on-scroll:not(.is-visible)").forEach((el) => {
-            const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
-            if (r && r.top < vh - 12) {
-              el.classList.add("is-visible");
-              if (el.classList.contains("section-heading-row")) el.classList.add("heading-swept");
-            }
-          });
+          if (settings.motion !== false) {
+            document.documentElement.style.setProperty("--scroll-shift-2", (syNow * 0.08).toFixed(1) + "px");
+            document.querySelectorAll("#portal-shell .reveal-on-scroll:not(.is-visible)").forEach((el) => {
+              const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+              if (r && r.top < vh - 12) {
+                el.classList.add("is-visible");
+                if (el.classList.contains("section-heading-row")) el.classList.add("heading-swept");
+              }
+            });
+          }
         });
       }
     }, { passive: true });
+    let ptrMoveRaf = 0;
+    let pendingPtrEvent = null;
     document.addEventListener("pointermove", (e) => {
       fxPointer.x = e.clientX;
       fxPointer.y = e.clientY;
       if (activeExam || settings.motion === false) return;
-      const tiltEl = e.target && e.target.closest ? e.target.closest("[data-tilt3d]") : null;
-      if (tiltEl) {
-        const r = tiltEl.getBoundingClientRect();
-        const nx = (e.clientX - r.left) / Math.max(1, r.width) - 0.5;
-        const ny = (e.clientY - r.top) / Math.max(1, r.height) - 0.5;
-        const isLogin = tiltEl.classList && tiltEl.classList.contains("login-card");
-        const ampX = isLogin ? 1.8 : 6.5;
-        const ampY = isLogin ? 2.2 : 8.5;
-        tiltEl.style.setProperty("--hx", (((e.clientX - r.left) / Math.max(1, r.width)) * 100).toFixed(0) + "%");
-        tiltEl.style.setProperty("--hy", (((e.clientY - r.top) / Math.max(1, r.height)) * 100).toFixed(0) + "%");
-        tiltEl.style.transform = `perspective(1100px) rotateX(${(-ny * ampX).toFixed(2)}deg) rotateY(${(nx * ampY).toFixed(2)}deg) translateY(${isLogin ? -1 : -2}px)`;
-      }
-      const card = e.target && e.target.closest ? e.target.closest(".spotlight-card") : null;
-      if (!card) return;
-      const rect = card.getBoundingClientRect();
-      card.style.setProperty("--mx", (e.clientX - rect.left).toFixed(0) + "px");
-      card.style.setProperty("--my", (e.clientY - rect.top).toFixed(0) + "px");
+      pendingPtrEvent = e;
+      if (ptrMoveRaf || typeof requestAnimationFrame !== "function") return;
+      ptrMoveRaf = requestAnimationFrame(() => {
+        ptrMoveRaf = 0;
+        const ev = pendingPtrEvent;
+        if (!ev) return;
+        const tiltEl = ev.target && ev.target.closest ? ev.target.closest("[data-tilt3d]") : null;
+        if (tiltEl) {
+          const r = tiltEl.getBoundingClientRect();
+          const nx = (ev.clientX - r.left) / Math.max(1, r.width) - 0.5;
+          const ny = (ev.clientY - r.top) / Math.max(1, r.height) - 0.5;
+          const isLogin = tiltEl.classList && tiltEl.classList.contains("login-card");
+          const ampX = isLogin ? 1.8 : 6.0;
+          const ampY = isLogin ? 2.2 : 8.0;
+          tiltEl.style.setProperty("--hx", (((ev.clientX - r.left) / Math.max(1, r.width)) * 100).toFixed(0) + "%");
+          tiltEl.style.setProperty("--hy", (((ev.clientY - r.top) / Math.max(1, r.height)) * 100).toFixed(0) + "%");
+          tiltEl.style.transform = `perspective(1100px) rotateX(${(-ny * ampX).toFixed(2)}deg) rotateY(${(nx * ampY).toFixed(2)}deg) translateY(${isLogin ? -1 : -2}px)`;
+        }
+        const card = ev.target && ev.target.closest ? ev.target.closest(".spotlight-card") : null;
+        if (!card) return;
+        const rect = card.getBoundingClientRect();
+        card.style.setProperty("--mx", (ev.clientX - rect.left).toFixed(0) + "px");
+        card.style.setProperty("--my", (ev.clientY - rect.top).toFixed(0) + "px");
+      });
     }, { passive: true });
     document.addEventListener("pointerout", (e) => {
       const tiltEl = e.target && e.target.closest ? e.target.closest("[data-tilt3d]") : null;
@@ -6225,7 +6810,7 @@
       }
     }, { passive: true });
     // Smooth hand-guided touch swipe between portal views, modal sheets & mobile palette drawer
-    const VIEW_ORDER = ["home", "mistakes", "analytics", "tools", "blueprint"];
+    const VIEW_ORDER = ["home", "mistakes", "reminders", "analytics", "tools", "blueprint"];
     const pMain = document.querySelector("#portal-shell .portal-main");
     if (pMain) {
       let dragStartX = null, dragStartY = null, dragDx = 0, dragActive = false, dragEl = null;
@@ -6372,8 +6957,8 @@
       launchMock(id, false);
     });
     document.getElementById("backup-export-btn").addEventListener("click", () => {
-      const backup = { exportedAt: new Date().toISOString(), settings, history, mistakes, bookmarks, targetScores, sessions };
-      downloadFile("mphc-portal-backup.json", JSON.stringify(backup, null, 2), "application/json");
+      const backup = { exportedAt: new Date().toISOString(), settings, history, mistakes, bookmarks, targetScores, sessions, reminders };
+      downloadFile("mockpulse-portal-backup.json", JSON.stringify(backup, null, 2), "application/json");
     });
     document.getElementById("backup-import-input").addEventListener("change", async (e) => {
       const f = e.target.files && e.target.files[0];
@@ -6386,6 +6971,7 @@
         if (data.bookmarks && typeof data.bookmarks === "object") { bookmarks = data.bookmarks; saveJson(STORE.bookmarks, bookmarks); }
         if (Array.isArray(data.targetScores) && data.targetScores.length === 5) { targetScores = data.targetScores; saveJson(STORE.targets, targetScores); }
         if (data.sessions && typeof data.sessions === "object") { sessions = data.sessions; saveJson(STORE.sessions, sessions); }
+        if (Array.isArray(data.reminders)) { reminders = data.reminders; saveJson(STORE.reminders, reminders); }
         applyTheme(settings.theme);
         applyLanguage(settings.lang);
         toast("Backup restored!");
@@ -7290,7 +7876,7 @@
       ctx.fillText(`Generated: ${new Date().toLocaleDateString()} • Independent Practice Portal`, 112, 1204);
       ctx.fillStyle = "#256b4d";
       ctx.font = "800 20px system-ui, -apple-system, sans-serif";
-      ctx.fillText("GloomyTech by Pulak", 760, 1204);
+      ctx.fillText("MockPulse by Pulak", 760, 1204);
       cvs.toBlob((blob) => {
         if (!blob) return toast("Could not generate PNG");
         const url = URL.createObjectURL(blob);
@@ -7390,7 +7976,7 @@
     const countEl = document.getElementById("puppy-star-count");
     let w = 800, h = 58, dpr = 1;
     const size = () => {
-      dpr = Math.min(2, window.devicePixelRatio || 1);
+      dpr = Math.min(1.5, window.devicePixelRatio || 1);
       w = Math.max(300, window.innerWidth || 800);
       const laneEl = document.getElementById("puppy-lane");
       const cssH = (laneEl && laneEl.clientHeight) || 58;
@@ -7452,10 +8038,14 @@
     const drawStar = (x, y, r, color, rot) => {
       ctx.save();
       ctx.translate(x, y);
+      ctx.globalAlpha = 0.25;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.55, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
       ctx.rotate(rot);
       ctx.fillStyle = color;
-      ctx.shadowColor = color;
-      ctx.shadowBlur = 8;
       ctx.beginPath();
       for (let i = 0; i < 8; i++) {
         const ang = (i * Math.PI) / 4;
@@ -9003,10 +9593,13 @@
     const ctx = cvs.getContext("2d");
     const LOGICAL_W = 168;
     const LOGICAL_H = 182;
+    let lastCw = 0, lastCh = 0;
     const size = () => {
-      const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+      const dpr = Math.min(1.5, window.devicePixelRatio || 1);
       const cw = Math.max(88, cvs.clientWidth || LOGICAL_W);
       const ch = Math.max(96, cvs.clientHeight || LOGICAL_H);
+      lastCw = cw;
+      lastCh = ch;
       const tw = Math.round(cw * dpr);
       const th = Math.round(ch * dpr);
       if (cvs.width !== tw || cvs.height !== th) {
@@ -9043,8 +9636,6 @@
       ctx.translate(cx, cy);
       ctx.rotate(rot);
       ctx.strokeStyle = color;
-      ctx.shadowColor = color;
-      ctx.shadowBlur = 12;
       ctx.globalAlpha = alpha;
       ctx.lineWidth = width;
       if (dash && ctx.setLineDash) ctx.setLineDash(dash);
@@ -9071,12 +9662,16 @@
       ctx.restore();
     };
 
-    const tick = () => {
+    let lastCoachTs = 0;
+    const tick = (ts) => {
       const sb = document.getElementById("study-buddy");
-      if (sb && !sb.classList.contains("hidden") && !buddyMin) {
-        size();
+      const nowTs = ts || Date.now();
+      const stepMs = buddyIsSpeaking ? 20 : 40;
+      if (sb && !sb.classList.contains("hidden") && !buddyMin && (nowTs - lastCoachTs >= stepMs)) {
+        lastCoachTs = nowTs;
+        if (cvs.clientWidth && (cvs.clientWidth !== lastCw || cvs.clientHeight !== lastCh)) size();
         ctx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
-        t += buddyIsSpeaking ? 0.068 : 0.036;
+        t += buddyIsSpeaking ? 0.08 : 0.065;
 
         const now = Date.now();
         const activeMood = buddyIsSpeaking

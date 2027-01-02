@@ -1,13 +1,13 @@
 {
-  "name": "MPHC AG-3 / Steno CBT Portal",
-  "short_name": "MPHC CBT",
-  "description": "Bilingual (EN | हिंदी) MPHC District Court AG-3 & Stenographer Prelims CBT test series, flashcards, typing lab, and analytics.",
+  "name": "MockPulse — All-Exam CBT & Mock Hub",
+  "short_name": "MockPulse",
+  "description": "Bilingual (EN | हिंदी) All-India Competitive & MPHC District Court CBT test series, Apple-style study reminders, flashcards, typing lab, and analytics.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#f1f6f3",
-  "theme_color": "#256b4d",
+  "theme_color": "#0d9488",
   "categories": ["education", "productivity"],
   "icons": [
     {
