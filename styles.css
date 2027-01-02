@@ -6775,6 +6775,40 @@ html[data-widgets="min"] body.in-exam .study-buddy.coach-upper-right {
 }
 .bp-status-dot.scolding { background: var(--danger); box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.22); }
 .bp-status-dot.warning { background: var(--warning); box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22); }
+.bp-voice-status {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 9px;
+  border-radius: 12px;
+  background: var(--glass-bg-soft);
+  border: 1px solid var(--glass-border-outer);
+}
+.bp-voice-badge {
+  font-size: 0.69rem;
+  font-weight: 800;
+  color: var(--primary);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bp-voice-select {
+  width: 100%;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 5px 8px;
+  border-radius: 9px !important;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+html[data-coach-persona="mikasa"] .gojo-sixeyes-glint {
+  background: radial-gradient(circle at 52% 38%, rgba(251, 113, 133, 0.34), transparent 46%);
+}
+html[data-coach-persona="mikasa"] .gojo-glass-gloss {
+  background: linear-gradient(140deg, rgba(255, 255, 255, 0.38) 0%, transparent 45%, rgba(244, 63, 94, 0.16) 100%);
+}
 .bp-controls {
   display: flex;
   align-items: center;
@@ -7819,20 +7853,68 @@ html.is-tablet-desktop .portal-study-buddy {
 html.is-tablet-desktop:not([data-motion="off"]) .portal-fx-canvas,
 html.is-tablet-desktop:not([data-motion="off"]) .portal-ambient {
   display: block !important;
-  opacity: 0.85 !important;
+  opacity: 0.92 !important;
+}
+html.is-tablet-desktop .portal-main {
+  padding: 20px 24px 86px !important;
 }
 html.is-tablet-desktop .hero-card,
 html.is-tablet-desktop .hero-card.hero-card-minimal {
   display: grid !important;
-  grid-template-columns: minmax(0, 1.15fr) minmax(260px, 0.85fr) !important;
+  grid-template-columns: minmax(0, 1.15fr) minmax(245px, 0.85fr) !important;
   gap: 20px !important;
   padding: 22px 24px !important;
 }
+html.is-tablet-desktop .hero-art-frame { max-height: 290px !important; }
 html.is-tablet-desktop .level-track-grid {
   display: grid !important;
   grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
   gap: 12px !important;
 }
+html.is-tablet-desktop .interactive-deck {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr) !important;
+  gap: 16px !important;
+}
+html.is-tablet-desktop .qotd-opts {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+}
+html.is-tablet-desktop .studio-grid-3 {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 14px !important;
+}
+html.is-tablet-desktop .studio-grid-3 .ambient-card { grid-column: auto !important; }
+html.is-tablet-desktop .charts-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 16px !important;
+}
+html.is-tablet-desktop .score-hero {
+  grid-template-columns: auto minmax(0, 1fr) !important;
+  text-align: left !important;
+  justify-items: start !important;
+}
+html.is-tablet-desktop .score-actions { justify-content: flex-start !important; }
+html.is-tablet-desktop .exams-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+/* Prevent tablet viewports <= 760px from collapsing desktop modals into phone bottom-sheets */
+html.is-tablet-desktop .modal-overlay {
+  align-items: center !important;
+  padding: 20px !important;
+}
+html.is-tablet-desktop .modal-box {
+  margin: auto !important;
+  border-radius: 24px !important;
+  max-height: 88vh !important;
+}
+html.is-tablet-desktop .modal-head {
+  padding-top: 14px !important;
+}
+html.is-tablet-desktop .modal-head::before { display: none !important; }
 html.is-tablet-desktop .sectional-strip {
   display: grid !important;
   grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
@@ -7876,6 +7958,32 @@ html.is-tablet-desktop .header-controls {
   -webkit-overflow-scrolling: touch;
 }
 html.is-tablet-desktop .header-controls::-webkit-scrollbar { display: none; }
+@media (min-width: 1020px) {
+  html.is-tablet-desktop .header-inner {
+    flex-wrap: nowrap !important;
+    padding: 8px 14px !important;
+    gap: 8px !important;
+  }
+  html.is-tablet-desktop .portal-header .portal-nav {
+    flex: 1 1 0% !important;
+    min-width: 0 !important;
+    flex-wrap: nowrap !important;
+  }
+  html.is-tablet-desktop .portal-header .nav-pill {
+    padding: 5px 8px !important;
+    font-size: 0.76rem !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+  }
+  html.is-tablet-desktop .exam-picker-btn { max-width: 138px !important; }
+  html.is-tablet-desktop .brand-sub { display: none !important; }
+  html.is-tablet-desktop .header-controls {
+    width: auto !important;
+    flex: 0 0 auto !important;
+    border-top: none !important;
+    padding-top: 0 !important;
+  }
+}
 html.is-tablet-desktop .hoodie-buddy-canvas {
   width: 132px !important;
   height: 144px !important;
@@ -7883,11 +7991,24 @@ html.is-tablet-desktop .hoodie-buddy-canvas {
 html.is-tablet-desktop[data-widgets="min"] .puppy-lane { height: 42px !important; }
 html.is-tablet-desktop[data-widgets="min"] .portal-study-buddy { bottom: calc(46px + env(safe-area-inset-bottom)) !important; }
 
-/* Tablet portrait narrow edge guard (e.g. 600–740px Realme Pad portrait) */
-@media (max-width: 740px) {
+/* Portrait medium tablets (540px–839px) retain desktop multi-column proportions without mobile stacking */
+@media (max-width: 839px) {
+  html.is-tablet-desktop .studio-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  html.is-tablet-desktop .studio-grid-3 .ambient-card { grid-column: 1 / -1 !important; }
+}
+@media (max-width: 739px) {
+  html.is-tablet-desktop .interactive-deck {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr) !important;
+    gap: 12px !important;
+  }
+  html.is-tablet-desktop .charts-grid {
+    grid-template-columns: 1fr !important;
+  }
   html.is-tablet-desktop .hero-card,
   html.is-tablet-desktop .hero-card.hero-card-minimal {
-    grid-template-columns: minmax(0, 1.05fr) minmax(210px, 0.95fr) !important;
+    grid-template-columns: minmax(0, 1.05fr) minmax(200px, 0.95fr) !important;
     gap: 14px !important;
     padding: 18px !important;
   }
@@ -7904,25 +8025,24 @@ html.is-tablet-desktop[data-widgets="min"] .portal-study-buddy { bottom: calc(46
   html.is-tablet-desktop .sd-name { font-size: 0.72rem !important; }
   html.is-tablet-desktop .sd-meta { font-size: 0.64rem !important; }
   html.is-tablet-desktop .mock-card.mock-row {
-    grid-template-columns: minmax(0, 1fr) auto !important;
+    grid-template-columns: minmax(0, 1.35fr) minmax(120px, 0.65fr) auto !important;
     gap: 10px !important;
   }
-  html.is-tablet-desktop .mr-status { grid-column: 1 / -1; }
   html.is-tablet-desktop .login-card {
-    grid-template-columns: minmax(0, 0.76fr) minmax(0, 1.24fr) !important;
+    grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr) !important;
   }
   html.is-tablet-desktop .login-art { min-height: 360px !important; }
   html.is-tablet-desktop .login-art-caption h2 { font-size: 1.08rem !important; }
 }
 
-/* Landscape & 760px+ tablets get desktop docked exam palette sidebar */
-@media (min-width: 760px) {
+/* Landscape & 680px+ tablets get full desktop docked 2-column exam sidebar */
+@media (min-width: 680px) {
   html.is-tablet-desktop body.in-exam:not(.coach-min) .exam-shell,
   html.is-tablet-desktop body.in-exam.coach-min .exam-shell {
     padding-top: 18px !important;
   }
   html.is-tablet-desktop .exam-shell {
-    grid-template-columns: minmax(0, 1fr) 286px !important;
+    grid-template-columns: minmax(0, 1fr) 268px !important;
     gap: 16px !important;
   }
   html.is-tablet-desktop .mobile-pal-btn,
@@ -7949,7 +8069,12 @@ html.is-tablet-desktop[data-widgets="min"] .portal-study-buddy { bottom: calc(46
     max-height: calc(100vh - 178px);
   }
 }
-@media (max-width: 759px) {
+@media (min-width: 900px) {
+  html.is-tablet-desktop .exam-shell {
+    grid-template-columns: minmax(0, 1fr) 286px !important;
+  }
+}
+@media (max-width: 679px) {
   html.is-tablet-desktop body.in-exam:not(.coach-min) .exam-shell {
     padding-top: 150px !important;
   }

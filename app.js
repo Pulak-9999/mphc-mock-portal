@@ -39,8 +39,9 @@
     motion: true,
     sound: true,
     fontScale: "md", // "sm" | "md" | "lg"
-    avatar: "male", // "male" | "female"
+    avatar: "male", // "male" (Gojo) | "female" (Mikasa)
     buddyVoice: true,
+    buddyVoiceName: "", // "" = auto neural gender-matched voice | or explicit voiceURI/name
     buddyLang: "auto", // "auto" | "hi" | "en"
     buddyCoach: true,
     buddyStyle: "kdrama", // "kdrama" (Six Eyes Blue) | "light" (Reversal Red) | "cyber" (Hollow Purple)
@@ -1226,16 +1227,16 @@
 
   // ─── Interactive HiDPI Canvas Particle & Firefly Engine (Front Page Only) ───
   function getFxPalette(theme) {
-    if (theme === "royal") return { main: "rgba(218, 175, 55, 0.55)", glow: "rgba(250, 224, 130, 0.4)", shape: "dust" };
-    if (theme === "ocean") return { main: "rgba(56, 189, 248, 0.48)", glow: "rgba(186, 230, 253, 0.42)", shape: "orb" };
-    if (theme === "warm") return { main: "rgba(180, 124, 36, 0.42)", glow: "rgba(251, 211, 141, 0.35)", shape: "dust" };
-    if (theme === "lavender") return { main: "rgba(147, 112, 219, 0.46)", glow: "rgba(233, 213, 255, 0.44)", shape: "spark" };
-    if (theme === "slate") return { main: "rgba(147, 197, 253, 0.65)", glow: "rgba(253, 230, 138, 0.5)", shape: "spark" };
-    if (theme === "obsidian") return { main: "rgba(16, 185, 129, 0.55)", glow: "rgba(45, 212, 191, 0.46)", shape: "spark" };
-    if (theme === "midnight") return { main: "rgba(244, 63, 94, 0.52)", glow: "rgba(251, 113, 133, 0.44)", shape: "spark" };
-    if (theme === "cyber") return { main: "rgba(129, 140, 248, 0.55)", glow: "rgba(56, 189, 248, 0.46)", shape: "spark" };
-    if (theme === "espresso") return { main: "rgba(245, 158, 11, 0.52)", glow: "rgba(251, 191, 36, 0.44)", shape: "dust" };
-    return { main: "rgba(185, 28, 28, 0.28)", glow: "rgba(217, 119, 6, 0.42)", shape: "spark" };
+    if (theme === "royal") return { main: "rgba(218, 175, 55, 0.55)", glow: "rgba(250, 224, 130, 0.45)", accent: "#eab308", meshA: "#1e3a8a", meshB: "#eab308", isDark: false };
+    if (theme === "ocean") return { main: "rgba(56, 189, 248, 0.48)", glow: "rgba(186, 230, 253, 0.45)", accent: "#0284c7", meshA: "#0284c7", meshB: "#06b6d4", isDark: false };
+    if (theme === "warm") return { main: "rgba(180, 124, 36, 0.44)", glow: "rgba(251, 211, 141, 0.38)", accent: "#b45309", meshA: "#9a4e1c", meshB: "#d97706", isDark: false };
+    if (theme === "lavender") return { main: "rgba(147, 112, 219, 0.48)", glow: "rgba(233, 213, 255, 0.44)", accent: "#7c3aed", meshA: "#6d28d9", meshB: "#a855f7", isDark: false };
+    if (theme === "slate") return { main: "rgba(147, 197, 253, 0.65)", glow: "rgba(253, 230, 138, 0.5)", accent: "#38bdf8", meshA: "#3b82f6", meshB: "#38bdf8", isDark: true };
+    if (theme === "obsidian") return { main: "rgba(16, 185, 129, 0.55)", glow: "rgba(45, 212, 191, 0.46)", accent: "#10b981", meshA: "#10b981", meshB: "#2dd4bf", isDark: true };
+    if (theme === "midnight") return { main: "rgba(244, 63, 94, 0.52)", glow: "rgba(251, 113, 133, 0.44)", accent: "#f43f5e", meshA: "#e11d48", meshB: "#fb7185", isDark: true };
+    if (theme === "cyber") return { main: "rgba(129, 140, 248, 0.58)", glow: "rgba(56, 189, 248, 0.48)", accent: "#818cf8", meshA: "#6366f1", meshB: "#38bdf8", isDark: true };
+    if (theme === "espresso") return { main: "rgba(245, 158, 11, 0.52)", glow: "rgba(251, 191, 36, 0.44)", accent: "#f59e0b", meshA: "#d97706", meshB: "#fbbf24", isDark: true };
+    return { main: "rgba(185, 28, 28, 0.34)", glow: "rgba(56, 189, 248, 0.38)", accent: "#b91c1c", meshA: "#0f172a", meshB: "#b91c1c", isDark: false };
   }
   function stopFxCanvas() {
     if (fxRaf && typeof window.cancelAnimationFrame === "function") {
@@ -1253,7 +1254,7 @@
     if (!ctx) return;
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, (window.innerWidth || 1200) < 760 ? 1.5 : 2);
       const w = window.innerWidth || 1200;
       const h = window.innerHeight || 800;
       canvas.width = Math.round(w * dpr);
@@ -1262,23 +1263,71 @@
       return { w, h };
     };
     let dims = resize();
+    window.__MPHC_FX_RESIZE__ = resize;
+
+    // 3D Geometry: faceted crystal octahedron + gem prism vertices & faces
+    const OCTA_V = [
+      [0, -1, 0], [1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1], [0, 1, 0],
+    ];
+    const OCTA_F = [
+      [0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 1],
+      [5, 2, 1], [5, 3, 2], [5, 4, 3], [5, 1, 4],
+    ];
+    const GEM_V = [
+      [0, -1.25, 0],
+      [0.85, -0.3, 0.45], [-0.45, -0.3, 0.85], [-0.85, -0.3, -0.45], [0.45, -0.3, -0.85],
+      [0.85, 0.3, -0.45], [0.45, 0.3, 0.85], [-0.85, 0.3, 0.45], [-0.45, 0.3, -0.85],
+      [0, 1.25, 0],
+    ];
+    const GEM_F = [
+      [0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 1],
+      [1, 6, 2], [2, 7, 3], [3, 8, 4], [4, 5, 1],
+      [1, 5, 6], [2, 6, 7], [3, 7, 8], [4, 8, 5],
+      [9, 6, 5], [9, 7, 6], [9, 8, 7], [9, 5, 8],
+    ];
+
+    const rotVec3 = (v, rx, ry, rz) => {
+      const cx = Math.cos(rx), sx = Math.sin(rx);
+      const cy = Math.cos(ry), sy = Math.sin(ry);
+      const cz = Math.cos(rz), sz = Math.sin(rz);
+      const y1 = v[1] * cx - v[2] * sx;
+      const z1 = v[1] * sx + v[2] * cx;
+      const x2 = v[0] * cy + z1 * sy;
+      const z2 = -v[0] * sy + z1 * cy;
+      return [x2 * cz - y1 * sz, x2 * sz + y1 * cz, z2];
+    };
+    const hexRgb = (hex) => {
+      const h = String(hex || "#38bdf8").replace("#", "");
+      if (h.length !== 6) return [56, 189, 248];
+      return [parseInt(h.slice(0, 2), 16) || 0, parseInt(h.slice(2, 4), 16) || 0, parseInt(h.slice(4, 6), 16) || 0];
+    };
+
+    // Scroll-scrubbed 3D objects arranged across depth Z corridor
+    const meshes3D = [
+      { bx: -0.40, by: -0.22, bz: 360, size: 78, rx: 0.4, ry: 0.2, vr: 0.0042, kind: "gem", tone: "A" },
+      { bx: 0.42,  by: -0.18, bz: 490, size: 88, rx: 0.8, ry: 1.1, vr: -0.0036, kind: "octa", tone: "B" },
+      { bx: -0.38, by: 0.24,  bz: 640, size: 96, rx: 0.2, ry: 2.0, vr: 0.0032, kind: "octa", tone: "B" },
+      { bx: 0.36,  by: 0.26,  bz: 790, size: 86, rx: 1.2, ry: 0.5, vr: -0.0045, kind: "gem", tone: "A" },
+      { bx: 0.02,  by: -0.34, bz: 920, size: 112, rx: 0.6, ry: 1.7, vr: 0.0028, kind: "gem", tone: "B" },
+    ];
+    const rings3D = [
+      { bx: 0, by: -0.02, bz: 430, r: 290, tiltX: 1.18, tiltY: 0.24, spd: 0.0024, dash: [14, 10], tone: "A" },
+      { bx: 0, by: 0.06,  bz: 580, r: 370, tiltX: 1.32, tiltY: -0.28, spd: -0.0019, dash: [28, 12], tone: "B" },
+      { bx: 0, by: -0.08, bz: 760, r: 440, tiltX: 1.08, tiltY: 0.16, spd: 0.0014, dash: [], tone: "A" },
+    ];
     if (!fxParticles.length) {
-      for (let i = 0; i < 30; i++) {
+      for (let i = 0; i < 40; i++) {
         fxParticles.push({
-          x: Math.random() * dims.w,
-          y: Math.random() * dims.h,
-          vx: (Math.random() - 0.5) * 0.35 + 0.12,
-          vy: 0.25 + Math.random() * 0.45,
-          r: 2 + Math.random() * 3.8,
-          rot: Math.random() * Math.PI * 2,
-          vr: (Math.random() - 0.5) * 0.025,
+          x: (Math.random() - 0.5) * 2.2,
+          y: (Math.random() - 0.5) * 1.8,
+          z: 180 + Math.random() * 760,
+          vz: 0.38 + Math.random() * 0.65,
+          r: 1.6 + Math.random() * 2.8,
           phase: Math.random() * Math.PI * 2,
-          spark: i % 3 === 0,
         });
       }
     }
-    window.__MPHC_FX_RESIZE__ = resize;
-    // Shared full-screen falling star pool (falls from top of background right into the puppy lane!)
+
     const skyColors = ["#f59e0b", "#38bdf8", "#a855f7", "#ec4899", "#eab308"];
     if (!window.__MPHC_SKY_STARS__) {
       const arr = [];
@@ -1296,10 +1345,10 @@
       }
       window.__MPHC_SKY_STARS__ = arr;
     }
+
     const drawSkyStar = (x, y, r, color, rot) => {
       ctx.save();
       ctx.translate(x, y);
-      // Soft falling tail
       const tail = ctx.createLinearGradient(0, -r * 4.2, 0, 0);
       tail.addColorStop(0, "rgba(255,255,255,0)");
       tail.addColorStop(1, color);
@@ -1311,7 +1360,6 @@
       ctx.moveTo(0, -r * 4.2);
       ctx.lineTo(0, 0);
       ctx.stroke();
-      // 4-point twinkling star
       ctx.globalAlpha = 0.88;
       ctx.rotate(rot);
       ctx.fillStyle = color;
@@ -1329,58 +1377,175 @@
       ctx.restore();
     };
 
+    let smoothScrollP = 0;
+    let smoothCamX = 0;
+    let smoothCamY = 0;
+    let phase = 0;
+
     const frame = () => {
       if (settings.motion === false || activeExam) { stopFxCanvas(); return; }
       const w = window.innerWidth || 1200;
       const h = window.innerHeight || 800;
       ctx.clearRect(0, 0, w, h);
+
       const pal = getFxPalette(settings.theme);
-      const tNow = Date.now() * 0.002;
+      const rgbA = hexRgb(pal.meshA);
+      const rgbB = hexRgb(pal.meshB);
+      const docMax = Math.max(1, (document.documentElement.scrollHeight || h * 2) - h);
+      const rawScrollP = Math.max(0, Math.min(1, (window.scrollY || 0) / docMax));
+      smoothScrollP += (rawScrollP - smoothScrollP) * 0.085;
 
-      // Subtle ambient stars and gentle background particles (no cluttered 3D wireframes)
-      for (let i = 0; i < fxParticles.length; i++) {
-        const p = fxParticles[i];
-        const dx = p.x - fxPointer.x;
-        const dy = p.y - fxPointer.y;
-        const distSq = dx * dx + dy * dy;
-        if (distSq < 19600 && distSq > 4) {
-          const push = (140 - Math.sqrt(distSq)) / 140;
-          p.x += (dx / Math.sqrt(distSq)) * push * 1.15;
-          p.y += (dy / Math.sqrt(distSq)) * push * 0.85;
-        }
-        p.x += p.vx + Math.sin(tNow + p.phase) * 0.22;
-        p.y += p.vy;
-        p.rot += p.vr;
-        if (p.y > h + 20) { p.y = -18; p.x = Math.random() * w; }
-        if (p.x > w + 20) p.x = -18;
-        if (p.x < -20) p.x = w + 18;
+      const ptrX = fxPointer.x > -100 ? (fxPointer.x / Math.max(1, w) - 0.5) * 2 : 0;
+      const ptrY = fxPointer.y > -100 ? (fxPointer.y / Math.max(1, h) - 0.5) * 2 : 0;
+      smoothCamX += (ptrX * 68 - smoothCamX) * 0.06;
+      smoothCamY += (ptrY * 44 - smoothCamY) * 0.06;
 
+      phase += 0.014;
+      const cx0 = w * 0.5;
+      const cy0 = h * 0.5;
+      const fov = 560 + smoothScrollP * 90;
+      const travelZ = smoothScrollP * 640;
+      const swirlA = smoothScrollP * Math.PI * 1.45;
+      const lightDir = [0.42, -0.58, 0.70];
+      const darkBoost = pal.isDark ? 1.38 : 0.86;
+
+      // 1. Perspective 3D Architectural Horizon / Spatial Wave Ribbon
+      const cols = w < 640 ? 18 : 26;
+      const rows = 5;
+      for (let rz = 0; rz < rows; rz++) {
+        const zBase = 240 + ((rz * 155 - travelZ * 0.65) % 775 + 775) % 775;
+        const fog = Math.max(0, Math.min(1, 1 - zBase / 960)) * 0.24 * darkBoost;
+        if (fog < 0.015) continue;
         ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.rot);
-        if (p.spark || pal.shape === "spark") {
-          const pulse = 0.45 + 0.55 * Math.sin(tNow * 1.8 + p.phase);
-          ctx.globalAlpha = pulse * 0.55;
-          ctx.fillStyle = pal.glow;
-          ctx.beginPath();
-          ctx.arc(0, 0, p.r * 0.55, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (pal.shape === "petal") {
-          ctx.globalAlpha = 0.55;
-          ctx.fillStyle = pal.main;
-          ctx.beginPath();
-          ctx.ellipse(0, 0, p.r * 1.2, p.r * 0.58, 0, 0, Math.PI * 2);
-          ctx.fill();
-        } else {
-          ctx.globalAlpha = 0.48;
-          ctx.fillStyle = pal.main;
-          ctx.beginPath();
-          ctx.arc(0, 0, p.r * 0.65, 0, Math.PI * 2);
-          ctx.fill();
+        ctx.beginPath();
+        ctx.strokeStyle = `rgba(${rz % 2 ? rgbB[0] : rgbA[0]},${rz % 2 ? rgbB[1] : rgbA[1]},${rz % 2 ? rgbB[2] : rgbA[2]},${fog.toFixed(3)})`;
+        ctx.lineWidth = Math.max(0.8, (fov / (fov + zBase)) * 1.9);
+        for (let ci = 0; ci <= cols; ci++) {
+          const nx = (ci / cols - 0.5) * 2.4;
+          const wx = nx * w * 0.72 - smoothCamX * 0.65;
+          const waveY = h * 0.34 + Math.sin(nx * 2.6 + phase * 1.35 + rz * 0.85 + smoothScrollP * 5.2) * 58
+            + Math.cos(nx * 1.4 - phase * 0.8 + rz) * 26 - smoothCamY * 0.45;
+          const s = fov / (fov + zBase);
+          const sx = cx0 + wx * s;
+          const sy = cy0 + waveY * s;
+          if (ci === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
         }
+        ctx.stroke();
         ctx.restore();
       }
-      // Update & draw full-screen falling stars feeding the puppy lane below
+
+      // 2. Depth-projected 3D Orbital Infinity / Gyroscope Rings reacting to scroll
+      for (let ri = 0; ri < rings3D.length; ri++) {
+        const ring = rings3D[ri];
+        const zShift = ((ring.bz - travelZ) % 820 + 820) % 820 + 180;
+        const s = fov / (fov + zShift);
+        const fog = Math.max(0, Math.min(1, 1 - zShift / 980)) * (pal.isDark ? 0.42 : 0.24);
+        if (fog < 0.02) continue;
+        const col = ring.tone === "A" ? rgbA : rgbB;
+        const rxA = ring.tiltX + smoothScrollP * 0.85 + Math.sin(phase * 0.55 + ri) * 0.14;
+        const ryA = ring.tiltY + phase * ring.spd * 22 + smoothCamX * 0.0025;
+        const segs = 44;
+        ctx.save();
+        ctx.strokeStyle = `rgba(${col[0]},${col[1]},${col[2]},${fog.toFixed(3)})`;
+        ctx.lineWidth = Math.max(1.0, s * 2.1);
+        if (ring.dash.length && ctx.setLineDash) ctx.setLineDash(ring.dash);
+        ctx.beginPath();
+        for (let si = 0; si <= segs; si++) {
+          const ang = (si / segs) * Math.PI * 2;
+          const p3 = rotVec3([Math.cos(ang) * ring.r, Math.sin(ang) * ring.r, 0], rxA, ryA, swirlA * 0.25);
+          const pz = Math.max(40, zShift + p3[2]);
+          const ps = fov / (fov + pz);
+          const sx = cx0 + (p3[0] + ring.bx * w - smoothCamX) * ps;
+          const sy = cy0 + (p3[1] + ring.by * h - smoothCamY) * ps;
+          if (si === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 3. Faceted 3D Polyhedra (Shaded Glass Crystals gliding past camera on scroll)
+      const projectedPolys = [];
+      for (let mi = 0; mi < meshes3D.length; mi++) {
+        const m = meshes3D[mi];
+        const zCur = ((m.bz - travelZ) % 860 + 860) % 860 + 160;
+        const rx = m.rx + phase * m.vr * 45 + smoothScrollP * 2.6 + smoothCamY * 0.003;
+        const ry = m.ry + phase * m.vr * 60 + swirlA + smoothCamX * 0.004;
+        const verts = m.kind === "gem" ? GEM_V : OCTA_V;
+        const faces = m.kind === "gem" ? GEM_F : OCTA_F;
+        const worldX = m.bx * w - smoothCamX * 1.15;
+        const worldY = (m.by + Math.sin(phase * 0.65 + mi) * 0.04) * h - smoothCamY * 0.9;
+        const projV = verts.map((v) => {
+          const rv = rotVec3(v, rx, ry, m.vr * 80 * smoothScrollP);
+          const vz = Math.max(40, zCur + rv[2] * m.size);
+          const s = fov / (fov + vz);
+          return [
+            cx0 + (worldX + rv[0] * m.size) * s,
+            cy0 + (worldY + rv[1] * m.size) * s,
+            rv[0] * m.size, rv[1] * m.size, rv[2] * m.size, vz,
+          ];
+        });
+        const col = m.tone === "A" ? rgbA : rgbB;
+        const fog = Math.max(0, Math.min(1, 1 - zCur / 980));
+        faces.forEach((f) => {
+          const a = projV[f[0]], b = projV[f[1]], c = projV[f[2]];
+          const ux = b[2] - a[2], uy = b[3] - a[3], uz = b[4] - a[4];
+          const vx = c[2] - a[2], vy = c[3] - a[3], vz = c[4] - a[4];
+          let nx = uy * vz - uz * vy;
+          let ny = uz * vx - ux * vz;
+          let nz = ux * vy - uy * vx;
+          const nLen = Math.hypot(nx, ny, nz) || 1;
+          nx /= nLen; ny /= nLen; nz /= nLen;
+          if (nz >= 0.05) return; // back-face cull away from viewer
+          const avgZ = (a[5] + b[5] + c[5]) / 3;
+          const lit = Math.max(0.18, Math.abs(nx * lightDir[0] + ny * lightDir[1] + nz * lightDir[2]));
+          projectedPolys.push({ a, b, c, avgZ, lit, col, fog });
+        });
+      }
+      projectedPolys.sort((p1, p2) => p2.avgZ - p1.avgZ);
+      for (let pi = 0; pi < projectedPolys.length; pi++) {
+        const pf = projectedPolys[pi];
+        const fillA = pf.fog * (0.08 + pf.lit * 0.20) * darkBoost;
+        const edgeA = pf.fog * (0.20 + pf.lit * 0.34) * darkBoost;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(pf.a[0], pf.a[1]);
+        ctx.lineTo(pf.b[0], pf.b[1]);
+        ctx.lineTo(pf.c[0], pf.c[1]);
+        ctx.closePath();
+        ctx.fillStyle = `rgba(${pf.col[0]},${pf.col[1]},${pf.col[2]},${Math.min(0.45, fillA).toFixed(3)})`;
+        ctx.strokeStyle = `rgba(255,255,255,${Math.min(0.45, edgeA * 0.85).toFixed(3)})`;
+        ctx.lineWidth = 0.85;
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 4. Forward-Flying 3D Depth Dust & Pointer Bursts
+      for (let i = 0; i < fxParticles.length; i++) {
+        const p = fxParticles[i];
+        p.z -= p.vz * 1.15;
+        if (p.z < 60) {
+          p.z = 920;
+          p.x = (Math.random() - 0.5) * 2.2;
+          p.y = (Math.random() - 0.5) * 1.8;
+        }
+        const zWarp = ((p.z - travelZ * 0.7) % 860 + 860) % 860 + 60;
+        const s = fov / (fov + zWarp);
+        const sx = cx0 + (p.x * w * 0.58 - smoothCamX * 1.2) * s;
+        const sy = cy0 + (p.y * h * 0.58 - smoothCamY * 1.2) * s;
+        const alpha = Math.max(0, Math.min(0.7, (1 - zWarp / 940) * (0.45 + 0.35 * Math.sin(phase * 2 + p.phase))));
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = i % 2 ? pal.glow : pal.main;
+        ctx.beginPath();
+        ctx.arc(sx, sy, Math.max(0.8, p.r * s * 1.1), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 5. Shared Falling Galaxy Stars feeding bottom Puppy Lane
       const skyStars = window.__MPHC_SKY_STARS__ || [];
       const laneBottom = h + 18;
       for (let i = 0; i < skyStars.length; i++) {
@@ -1771,11 +1936,21 @@
       btn.addEventListener("click", () => {
         const slot = Number(btn.dataset.qotdOpt);
         qotdCurrent.answeredSlot = slot;
+        const ok = slot === q.ans;
+        if (ok) { buddyRightStreak++; buddyWrongStreak = 0; }
+        else { buddyWrongStreak++; buddyRightStreak = 0; }
         markDailyGoal("qotd");
-        playSfx(slot === q.ans ? "chime" : "tap");
+        playSfx(ok ? "chime" : "tap");
         renderQotdBody();
         if (typeof buddyReact === "function") {
-          buddyReact(slot === q.ans ? "correct_answer" : "wrong_answer", { q, source: "qotd", force: true, manual: true });
+          buddyReact(ok ? "correct_answer" : "wrong_answer", {
+            q,
+            source: "qotd",
+            streak: buddyRightStreak,
+            wrongStreak: buddyWrongStreak,
+            force: true,
+            manual: true,
+          });
         }
       });
     });
@@ -2613,11 +2788,30 @@
       ? "assets/study-buddy-male.jpg?v=20270102t"
       : "assets/study-buddy-female.jpg?v=20270102t";
   }
+  function getCoachPersona() {
+    return settings.avatar === "female" ? "mikasa" : "gojo";
+  }
+  function avatarCoachOrbSrc(av) {
+    return (av || settings.avatar) === "female"
+      ? "assets/study-buddy-female.jpg?v=20270102v"
+      : "assets/gloomytech-mark.jpg?v=20270102v";
+  }
   function applyAvatarArt(av) {
-    const pick = av === "male" ? "male" : "female";
+    const pick = av === "female" ? "female" : "male";
+    const persona = pick === "female" ? "mikasa" : "gojo";
     settings.avatar = pick;
+    try { document.documentElement.setAttribute("data-coach-persona", persona); } catch (_) {}
     const bImg = document.getElementById("buddy-avatar-img");
     if (bImg) bImg.src = avatarBuddySrc(pick);
+    const gImg = document.getElementById("gojo-portrait-img");
+    if (gImg) {
+      gImg.src = avatarCoachOrbSrc(pick);
+      gImg.alt = persona === "mikasa" ? "Mikasa Study Coach" : "Gojo Study Coach";
+    }
+    const gWrap = document.getElementById("gojo-orb-wrap");
+    if (gWrap) {
+      gWrap.title = persona === "mikasa" ? "Mikasa Coach — tap to open console" : "Gojo Coach — tap to open console";
+    }
     const lImg = document.getElementById("login-art-img");
     if (lImg) {
       lImg.src = avatarHeroSrc(pick);
@@ -2629,18 +2823,19 @@
     if (hImg) {
       hImg.src = avatarHeroSrc(pick);
       hImg.alt = pick === "male"
-        ? "Male study companion at study desk"
-        : "Female study companion at night study desk";
+        ? "Gojo Scholar companion at study desk"
+        : "Mikasa Vanguard companion at study desk";
     }
     const hTag = document.getElementById("hero-buddy-tag");
     if (hTag) {
       hTag.textContent = pick === "male"
-        ? (settings.lang === "hi" ? "अध्ययन साथी • स्कॉलर" : "Study Companion • Scholar")
-        : (settings.lang === "hi" ? "अध्ययन साथी • फ़ोकस" : "Study Companion • Focus");
+        ? (settings.lang === "hi" ? "अध्ययन साथी • गोजो / स्कॉलर" : "Study Companion • Gojo")
+        : (settings.lang === "hi" ? "अध्ययन साथी • मिकासा / फ़ोकस" : "Study Companion • Mikasa");
     }
     document.querySelectorAll("[data-avatar-pick]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.avatarPick === pick);
     });
+    if (typeof syncBuddyUi === "function") syncBuddyUi();
   }
 
   function applyTheme(theme) {
@@ -2697,16 +2892,22 @@
     try {
       const root = document.documentElement;
       const ua = navigator.userAgent || "";
+      const uadMobile = Boolean(navigator.userAgentData && navigator.userAgentData.mobile === true);
       const touch = (navigator.maxTouchPoints || 0) > 0 || (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
       const sw = (window.screen && window.screen.width) || 0;
       const sh = (window.screen && window.screen.height) || 0;
       const minSide = sw && sh ? Math.min(sw, sh) : 0;
+      const maxSide = sw && sh ? Math.max(sw, sh) : 0;
       const iw = window.innerWidth || 1024;
+      const ih = window.innerHeight || 768;
+      // Phones stay phones even in landscape; tablets (iPadOS + Android Tabs + DPR-scaled tabs) always get Desktop layout!
+      const isPhoneUA = /iPhone|iPod/i.test(ua) || (/Android/i.test(ua) && /Mobile/i.test(ua) && minSide > 0 && minSide < 470);
       const isIPad = /iPad/i.test(ua) || (/Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1);
-      const isAndroidTab = /Android/i.test(ua) && !/Mobile/i.test(ua);
-      const isWideTouch = touch && (minSide >= 520 || iw >= 600) && iw <= 1380;
-      const isTablet = isIPad || isAndroidTab || isWideTouch;
-      const isPhone = !isTablet && iw < 600;
+      const isAndroid = /Android/i.test(ua);
+      const isAndroidTab = (isAndroid && !/Mobile/i.test(ua)) || (/Linux/i.test(ua) && !isAndroid && touch && (navigator.maxTouchPoints || 0) > 1);
+      const isTabletSize = !isPhoneUA && touch && ((minSide >= 470 && maxSide >= 780) || Math.max(iw, ih) >= 820) && (iw >= 500 || isAndroidTab || isIPad);
+      const isTablet = !isPhoneUA && (isIPad || isAndroidTab || isTabletSize || (touch && iw >= 540 && !uadMobile)) && iw <= 1440;
+      const isPhone = !isTablet && (isPhoneUA || iw < 600 || uadMobile);
       root.classList.toggle("is-tablet-desktop", Boolean(isTablet));
       root.classList.toggle("is-phone-mobile", Boolean(isPhone));
       root.setAttribute("data-device", isTablet ? "tablet" : isPhone ? "mobile" : "desktop");
@@ -5945,11 +6146,13 @@
       if (!activeExam && settings.motion !== false && !scrollParallaxRaf && typeof requestAnimationFrame === "function") {
         scrollParallaxRaf = requestAnimationFrame(() => {
           scrollParallaxRaf = 0;
-          const p = Math.min(1, sy / 520);
+          const syNow = window.scrollY || 0;
+          const vh = window.innerHeight || 800;
+          const p = Math.min(1, syNow / 520);
           document.documentElement.style.setProperty("--scroll-depth", p.toFixed(3));
-          document.documentElement.style.setProperty("--scroll-shift", (-sy * 0.14).toFixed(1) + "px");
-          document.documentElement.style.setProperty("--scroll-shift-2", (sy * 0.09).toFixed(1) + "px");
-          const lean = Math.max(-2.4, Math.min(2.4, dy * 0.08));
+          document.documentElement.style.setProperty("--scroll-shift", (-syNow * 0.14).toFixed(1) + "px");
+          document.documentElement.style.setProperty("--scroll-shift-2", (syNow * 0.09).toFixed(1) + "px");
+          const lean = Math.max(-2.6, Math.min(2.6, dy * 0.085));
           document.documentElement.style.setProperty("--scroll-lean", lean.toFixed(2) + "deg");
           if (velResetTimer) clearTimeout(velResetTimer);
           velResetTimer = setTimeout(() => {
@@ -5957,12 +6160,11 @@
           }, 140);
           const hero = document.querySelector("#view-home .hero-card");
           if (hero && currentView === "home") {
-            const ty = Math.min(28, sy * 0.065);
-            const rx = Math.min(5.2, sy * 0.011);
-            const sc = Math.max(0.96, 1 - sy * 0.00012);
-            hero.style.transform = sy > 2 ? `perspective(1100px) translate3d(0, ${ty.toFixed(1)}px, 0) rotateX(${rx.toFixed(2)}deg) scale(${sc.toFixed(4)})` : "";
+            const ty = Math.min(30, syNow * 0.068);
+            const rx = Math.min(5.5, syNow * 0.012);
+            const sc = Math.max(0.955, 1 - syNow * 0.00012);
+            hero.style.transform = syNow > 2 ? `perspective(1100px) translate3d(0, ${ty.toFixed(1)}px, 0) rotateX(${rx.toFixed(2)}deg) scale(${sc.toFixed(4)})` : "";
           }
-          const vh = window.innerHeight || 800;
           document.querySelectorAll("#portal-shell .reveal-on-scroll:not(.is-visible)").forEach((el) => {
             const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
             if (r && r.top < vh - 12) {
@@ -7539,12 +7741,50 @@
     box.scrollTop = box.scrollHeight;
   }
 
+  const MALE_VOICE_RX = /\b(madhur|prabhat|rishi|neel|daniel|arthur|aaron|oliver|ryan|andrew|brian|guy|christopher|eric|roger|steffan|george|alex|david|mark|thomas|james|gordon|liam|connor)\b|\bmale\b|x-(hie|hid|enc|end|gbd|gbb|inm|m\d)\b/i;
+  const FEMALE_VOICE_RX = /\b(swara|lekha|veena|neerja|samantha|ava|aria|jenny|sonia|libby|maisie|karen|kate|moira|tessa|fiona|victoria|zira|heera|kalpana|priya|ananya|susan|hazel|natasha|claire|serena)\b|\bfemale\b|google us english$|google हिन्दी|x-(hia|hif|enf|eng|gba|gbc|f\d)\b/i;
+
+  function detectVoiceGender(v) {
+    const sig = ((v && v.name) || "") + " " + ((v && v.voiceURI) || "");
+    if (MALE_VOICE_RX.test(sig) && !/female/i.test(sig)) return "male";
+    if (FEMALE_VOICE_RX.test(sig)) return "female";
+    return "neutral";
+  }
+
   let cachedSpeechVoices = [];
+  function populateVoiceDropdown() {
+    const sel = document.getElementById("buddy-voice-select");
+    const badge = document.getElementById("buddy-voice-badge");
+    const persona = getCoachPersona();
+    const lang = resolveBuddyLang();
+    const active = pickPreferredVoice(lang);
+    if (badge) {
+      const pName = persona === "mikasa" ? "Mikasa" : "Gojo";
+      badge.textContent = active
+        ? `🎙 ${pName}: ${active.name.replace(/Microsoft |Google |Online \(Natural\) - /gi, "").slice(0, 26)}`
+        : `🎙 ${pName}: Auto Neural`;
+    }
+    if (!sel) return;
+    const list = cachedSpeechVoices.filter((v) => v && /^(hi|en)/i.test(v.lang || "") && scoreSpeechVoice(v, /^hi/i.test(v.lang) ? "hi" : "en") > -150);
+    const cur = settings.buddyVoiceName || "";
+    const autoLabel = persona === "mikasa" ? "Auto — Mikasa (Female Best)" : "Auto — Gojo (Male Best)";
+    sel.innerHTML = `<option value="">${autoLabel}</option>` + list.map((v) => {
+      const g = detectVoiceGender(v);
+      const tag = g === "male" ? "♂" : g === "female" ? "♀" : "•";
+      const val = voiceKey(v);
+      const selAttr = val === cur ? "selected" : "";
+      return `<option value="${escapeHtml(val)}" ${selAttr}>${tag} ${escapeHtml(v.name)} (${escapeHtml(v.lang)})</option>`;
+    }).join("");
+  }
+
   function refreshSpeechVoices() {
     try {
       if ("speechSynthesis" in window) {
         const list = window.speechSynthesis.getVoices();
-        if (list && list.length) cachedSpeechVoices = list.slice();
+        if (list && list.length) {
+          cachedSpeechVoices = list.slice();
+          populateVoiceDropdown();
+        }
       }
     } catch (_) {}
     return cachedSpeechVoices;
@@ -7584,22 +7824,31 @@
     }
     const online = typeof navigator === "undefined" || navigator.onLine !== false;
     if (!online) {
-      // Strictly prefer offline on-device voices when connectivity is unavailable
       score += v.localService !== false ? 120 : -120;
     } else {
-      // Online: prioritize crisp Neural/Google/Online/Siri voices; u.onerror auto-falls back to local
       if (/enhanced|premium|siri|natural|neural|studio|google|online/i.test(name)) score += 95;
       score += v.localService !== false ? 28 : 10;
     }
-    if (/lekha|rishi|daniel|samantha|ava|aria|andrew|brian|ryan|madhur|prabhat|swara|veena|neel/i.test(name)) score += 45;
-    if (/male|daniel|rishi|andrew|brian|ryan|guy|aaron|arthur|oliver|madhur|prabhat|alex/i.test(name)) score += 10;
+    if (/lekha|rishi|daniel|samantha|ava|aria|andrew|brian|ryan|madhur|prabhat|swara|veena|neerja|neel/i.test(name)) score += 45;
+    // Character-strict gender affinity: Male = Gojo, Female = Mikasa
+    const wantGender = getCoachPersona() === "mikasa" ? "female" : "male";
+    const vGender = detectVoiceGender(v);
+    if (vGender === wantGender) score += 220;
+    else if (vGender === "neutral") score += 60;
+    if (/^en[-_]IN/i.test(lang)) score += 18;
     return score;
   }
 
-  function pickPreferredVoice(langCode) {
+  function pickPreferredVoice(langCode, skipUserOverride) {
     if (!("speechSynthesis" in window)) return null;
     const voices = refreshSpeechVoices();
     if (!voices.length) return null;
+    if (!skipUserOverride && settings.buddyVoiceName) {
+      const manualV = voices.find((v) => v && !failedVoiceKeys.has(voiceKey(v)) && voiceKey(v) === settings.buddyVoiceName);
+      if (manualV && (langCode !== "hi" || /^hi[-_]/i.test(manualV.lang || ""))) {
+        return manualV;
+      }
+    }
     let best = null;
     let bestScore = -999;
     for (let i = 0; i < voices.length; i++) {
@@ -7609,22 +7858,77 @@
     return bestScore > 0 ? best : null;
   }
 
+  function getCoachVoiceProfile(chosenVoice, urgent) {
+    const persona = getCoachPersona();
+    const vg = chosenVoice ? detectVoiceGender(chosenVoice) : "neutral";
+    if (persona === "mikasa") {
+      // Mikasa Ackerman: composed, clear, resolute
+      return { pitch: vg === "male" ? 1.12 : 1.03, rate: urgent ? 1.01 : 0.94 };
+    }
+    // Gojo Satoru: effortless, cool, relaxed baritone-tenor cadence
+    return { pitch: vg === "female" ? 0.84 : 0.92, rate: urgent ? 1.03 : 0.97 };
+  }
+
   function hasWorkingHindiVoice() {
-    return Boolean(pickPreferredVoice("hi"));
+    return Boolean(pickPreferredVoice("hi", true));
   }
 
   function normalizeTtsText(raw, langCode) {
+    const hi = langCode === "hi";
     let s = String(raw || "")
       .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, " ")
-      .replace(/[•✦✓✕★☆→←↑↓⏱⌛🎙🎧⚡🔥]/g, " ")
+      .replace(/[•✦✓✕★☆→←↑↓⏱⌛🎙🎧⚡🔥🗡️🛡️]/g, " ")
       .replace(/\s*[—–]\s*/g, ", ")
-      .replace(/\bQotD\b/gi, langCode === "hi" ? "डेली क्विज़" : "Question of the Day")
-      .replace(/\bMPHC\b/g, langCode === "hi" ? "एम पी एच सी" : "M P H C")
-      .replace(/\bMCQs\b/gi, "questions")
-      .replace(/%/g, langCode === "hi" ? " प्रतिशत" : " percent")
-      .replace(/\s{2,}/g, " ")
-      .trim();
-    return s;
+      .replace(/\s+\/\s+/g, hi ? " या " : ", ");
+    const lex = hi ? [
+      [/\bQotD\b/gi, "डेली क्विज़"],
+      [/\bMPHC\b/g, "एम पी एच सी"],
+      [/\bAG-?3\b/gi, "ए जी थ्री"],
+      [/\bPYQs?\b/gi, "पिछले वर्ष के प्रश्न"],
+      [/\bMCQs?\b/gi, "बहुविकल्पीय प्रश्न"],
+      [/\bGK\b/g, "सामान्य ज्ञान"],
+      [/\bGS\b/g, "सामान्य अध्ययन"],
+      [/\bWPM\b/gi, "शब्द प्रति मिनट"],
+      [/म\.प्र\./g, "मध्य प्रदेश"],
+      [/अनु\./g, "अनुच्छेद"],
+      [/प्र\.पु\./g, "प्रश्न पुस्तिका"],
+      [/\+(\d+)\s*\/\s*0/g, "प्लस $1, कोई नकारात्मक अंकन नहीं"],
+      [/−\s*0\.25|-0\.25/g, "माइनस 0 दशमलव 2 5"],
+      [/(\d+)\s*s\b/g, "$1 सेकंड"],
+      [/(\d+)\s*m\b/g, "$1 मिनट"],
+      [/%/g, " प्रतिशत"],
+    ] : [
+      [/\bQotD\b/gi, "Question of the Day"],
+      [/\bMPHC\b/g, "M P H C"],
+      [/\bAG-?3\b/gi, "A G 3"],
+      [/\bPYQs\b/gi, "previous year questions"],
+      [/\bPYQ\b/gi, "previous year question"],
+      [/\bMCQs\b/gi, "questions"],
+      [/\bMCQ\b/gi, "question"],
+      [/\bCrPC\b/gi, "C R P C"],
+      [/\bCPC\b/gi, "C P C"],
+      [/\bIPC\b/gi, "I P C"],
+      [/\bBNSS\b/gi, "B N S S"],
+      [/\bBNS\b/gi, "B N S"],
+      [/\bGK\s*\/\s*GS\b/gi, "G K and G S"],
+      [/\bGK\b/g, "G K"],
+      [/\bM\.P\.\b|\bMP\b/g, "Madhya Pradesh"],
+      [/\bWPM\b/gi, "words per minute"],
+      [/\bArt\.\s*/g, "Article "],
+      [/\bSec\.\s*/g, "Section "],
+      [/\be\.g\.,?/gi, "for example,"],
+      [/\bi\.e\.,?/gi, "that is,"],
+      [/\bvs\.?\b/gi, "versus"],
+      [/\+(\d+)\s*\/\s*0/g, "plus $1, no negative marking"],
+      [/[−-]0\.25/g, "minus 0 point 2 5"],
+      [/\b(\d+)\s*s\b/g, "$1 seconds"],
+      [/\b(\d+)\s*m\b/g, "$1 minutes"],
+      [/%/g, " percent"],
+    ];
+    for (let i = 0; i < lex.length; i++) {
+      s = s.replace(lex[i][0], lex[i][1]);
+    }
+    return s.replace(/\s{2,}/g, " ").trim();
   }
 
   function playGeminiVoiceCue(mood) {
@@ -7749,9 +8053,12 @@
     const txtEl = document.getElementById("buddy-text");
     const tagEl = document.getElementById("buddy-speaker-tag");
     const dotEl = document.getElementById("buddy-mood-dot");
+    const pKey = getCoachPersona();
     if (txtEl) txtEl.textContent = bubbleText;
     if (tagEl) {
-      tagEl.textContent = `🎧 ${langCode === "hi" ? "हिंदी COACH" : "STUDY COACH"}`;
+      tagEl.textContent = pKey === "mikasa"
+        ? `🗡️ MIKASA • ${langCode === "hi" ? "हिंदी COACH" : "VANGUARD COACH"}`
+        : `⚡ GOJO • ${langCode === "hi" ? "हिंदी COACH" : "LIMITLESS COACH"}`;
     }
     if (bubble) {
       bubble.classList.remove("hidden", "mood-scolding", "mood-warning", "mood-happy", "mood-speaking");
@@ -7836,8 +8143,9 @@
           } else {
             u.lang = "en-IN";
           }
-          u.pitch = 1.0;
-          u.rate = buddyMood === "warning" ? 1.01 : 0.96;
+          const vp = getCoachVoiceProfile(chosenVoice, buddyMood === "warning");
+          u.pitch = vp.pitch;
+          u.rate = vp.rate;
           u.volume = 1.0;
 
           if (buddySpeechEndTimer) clearTimeout(buddySpeechEndTimer);
@@ -7917,16 +8225,134 @@
     return arr[buddyDialogSpin % arr.length];
   }
 
+  const COACH_PERSONA_BANK = {
+    gojo: {
+      wrong_answer: [
+        {
+          bubbleHi: "अरे, जल्दबाज़ी कर दी! परीक्षक के ट्रैप शब्द से चूक गए — इस नियम को ध्यान से रिवाइज़ करो।",
+          bubbleHinglish: "Arre, thodi jaldi kar di! Trap word miss ho gaya — explanation dekho aur rule revise karo.",
+          ttsHi: "अरे, जल्दबाज़ी कर दी। परीक्षक के ट्रैप शब्द से चूक गए, इस नियम को ध्यान से रिवाइज़ करो।",
+          en: "Careful—you walked right into the examiner's trap! Even Infinity slows down for tricky words. Check the rule below.",
+          ttsEn: "Careful, you walked right into the trap! Read the rule calmly and lock it in.",
+        },
+        {
+          bubbleHi: "यह विकल्प भ्रामक था — सभी विकल्प ध्यान से पढ़कर सही अवधारणा नोट कर लो।",
+          bubbleHinglish: "Yeh trap option tha! Sare options dhyan se padho aur apna concept pakka karo.",
+          ttsHi: "यह विकल्प भ्रामक था। सभी विकल्प ध्यान से पढ़कर सही अवधारणा पक्की करो।",
+          en: "Missed that decoy! Read all four options twice—sharp eyes spot the twist before clicking.",
+          ttsEn: "Missed that decoy! Read all four options twice, sharp eyes catch the twist.",
+        },
+      ],
+      flippedFromRight: [{
+        bubbleHi: "अरे! तुम्हारा पहला उत्तर बिल्कुल सही था — बिना प्रमाण के विकल्प मत बदला करो।",
+        bubbleHinglish: "Arre! Pehla option bilkul sahi tha — bina pakke logic ke change mat kiya karo.",
+        ttsHi: "अरे, तुम्हारा पहला विकल्प बिल्कुल सही था। बिना पक्के तर्क के उत्तर मत बदलो।",
+        en: "Whoa—your first instinct actually had it! Don't second-guess yourself without proof.",
+        ttsEn: "Whoa, your first instinct actually had it! Don't second-guess yourself without clear proof.",
+      }],
+      correct_answer: [
+        {
+          bubbleHi: "शानदार सटीकता! बिल्कुल निशाने पर — यही लय बनाए रखो।",
+          bubbleHinglish: "Sahi hit! Ekdum crisp accuracy — isi rhythm se aage badho.",
+          ttsHi: "शानदार सटीकता! बिल्कुल सही उत्तर, यही लय बनाए रखो।",
+          en: "Clean hit! Sharp eyes—not even a fraction of a second wasted. Keep that domain steady!",
+          ttsEn: "Clean hit! Sharp eyes. Keep that steady domain going!",
+        },
+        {
+          bubbleHi: "बहुत बढ़िया! सटीक और आत्मविश्वास भरा उत्तर।",
+          bubbleHinglish: "Bahut badhiya! Bilkul solid logic aur accuracy.",
+          ttsHi: "बहुत बढ़िया! बिल्कुल सटीक और आत्मविश्वास भरा उत्तर।",
+          en: "Easy! Clean read, zero hesitation—that's topper sharpness.",
+          ttsEn: "Easy! Clean read, zero hesitation, that is topper sharpness.",
+        },
+      ],
+      slow_question: [
+        {
+          bubbleHi: "अरे, एक ही प्रश्न पर पूरा समय मत लगाओ — इसे मार्क करके आगे बढ़ो!",
+          bubbleHinglish: "Ek hi sawal me mat uljho! Mark for Review dabao aur next easy win par niklo.",
+          ttsHi: "एक ही प्रश्न पर पूरा समय मत लगाओ। इसे मार्क करके तुरंत आगे बढ़ो!",
+          en: "Hey, don't spend your whole Domain on one question! Mark it for review and teleport to the next easy win.",
+          ttsEn: "Hey, don't spend all day on one question! Mark it for review and jump to the next win.",
+        },
+      ],
+      tab_switch: [{
+        bubbleHi: "अरे कहाँ भटके? पूरा ध्यान परीक्षा हॉल की स्क्रीन पर रखो!",
+        bubbleHinglish: "Tab switch mat karo — poora focus screen par rakho!",
+        ttsHi: "ध्यान मत भटकाओ, पूरा ध्यान परीक्षा की स्क्रीन पर रखो।",
+        en: "Eyes back on the paper—don't break your Infinity concentration now!",
+        ttsEn: "Eyes back on the paper! Keep your concentration locked inside the exam hall.",
+      }],
+    },
+    mikasa: {
+      wrong_answer: [
+        {
+          bubbleHi: "रुको, यह विकल्प भ्रामक था। ध्यान मत भटकाओ — नीचे की व्याख्या पढ़कर यह नियम पक्का करो।",
+          bubbleHinglish: "Ruko, yeh option trap tha. Focus mat khona — explanation padhkar is rule ko pakka karo.",
+          ttsHi: "रुको, यह विकल्प भ्रामक था। ध्यान मत भटकाओ, व्याख्या पढ़कर यह नियम अभी पक्का करो।",
+          en: "Wait—that option was a decoy. Don't lose focus. Inspect the keyword in the explanation and lock this rule in.",
+          ttsEn: "Wait, that option was a decoy. Stay focused, read the explanation carefully, and revise this rule.",
+        },
+        {
+          bubbleHi: "यहाँ सटीकता टूटी — नकारात्मक शब्द ध्यान से पढ़ो और इसे दोहराओ।",
+          bubbleHinglish: "Yahan accuracy chooki — negative words dhyan se dekho aur concept revise karo.",
+          ttsHi: "यहाँ सटीकता टूटी है। नकारात्मक शब्द ध्यान से पढ़कर इसे दोबारा दोहराओ।",
+          en: "Precision slipped here. Re-read the cue words carefully and eliminate traps before choosing.",
+          ttsEn: "Precision slipped here. Read the cue words carefully and revise this concept.",
+        },
+      ],
+      flippedFromRight: [{
+        bubbleHi: "तुम्हारा पहला उत्तर सही था। अपनी तैयारी पर भरोसा रखो और बदलाव से पहले जांचो।",
+        bubbleHinglish: "Pehla answer sahi tha. Apni tayyari par bharosa rakho — change karne se pehle check karo.",
+        ttsHi: "तुम्हारा पहला उत्तर बिल्कुल सही था। बदलने से पहले कारण की जांच अवश्य करो।",
+        en: "Your first pick was accurate. Trust your preparation and verify carefully before changing.",
+        ttsEn: "Your first pick was accurate. Trust your preparation before switching options.",
+      }],
+      correct_answer: [
+        {
+          bubbleHi: "सटीक प्रहार। शांत और एकाग्र रहकर इसी तरह आगे बढ़ो।",
+          bubbleHinglish: "Sahi strike! Calm aur focused rehkar aage badho.",
+          ttsHi: "सटीक उत्तर। शांत और एकाग्र रहकर इसी तरह आगे बढ़ो।",
+          en: "Target cleared. Clean reading and resolute focus—keep executing step by step.",
+          ttsEn: "Target cleared. Clean reading and sharp focus, keep executing.",
+        },
+        {
+          bubbleHi: "बिल्कुल सही। यही अनुशासन परीक्षा हॉल में काम आएगा।",
+          bubbleHinglish: "Bilkul sahi. Yahi discipline exam hall me kaam aayega.",
+          ttsHi: "बिल्कुल सही। यही अनुशासन परीक्षा में जीत दिलाएगा।",
+          en: "Spot on. Stay composed and carry that exact precision to the next question.",
+          ttsEn: "Spot on. Stay composed and carry that precision forward.",
+        },
+      ],
+      slow_question: [
+        {
+          bubbleHi: "इस प्रश्न पर बहुत समय निकल रहा है — तुरंत मार्क करके अगले प्रश्न पर बढ़ो।",
+          bubbleHinglish: "Is question par time zyada lag raha hai — mark karo aur turant aage badho.",
+          ttsHi: "इस प्रश्न पर समय अधिक निकल रहा है। इसे मार्क करके तुरंत अगले प्रश्न पर बढ़ो।",
+          en: "Hold on—this question is draining your clock. Mark it for review and move forward immediately.",
+          ttsEn: "Hold on, this question is draining your clock. Mark it and move forward now.",
+        },
+      ],
+      tab_switch: [{
+        bubbleHi: "परीक्षा स्क्रीन से बाहर मत जाओ — अपना ध्यान लक्ष्य पर केंद्रित रखो।",
+        bubbleHinglish: "Exam window se bahar mat jao — apna focus paper par rakhna.",
+        ttsHi: "परीक्षा स्क्रीन पर बने रहो और पूरा ध्यान प्रश्नपत्र पर रखो।",
+        en: "Stay locked inside the exam window. Do not let your focus drift.",
+        ttsEn: "Stay locked inside the exam window. Keep your focus steady.",
+      }],
+    },
+  };
+
   function buddyReact(eventType, ctx) {
     const c = ctx || {};
     const now = Date.now();
-    // Respect brief cooldown on non-forced ambient lines so buddy sounds like a thoughtful friend
     if (!c.force && now - buddyLastSpokenAt < 3200) return;
     buddyLastSpokenAt = now;
 
     const lang = resolveBuddyLang();
     const uiHi = settings.lang === "hi";
     const name = (settings.candidateName || "Friend").split(/\s+/)[0];
+    const persona = getCoachPersona();
+    const pBank = COACH_PERSONA_BANK[persona] || COACH_PERSONA_BANK.gojo;
 
     const pickMsg = (variants) => {
       const item = pickVariant(variants);
@@ -7938,72 +8364,45 @@
     };
 
     if (eventType === "wrong_answer") {
-      // Strictly restricted to Question of the Day (never reveal wrong/right answers in mocks or flashcards)
       if (c.source !== "qotd") return;
-      if (c.flippedFromRight) {
-        const msg = pickMsg([{
-          bubbleHi: "ध्यान दें! आपका पहला विकल्प सही था — बदलने से पहले एक बार दोबारा जाँचें।",
-          bubbleHinglish: "Dhyan dein! Pehla option sahi tha — change karne se pehle ek baar dubara check karein.",
-          ttsHi: "ध्यान दें! आपका पहला विकल्प सही था — बदलने से पहले एक बार दोबारा जांचें और इसे रिवाइज़ करें।",
-          en: "Careful! Your first pick was right—review carefully before switching.",
-          ttsEn: "Careful! Your first pick was actually right. Review carefully before switching.",
-        }]);
-        buddySpeak(msg.bubble, msg.tts, lang, "scolding", { logChat: true, silent: !!c.quietThreshold, manual: !!c.manual });
+      const list = c.flippedFromRight ? pBank.flippedFromRight : pBank.wrong_answer;
+      const msg = pickMsg(list);
+      buddySpeak(msg.bubble, msg.tts, lang, "scolding", { logChat: true, silent: !!c.quietThreshold, manual: !!c.manual });
+      return;
+    }
+
+    if (eventType === "correct_answer") {
+      if (c.source !== "qotd") return;
+      if (c.streak >= 3) {
+        const sMsg = persona === "mikasa"
+          ? {
+              bubbleHi: `लगातार ${c.streak} सही उत्तर! तुम्हारा फ़ोकस अटूट है — ऐसे ही चलते रहो, ${name}।`,
+              bubbleHinglish: `${c.streak} lagatar sahi! Tumhara focus solid hai — aise hi execute karte raho, ${name}.`,
+              ttsHi: `लगातार ${c.streak} सही उत्तर! तुम्हारा फ़ोकस बहुत मज़बूत है, ऐसे ही आगे बढ़ो।`,
+              en: `${c.streak} straight hits! Your focus is unbreakable right now—keep executing, ${name}.`,
+              ttsEn: `${c.streak} straight hits! Your focus is sharp and steady, keep going.`,
+            }
+          : {
+              bubbleHi: `अरे वाह! लगातार ${c.streak} सही उत्तर — लगता है आज तुम पूरे फ़ॉर्म में हो, ${name}!`,
+              bubbleHinglish: `Kya baat hai ${name}! ${c.streak} in a row sahi — aaj full Infinity streak mode ON hai!`,
+              ttsHi: `शानदार ${name}! लगातार ${c.streak} सही उत्तर, आज पूरी रफ़्तार और सटीकता चल रही है!`,
+              en: `${c.streak} straight wins, ${name}! Looks like Six Eyes accuracy is fully awake today!`,
+              ttsEn: `${c.streak} straight wins! Looks like Six Eyes accuracy is wide awake today!`,
+            };
+        const chosen = lang === "hi"
+          ? { bubble: uiHi ? sMsg.bubbleHi : sMsg.bubbleHinglish, tts: sMsg.ttsHi }
+          : { bubble: sMsg.en, tts: sMsg.ttsEn };
+        buddySpeak(chosen.bubble, chosen.tts, lang, "happy", { logChat: true, manual: !!c.manual });
         return;
       }
-      const msg = pickMsg([
-        {
-          bubbleHi: "यह उत्तर सही नहीं है — नीचे दी गई व्याख्या देखें और इस विषय को रिवाइज़ करें।",
-          bubbleHinglish: "Yeh option sahi nahi hai — explanation dekhein aur is topic ko revise karein.",
-          ttsHi: "यह उत्तर सही नहीं है — व्याख्या देखें और इस विषय को रिवाइज़ करें।",
-          en: "Not quite! Review the explanation below and revise this concept.",
-          ttsEn: "Not quite! Check the explanation below and revise this concept.",
-        },
-        {
-          bubbleHi: "यह प्रश्न चूक गया — ट्रैप शब्दों को ध्यान से पढ़ें और नोट करें।",
-          bubbleHinglish: "Yeh question miss ho gaya — trap words dhyan se padhein aur revise karein.",
-          ttsHi: "यह प्रश्न चूक गया — ट्रैप शब्दों को ध्यान से पढ़ें और नोट करें।",
-          en: "Missed this one — watch the trap words carefully and revise it.",
-          ttsEn: "You missed this one. Read the trap words carefully and revise it.",
-        },
-        {
-          bubbleHi: "जल्दबाज़ी से बचें — सभी विकल्प ध्यान से पढ़कर सही अवधारणा रिवाइज़ करें।",
-          bubbleHinglish: "Jaldbaazi na karein — sabhi options dhyan se padhkar concept revise karein.",
-          ttsHi: "जल्दबाज़ी से बचें — सभी विकल्प ध्यान से पढ़कर सही अवधारणा रिवाइज़ करें।",
-          en: "Take a second look — read all options carefully and revise the rule!",
-          ttsEn: "Don't rush! Read all options carefully and revise the rule.",
-        },
-      ]);
-      buddySpeak(msg.bubble, msg.tts, lang, "scolding", { logChat: true, silent: !!c.quietThreshold, manual: !!c.manual });
+      const msg = pickMsg(pBank.correct_answer);
+      buddySpeak(msg.bubble, msg.tts, lang, "happy", { manual: !!c.manual });
       return;
     }
 
     if (eventType === "slow_question") {
       if (activeExam && activeExam.sess.coach === false) return;
-      const msg = pickMsg(c.urgent ? [
-        {
-          bubbleHi: "इस प्रश्न पर समय अधिक हो गया है — इसे मार्क करके आगे बढ़ें!",
-          bubbleHinglish: "Is question par kaafi time ho gaya — mark karke aage badhein!",
-          ttsHi: "इस प्रश्न पर समय अधिक हो गया है — इसे मार्क करके आगे बढ़ें!",
-          en: "Time check! Mark this question for review and move forward.",
-          ttsEn: "Time check! Mark this question for review and keep moving forward.",
-        },
-      ] : [
-        {
-          bubbleHi: "इस प्रश्न पर समय तेज़ी से निकल रहा है — गति बनाए रखें।",
-          bubbleHinglish: "Is question par time tezi se nikal raha hai — pace maintain karein!",
-          ttsHi: "इस प्रश्न पर समय तेज़ी से निकल रहा है — गति बनाए रखें।",
-          en: "Pacing check on this question—stay steady and pick up your pace.",
-          ttsEn: "Pacing alert on this question. Stay steady and pick up the pace.",
-        },
-        {
-          bubbleHi: "एक प्रश्न पर अधिक समय न लगाएँ — समय प्रबंधन का ध्यान रखें।",
-          bubbleHinglish: "Ek question par zyada time na lagayein — time management par dhyan dein!",
-          ttsHi: "एक प्रश्न पर अधिक समय न लगाएँ — समय प्रबंधन का ध्यान रखें।",
-          en: "Avoid getting stuck too long here—keep your exam pace balanced.",
-          ttsEn: "Avoid getting stuck on one question—keep your exam pace balanced.",
-        },
-      ]);
+      const msg = pickMsg(pBank.slow_question);
       buddySpeak(msg.bubble, msg.tts, lang, "warning", { logChat: true });
       return;
     }
@@ -8011,12 +8410,18 @@
     if (eventType === "exam_time_low") {
       if (activeExam && activeExam.sess.coach === false) return;
       const mins = Math.max(1, Math.round((c.leftSec || 300) / 60));
-      const msg = {
-        bubbleHi: c.urgent ? "अंतिम 1 मिनट शेष है — अपने उत्तर सुरक्षित करें!" : `केवल ${mins} मिनट शेष हैं — शांत मन से बचे प्रश्न पूरे करें!`,
-        bubbleHinglish: c.urgent ? "Last 1 minute bacha hai — apne final answers lock karein!" : `Sirf ${mins} minutes bache hain — shaant mann se paper complete karein!`,
-        ttsHi: c.urgent ? "अंतिम एक मिनट शेष है — अपने सभी उत्तर सुरक्षित करें!" : `केवल ${mins} मिनट बचे हैं — शांत मन से शेष प्रश्न पूरे करें।`,
-        en: c.urgent ? "Final minute remaining—lock in your final answers!" : `Only ${mins} minutes left—stay calm and finish strong!`,
-        ttsEn: c.urgent ? "Final minute remaining! Lock in your final answers." : `Only ${mins} minutes left on the clock. Stay calm and finish strong!`,
+      const msg = persona === "mikasa" ? {
+        bubbleHi: c.urgent ? "अंतिम 1 मिनट शेष — बिना घबराए सभी उत्तर सुरक्षित करो!" : `केवल ${mins} मिनट बचे हैं — सटीक रहते हुए शेष प्रश्न पूरे करो।`,
+        bubbleHinglish: c.urgent ? "Last 1 minute bacha hai — shaant rehkar final answers lock karo!" : `Sirf ${mins} minutes bache hain — tezi aur accuracy se finish karo.`,
+        ttsHi: c.urgent ? "अंतिम एक मिनट बचा है। शांत रहकर अपने उत्तर सुरक्षित करो।" : `केवल ${mins} मिनट शेष हैं। शांत और तेज़ गति से बचे प्रश्न पूरे करो।`,
+        en: c.urgent ? "Final minute—stay disciplined and lock every answer!" : `Only ${mins} minutes remaining—keep moving cleanly and finish strong.`,
+        ttsEn: c.urgent ? "Final minute remaining! Stay disciplined and lock in your answers." : `Only ${mins} minutes remaining. Stay composed and finish strong.`,
+      } : {
+        bubbleHi: c.urgent ? "अंतिम 1 मिनट! रिलैक्स रहकर सारे बचे उत्तर लॉक कर दो!" : `बस ${mins} मिनट बचे हैं — शांत दिमाग से फिनिश लाइन पार करो!`,
+        bubbleHinglish: c.urgent ? "Last 1 minute! Chill rehkar bache answers fatafat lock karo!" : `Sirf ${mins} minutes baaki hain — easy finish maaro, panic nahi!`,
+        ttsHi: c.urgent ? "अंतिम एक मिनट बचा है! बिना घबराए अपने बचे उत्तर जल्दी लॉक करो।" : `बस ${mins} मिनट बचे हैं। शांत दिमाग से आसान सवाल पूरे करो।`,
+        en: c.urgent ? "Last 60 seconds! Lock those final answers cleanly—no panic!" : `${mins} minutes left on the clock—cruise smoothly through your marked questions!`,
+        ttsEn: c.urgent ? "Last 60 seconds! Lock your final answers cleanly, no panic." : `${mins} minutes left on the clock. Stay cool and finish strong!`,
       };
       const chosen = lang === "hi"
         ? { bubble: uiHi ? msg.bubbleHi : msg.bubbleHinglish, tts: msg.ttsHi }
@@ -8025,48 +8430,25 @@
       return;
     }
 
-    if (eventType === "correct_answer") {
-      // Strictly restricted to Question of the Day (never spoil answers during mocks)
-      if (c.source !== "qotd") return;
-      const msg = pickMsg([
-        {
-          bubbleHi: "बिल्कुल सही! यही सटीकता और लय बनाए रखें।",
-          bubbleHinglish: "Bilkul sahi! Yahi accuracy aur rhythm banaye rakhein.",
-          ttsHi: "बिल्कुल सही! यही सटीकता और लय बनाए रखें।",
-          en: "Well done! Clean answer—keep that sharp rhythm going.",
-          ttsEn: "Well done! Clean answer—keep that sharp rhythm going.",
-        },
-        {
-          bubbleHi: "बहुत बढ़िया! सटीक उत्तर — अगले प्रश्न के लिए तैयार रहें।",
-          bubbleHinglish: "Bahut badhiya! Ekdum accurate answer — keep going!",
-          ttsHi: "बहुत बढ़िया! बिल्कुल सटीक उत्तर।",
-          en: "Spot on! Clear reading and accurate recall.",
-          ttsEn: "Spot on! Clear reading and accurate recall.",
-        },
-      ]);
-      buddySpeak(msg.bubble, msg.tts, lang, "happy", { manual: !!c.manual });
-      return;
-    }
-
     if (eventType === "tab_switch") {
-      const msg = pickMsg([{
-        bubbleHi: "कृपया परीक्षा स्क्रीन पर बने रहें — पूरा ध्यान प्रश्नपत्र पर रखें।",
-        bubbleHinglish: "Please exam tab par hi rahein — poora focus paper par rakhein.",
-        ttsHi: "कृपया परीक्षा स्क्रीन पर बने रहें — पूरा ध्यान प्रश्नपत्र पर रखें।",
-        en: "Please stay inside the exam hall—keep your focus on the paper.",
-        ttsEn: "Please stay inside the exam hall and keep your focus on the paper.",
-      }]);
+      const msg = pickMsg(pBank.tab_switch);
       buddySpeak(msg.bubble, msg.tts, lang, "scolding", { logChat: true });
       return;
     }
 
     if (eventType === "exam_start") {
-      const msg = pickMsg([{
-        bubbleHi: `शुभकामनाएँ ${name}! शांत मन से प्रश्न पढ़ें, ट्रैप शब्दों का ध्यान रखें और समय संभालें।`,
-        bubbleHinglish: `All the best ${name}! Shaant mann se padhein, trap words par dhyan dein aur pace maintain karein.`,
-        ttsHi: `शुभकामनाएँ ${name}! शांत मन से प्रश्न पढ़ें और समय प्रबंधन के साथ हल करें।`,
-        en: `Best of luck, ${name}! Stay calm, watch for trap words, and pace your attempt cleanly.`,
-        ttsEn: `Best of luck, ${name}! Stay calm, watch for trap words, and keep a steady pace.`,
+      const msg = pickMsg(persona === "mikasa" ? [{
+        bubbleHi: `तैयार हो जाओ ${name}। शांत दिमाग, साफ़ दृष्टि — पहला आसान राउंड जल्दी पूरा करो।`,
+        bubbleHinglish: `Ready raho ${name}. Shaant dimaag aur sharp focus se pehla round clear karo.`,
+        ttsHi: `तैयार हो जाओ ${name}। शांत मन और तेज़ एकाग्रता से हर प्रश्न पढ़कर हल करो।`,
+        en: `Stay disciplined, ${name}. Read cues carefully, clear easy questions fast, and guard your accuracy.`,
+        ttsEn: `Stay disciplined, ${name}. Read cues carefully, clear fast questions first, and protect your accuracy.`,
+      }] : [{
+        bubbleHi: `चलो ${name}, डोमेन ऑन है! मज़े से पेपर सॉल्व करो — बस ट्रैप शब्दों से सावधान रहना।`,
+        bubbleHinglish: `Chalo ${name}, game on! Relax hokar solve karo — bas trap words par nazar rakhna.`,
+        ttsHi: `चलो ${name}, शुरुआत करते हैं। शांत मन से ट्रैप शब्दों को देखते हुए आराम से हल करो।`,
+        en: `Alright ${name}, Domain's up! Stay relaxed, spot those examiner traps early, and dominate this set.`,
+        ttsEn: `Alright ${name}, game on! Stay relaxed, spot the examiner traps early, and have a crisp mock.`,
       }]);
       buddySpeak(msg.bubble, msg.tts, lang, "happy", { logChat: true, manual: !!c.manual });
       return;
@@ -8074,11 +8456,11 @@
 
     if (eventType === "exam_pause") {
       const msg = pickMsg([{
-        bubbleHi: "थोड़ा विश्राम लें, पानी पिएँ और फिर नई ऊर्जा के साथ वापस आएँ।",
-        bubbleHinglish: "Thoda break lein, paani piyein aur phir fresh focus ke saath wapas aayein.",
-        ttsHi: "थोड़ा विश्राम लें, पानी पिएँ और फिर नई ऊर्जा के साथ वापस आएँ।",
-        en: "Quick breather! Sip water and return with fresh focus.",
-        ttsEn: "Take a quick breather, sip some water, and return with fresh focus.",
+        bubbleHi: "थोड़ा विश्राम लो, पानी पियो और फिर नए फोकस के साथ लौटो।",
+        bubbleHinglish: "Chhota break lo, paani piyo aur fresh focus ke saath wapas aao.",
+        ttsHi: "थोड़ा आराम लो, पानी पियो और फिर नई ऊर्जा से शुरू करो।",
+        en: "Quick breather! Sip water, reset your eyes, and jump back fresh.",
+        ttsEn: "Take a quick breather, sip some water, and return fresh.",
       }]);
       buddySpeak(msg.bubble, msg.tts, lang, "thinking", { silent: true });
       return;
@@ -8088,41 +8470,117 @@
       const p = Math.round(Number(c.pct || 0));
       const wr = Number(c.wrong || 0);
       const msg = p >= 75
-        ? pickMsg([{
-            bubbleHi: `उत्कृष्ट ${name}! ${p}% स्कोर प्राप्त हुआ — अब ${wr} गलत प्रश्नों को रिवाइज़ कर लें।`,
-            bubbleHinglish: `Bahut badhiya ${name}! ${p}% score aaya — bas ${wr} galat questions revise kar lein.`,
-            ttsHi: `उत्कृष्ट ${name}! ${p} प्रतिशत स्कोर प्राप्त हुआ — अब गलत प्रश्नों को रिवाइज़ कर लें।`,
-            en: `Strong ${p}% score, ${name}! Review the ${wr} missed items to sharpen your accuracy even further.`,
-            ttsEn: `Strong ${p} percent score, ${name}! Review the ${wr} missed questions to sharpen your accuracy.`,
+        ? pickMsg(persona === "mikasa" ? [{
+            bubbleHi: `मज़बूत प्रदर्शन ${name} — ${p}%। अब ${wr} गलत प्रश्न देखकर अपनी धार और तेज़ करो।`,
+            bubbleHinglish: `Solid ${p}%, ${name}. Ab bas ${wr} galat questions review karke perfection pakdo.`,
+            ttsHi: `मज़बूत स्कोर ${name}, ${p} प्रतिशत। अब ${wr} गलत प्रश्नों को देखकर अपनी धार और तेज़ करो।`,
+            en: `Strong execution, ${name}—${p}%. Review those ${wr} misses so no trap gets past you again.`,
+            ttsEn: `Strong execution, ${name}, ${p} percent. Review those ${wr} misses cleanly.`,
+          }] : [{
+            bubbleHi: `कमाल कर दिया ${name}! ${p}% स्कोर — बस ${wr} गलत सवाल देख लो, रैंक पक्की समझो!`,
+            bubbleHinglish: `Zabardast ${name}! ${p}% aaya — bas woh ${wr} galtiyan check kar lo, top form chal raha hai!`,
+            ttsHi: `कमाल कर दिया ${name}! ${p} प्रतिशत स्कोर मिला। बस इन ${wr} सवालों की समीक्षा कर लो।`,
+            en: `Whoa, ${p}%, ${name}! Clean sweep—inspect those ${wr} misses and you're basically untouchable!`,
+            ttsEn: `Awesome ${p} percent, ${name}! Check those ${wr} misses and you'll be unbeatable.`,
           }])
-        : pickMsg([{
-            bubbleHi: `${p}% स्कोर रहा — ${wr} गलत प्रश्नों को मिस्टेक नोटबुक से रिवाइज़ करें, अगली बार और बेहतर होगा।`,
-            bubbleHinglish: `${p}% score raha — ${wr} galat questions ko Mistake Notebook se revise karein, score zaroor badhega.`,
-            ttsHi: `${p} प्रतिशत स्कोर रहा — कोई बात नहीं, ${wr} गलत प्रश्नों को मिस्टेक नोटबुक से रिवाइज़ करें।`,
-            en: `Completed at ${p}% (${wr} wrong). Review those missed concepts in your Mistake Notebook to boost your next attempt.`,
-            ttsEn: `You finished at ${p} percent with ${wr} wrong. Review those concepts in your Mistake Notebook to improve quickly.`,
+        : pickMsg(persona === "mikasa" ? [{
+            bubbleHi: `${p}% स्कोर रहा। घबराना नहीं — मिस्टेक नोटबुक से ${wr} प्रश्न सुधारकर दुबारा कोशिश करो।`,
+            bubbleHinglish: `${p}% score raha. Himmat rakho — Mistake Notebook se ${wr} traps revise karke wapas aao.`,
+            ttsHi: `${p} प्रतिशत स्कोर रहा। हिम्मत रखो, मिस्टेक नोटबुक से इन ${wr} प्रश्नों को पक्का करो।`,
+            en: `${p}% with ${wr} wrong. Do not back down—drill those missed concepts in Mistake Notebook and raise your floor.`,
+            ttsEn: `${p} percent with ${wr} wrong. Drill those missed concepts in your Mistake Notebook right away.`,
+          }] : [{
+            bubbleHi: `${p}% रहा — कोई टेंशन नहीं! ये ${wr} गलत प्रश्न सीख लिए तो अगले मॉक में स्कोर अपने-आप उड़ेगा।`,
+            bubbleHinglish: `${p}% score raha — tension mat lo! Yeh ${wr} traps samajh lo, next attempt me pakka jump aayega.`,
+            ttsHi: `${p} प्रतिशत रहा, कोई चिंता नहीं। इन ${wr} प्रश्नों को रिवाइज़ करो, अगले मॉक में बड़ा सुधार होगा।`,
+            en: `Landed at ${p}% (${wr} misses). No stress—turn those misses into XP in Mistake Notebook and watch your next score jump!`,
+            ttsEn: `Landed at ${p} percent with ${wr} misses. Turn those misses into XP in Mistake Notebook!`,
           }]);
       buddySpeak(msg.bubble, msg.tts, lang, p >= 75 ? "happy" : "scolding", { logChat: true });
       return;
     }
 
     if (eventType === "portal_greet") {
-      const msg = pickMsg([{
-        bubbleHi: `नमस्ते ${name}! आइए आज का अभ्यास लक्ष्य पूरा करें — किस मॉक से शुरुआत करें?`,
-        bubbleHinglish: `Hello ${name}! Chaliye aaj ka target complete karte hain — kis mock se shuru karein?`,
-        ttsHi: `नमस्ते ${name}! आइए आज का अभ्यास लक्ष्य पूरा करें — किस मॉक से शुरुआत करें?`,
-        en: `Hello ${name}! Ready for a focused practice session? Open Coach anytime for tips.`,
-        ttsEn: `Hello ${name}! Ready for a focused practice session? Open Coach anytime.`,
+      const msg = pickMsg(persona === "mikasa" ? [{
+        bubbleHi: `नमस्ते ${name}, मैं मिकासा हूँ। आज का अभ्यास लक्ष्य तय करें — किस मॉक से शुरू करना है?`,
+        bubbleHinglish: `Hello ${name}, Mikasa here. Aaj ka target set karte hain — kaunsa mock shuru karein?`,
+        ttsHi: `नमस्ते ${name}, मैं मिकासा हूँ। चलिए आज का लक्ष्य शुरू करते हैं।`,
+        en: `Mikasa ready, ${name}. Lock your focus and pick today's mock.`,
+        ttsEn: `Mikasa ready, ${name}. Lock your focus and pick today's mock.`,
+      }] : [{
+        bubbleHi: `यो ${name}! मैं गोजो हूँ — चलो आज मॉक में फुल स्कोर की तैयारी करते हैं!`,
+        bubbleHinglish: `Yo ${name}! Gojo ready hai — chalo aaj mock phodte hain!`,
+        ttsHi: `नमस्ते ${name}! मैं गोजो हूँ — चलिए आज पूरे आत्मविश्वास से अभ्यास करते हैं।`,
+        en: `Yo ${name}! Gojo here—tap me anytime for strategy, shortcuts, or QotD coaching.`,
+        ttsEn: `Yo ${name}! Gojo here, tap me anytime for shortcuts, MP GK, or coaching.`,
       }]);
       buddySpeak(msg.bubble, msg.tts, lang, "happy", { silent: !c.speakGreet, logChat: true });
       return;
     }
 
-    // Default rotating study tip
     const tips = getBuddyTips();
     const tipTxt = tips[buddyTipIdx % tips.length];
     buddySpeak(tipTxt, tipTxt, lang, "thinking", { logChat: false, manual: !!c.manual, silent: !c.manual });
   }
+
+  const COACH_KNOWLEDGE_BASE = [
+    {
+      rx: /cutoff|cut.?off|safe|score.?plan|time.?split|budget|strategy|blueprint|120/i,
+      mood: "happy",
+      replyHi: "MPHC प्रारंभिक रणनीति: 100 अंक (120 मिनट, शून्य नेगेटिव मार्किंग)! सुरक्षित कटऑफ लक्ष्य 82–88। समय बँटवारा: GK 10m, हिंदी 10m, अंग्रेजी 10m, कंप्यूटर 10m, गणित/तर्क 55m + 25m बफ़र। कोई भी प्रश्न खाली न छोड़ें!",
+      replyHinglish: "MPHC Cutoff Target: 82–88/100 (Zero Negative Marking!). Time Split (120m): GK 10m + Hindi 10m + English 10m + Computer 10m + Maths 55m + 25m Review. Koi bhi Q khali mat chhodo!",
+      replyEn: "MPHC Safe Target is 82–88 out of 100 with NO negative marking (+1/0)! Optimal 120m split: GK 10m, Hindi 10m, English 10m, Computer 10m, Maths & Reasoning 55m, plus 25m review buffer. Attempt all 100!",
+    },
+    {
+      rx: /mp.?gk|madhya|jabalpur|narmada|high.?court|indore|gwalior|state|bhopal/i,
+      mood: "happy",
+      replyHi: "म.प्र. सामान्य ज्ञान क्विक पैक: म.प्र. हाई कोर्ट स्थापना 1 नवंबर 1956 (मुख्य पीठ जबलपुर; खंडपीठ इंदौर व ग्वालियर, 1968)। अनुच्छेद 214–231 उच्च न्यायालय। नर्मदा (अमरकंटक), कूनो व कान्हा राष्ट्रीय उद्यान, भीमबेटका और सांची स्तूप पक्के करें।",
+      replyHinglish: "MP GK Vault: MP High Court estab. 1 Nov 1956 (Principal Seat: Jabalpur; Benches: Indore & Gwalior 1968). Articles 214–231 cover High Courts! Revise Narmada origin Amarkantak, Kuno, Kanha, Khajuraho & Sanchi.",
+      replyEn: "MP GK Key Facts: MP High Court (Nov 1, 1956) Principal Seat is Jabalpur with Benches at Indore & Gwalior (est. 1968). Articles 214–231 cover High Courts. Revise Narmada rivers, Kanha/Kuno parks, and UNESCO heritage sites!",
+    },
+    {
+      rx: /polity|constit|article|writ|fundamental|dpsp|president|governor|parliament/i,
+      mood: "thinking",
+      replyHi: "संविधान शॉर्टकट: भाग-3 (अनु. 12–35 मूल अधिकार), अनु. 32 संवैधानिक उपचार व 5 रिट (बंदी प्रत्यक्षीकरण, परमादेश, प्रतिषेध, उत्प्रेषण, अधिकार पृच्छा), अनु. 226 उच्च न्यायालय की रिट शक्ति, अनु. 368 संशोधन प्रक्रिया।",
+      replyHinglish: "Polity Shortcut: Fundamental Rights Art 12–35, Writ Jurisdiction Art 32 (SC) & Art 226 (HC — wider than SC!), DPSP Art 36–51, Fundamental Duties Art 51A (42nd Amendment 1976), Amendment Art 368.",
+      replyEn: "Polity Cheat Code: Fundamental Rights Art. 12–35; Supreme Court writs under Art. 32 & High Court writs under Art. 226 (broader scope!); DPSP Art. 36–51; Fundamental Duties Art. 51A; Amendment Art. 368.",
+    },
+    {
+      rx: /hindi|samas|sandhi|alankar|vartani|paryay|vilom|muhav|हिंदी|समास|संधि|अलंकार/i,
+      mood: "happy",
+      replyHi: "हिंदी स्कोर बूस्टर: 6 समास ट्रिक — अव्ययीभाव (पहला पद उपसर्ग/अव्यय), तत्पुरुष (कारक चिन्ह लोप), कर्मधारय (विशेषण-विशेष्य), द्विगु (प्रथम पद संख्यावाची), द्वंद्व (और/या लोप), बहुव्रीहि (तीसरा अर्थ)। वर्तनी में 'उज्ज्वल', 'कवयित्री', 'आशीर्वाद' और 'अहल्या' ज़रूर देखें।",
+      replyHinglish: "Hindi Booster: 6 Samas — Avyayibhav (prefix), Tatpurush (karak case), Karmadharaya (adjective-noun), Dwigu (number first e.g. Chauraha), Dwandwa (aur/or e.g. Mata-Pita), Bahuvrihi (3rd meaning e.g. Dashanan). Vartani traps: Ujjwal, Kavayitri, Ashirwad!",
+      replyEn: "Hindi Booster: Remember the 6 Samas cues — Dwigu starts with a number, Dwandwa joins opposites with aur/ya, Bahuvrihi points to a third symbolic meaning! Double-check classic Vartani traps like Ujjwal, Kavayitri, and Ashirwad.",
+    },
+    {
+      rx: /comput|typ|wpm|shortcut|osi|memory|ram|rom|tcp|key|f1|ctrl|कंप्यूटर|टाइपिंग/i,
+      mood: "happy",
+      replyHi: "कंप्यूटर व टाइपिंग मास्टरी: OSI 7 लेयर ट्रिक — 'Please Do Not Throw Sausage Pizza Away' (Physical, Data Link, Network, Transport, Session, Presentation, Application)। कोर्ट टाइपिंग: पहले 95%+ सटीकता बनाएं, बैकस्पेस सीमित रखें, फिर गति बढ़ाएं (Practice Lab खोलें)।",
+      replyHinglish: "Computer + Typing Rule: OSI 7 Layers — Please Do Not Throw Sausage Pizza Away (Physical to Application). Ctrl+H Replace, Ctrl+K Hyperlink, F12 Save As, F7 Spell Check. Typing Lab me pehle 96% accuracy rakho phir speed badhao!",
+      replyEn: "Computer & Typing Tip: Memorize OSI 7 layers with 'Please Do Not Throw Sausage Pizza Away' (Physical up to Application). Remember F7 Spell Check, F12 Save As, Ctrl+K Hyperlink. In Typing Lab, lock 96%+ accuracy before chasing WPM!",
+    },
+    {
+      rx: /math|reas|formula|ci|si|clock|syllog|percent|ratio|profit|speed|गणित/i,
+      mood: "thinking",
+      replyHi: "गणित व तर्क सूत्र: घड़ी की सुइयों का कोण = |30H − 5.5M|। 2 वर्ष CI−SI अंतर = P×(r/100)²। औसत चाल = 2xy/(x+y)। नाव/धारा: अनुकूल (u+v), प्रतिकूल (u−v)। 1/6 = 16.67%, 1/7 = 14.28%, 1/8 = 12.5%, 1/12 = 8.33% याद रखें!",
+      replyHinglish: "Maths/Reasoning Pack: Clock Angle = |30H - 5.5M|; 2-yr CI-SI diff = P*(r/100)^2; Avg Speed = 2xy/(x+y). Fraction table: 1/6=16.67%, 1/7=14.28%, 1/8=12.5%, 1/9=11.11%, 1/12=8.33%!",
+      replyEn: "Maths & Reasoning Formulas: Clock angle = |30H minus 5.5M|; 2-year CI minus SI difference = P times (r/100)^2; equal-distance Average Speed = 2xy/(x+y). Keep fractions 1/6 (16.67%), 1/7 (14.28%), and 1/8 (12.5%) instant!",
+    },
+    {
+      rx: /eng|gram|tense|passive|scarcely|neither|either|error|synonym|antonym/i,
+      mood: "thinking",
+      replyHi: "अंग्रेज़ी ग्रामर ट्रैप: Each, Every, Either, Neither के साथ एकवचन क्रिया लगती है। Neither–Nor व Either–Or में क्रिया नजदीकी कर्ता के अनुसार आती है। Scarcely/Hardly के बाद 'when' तथा No sooner के बाद 'than' आता है।",
+      replyHinglish: "English Grammar Traps: Each/Every/Either/Neither -> Singular verb! Neither A nor B -> verb follows nearest subject B! Hardly/Scarcely takes 'when', No sooner takes 'than'. Never use 'until/unless' with 'not'!",
+      replyEn: "English Grammar Rules: Each, Every, Either, and Neither take a singular verb. In Neither-Nor / Either-Or, the verb agrees with the nearest subject. Pair Hardly/Scarcely with 'when', and No sooner with 'than'!",
+    },
+    {
+      rx: /neg|ssc|minus|0\.25|marks|marking/i,
+      mood: "warning",
+      replyHi: "मार्किंग नियम: MPHC में (+1 / 0) यानी कोई नेगेटिव मार्किंग नहीं है — सभी 100 प्रश्न हल करें। जबकि SSC / MPESB मोड में (+1 / −0.25) लागू होता है — केवल तभी अनुमान लगाएँ जब कम-से-कम 2 विकल्प बाहर हों।",
+      replyHinglish: "Marking Strategy: MPHC (+1/0) me zero penalty hai — 100/100 attempt karo! SSC (-0.25) mode me tabhi attempt karo jab kam se kam 2 wrong options eliminate ho jayein.",
+      replyEn: "Marking Rule: MPHC Prelims uses +1 / 0 with zero negative penalty—answer all 100! Under SSC / -0.25 mode, guess only after cleanly eliminating at least 2 options.",
+    },
+  ];
 
   function askStudyBuddy(rawInput) {
     const q = String(rawInput || "").trim();
@@ -8134,24 +8592,27 @@
     const stats = getOverallStats();
     const weakest = getWeakestSectionFromHistory();
     const openMk = mistakes.filter((m) => !m.mastered).length;
+    const persona = getCoachPersona();
+    const pNameHi = persona === "mikasa" ? "मिकासा" : "गोजो";
 
     let replyHi = "", replyHinglish = "", replyEn = "", mood = "thinking";
+    const kbHit = COACH_KNOWLEDGE_BASE.find((entry) => entry.rx.test(low));
     if (/weak|kamzor|कमज़ोर|score|अंक|progress|status|kais/i.test(low)) {
       if (weakest) {
         const sLbl = secName(weakest.id, true);
         replyHi = `${sLbl} अभी सबसे कमज़ोर अनुभाग है (${weakest.acc}% सटीकता)। आज इसके 20 प्रश्न ड्रिल करें और ${openMk} मिस्टेक प्रश्न रिवाइज़ करें।`;
         replyHinglish = `${sLbl} abhi sabse weak section hai (${weakest.acc}% accuracy). Aaj iske 20 Qs drill karein aur ${openMk} mistakes revise karein.`;
-        replyEn = `${sLbl} is currently your lowest section at ${weakest.acc}% accuracy. Try a 20-Q drill there and clear ${openMk} Mistake Notebook items.`;
+        replyEn = `${sLbl} is currently your lowest section at ${weakest.acc}% accuracy. Run a 20-question section drill there and clear ${openMk} Mistake Notebook items.`;
         mood = "scolding";
       } else if (stats.completedCount > 0) {
         replyHi = `आपका औसत स्कोर ${stats.avgPct.toFixed(1)}% और सर्वश्रेष्ठ स्कोर ${stats.bestPct.toFixed(1)}% है। ${openMk} सहेजी गलतियाँ रिवाइज़ करें।`;
         replyHinglish = `Aapka avg score ${stats.avgPct.toFixed(1)}% aur best ${stats.bestPct.toFixed(1)}% hai! Bas ${openMk} open mistakes revise karein.`;
-        replyEn = `Your average is ${stats.avgPct.toFixed(1)}% with a ${stats.bestPct.toFixed(1)}% best! Revise your ${openMk} saved mistakes to climb steadily.`;
+        replyEn = `Your average is ${stats.avgPct.toFixed(1)}% with a ${stats.bestPct.toFixed(1)}% best! Revise your ${openMk} saved mistakes to climb cleanly.`;
         mood = "happy";
       } else {
-        replyHi = "अभी तक कोई फुल मॉक पूरा नहीं हुआ है — पहले Quick 10 या Mock 1 शुरू करें, फिर मैं आपके कमज़ोर अनुभाग बताऊँगा।";
-        replyHinglish = "Abhi tak koi full mock complete nahi hua — Quick 10 ya Mock 1 start karein, phir main aapke weak sections bataunga.";
-        replyEn = "You haven't completed a mock yet—start Quick 10 or Mock 1 and I'll pinpoint your weak sections.";
+        replyHi = "अभी तक कोई फुल मॉक पूरा नहीं हुआ है — पहले क्विक 10 या मॉक 1 शुरू करें, फिर मैं आपके कमज़ोर अनुभाग बताऊँगा।";
+        replyHinglish = "Abhi tak koi full mock complete nahi hua — Quick 10 ya Mock 1 start karein, phir main weak sections bataunga.";
+        replyEn = "You haven't finished a full mock yet—start Quick 10 or Mock 1 and I'll pinpoint your weak sections automatically.";
       }
     } else if (/revise|mistake|galat|गलत|रिवाइज|book|star/i.test(low)) {
       if (openMk > 0) {
@@ -8159,56 +8620,70 @@
         const top = sample && sample.q ? (sample.q.topic || secName(sample.q.sec, true)) : "Weak Concepts";
         replyHi = `आपकी मिस्टेक नोटबुक में ${openMk} प्रश्न शेष हैं (जैसे: ${top})। आज 'Mistakes' टैब में इनका अभ्यास करें।`;
         replyHinglish = `Mistake Notebook me ${openMk} questions pending hain (e.g. ${top}). Inhe revise karein taaki repeat errors na hon.`;
-        replyEn = `You have ${openMk} pending questions in your Mistake Notebook (such as ${top}). Drill them now so you don't repeat those traps.`;
+        replyEn = `You have ${openMk} pending questions in your Mistake Notebook (such as ${top}). Drill them now so traps never repeat.`;
         mood = "scolding";
       } else {
         replyHi = "शानदार! कोई ओपन मिस्टेक शेष नहीं है — फ़्लैशकार्ड डेक में ड्यू कार्ड्स दोहराएँ।";
         replyHinglish = "Badhiya! Koi open mistake pending nahi hai — Flashcards ke due cards revise karein.";
-        replyEn = "Zero open mistakes right now! Review your Due Flashcards in the Practice Lab to stay sharp.";
+        replyEn = "Zero open mistakes right now! Review your Due Flashcards in the Practice Lab to lock long-term recall.";
         mood = "happy";
       }
-    } else if (/trick|memory|yaad|ट्रिक|hint|formula|card/i.test(low)) {
+    } else if (/trick|memory|yaad|ट्रिक|hint|card/i.test(low)) {
       const card = FLASHCARDS[Math.floor(Math.random() * FLASHCARDS.length)];
       replyHi = `फ़्लैशकार्ड ट्रिक (${card.cat}): ${card.frontHi} → ${card.backHi}`;
       replyHinglish = `Quick Trick (${card.cat}): ${card.frontEn} => ${card.backEn}`;
       replyEn = `Quick Trick (${card.cat}): ${card.frontEn} — ${card.backEn}`;
       mood = "happy";
-    } else if (/focus|pomo|timer|time|waqt|वक्त|गिनती|clock/i.test(low)) {
+    } else if (kbHit) {
+      replyHi = kbHit.replyHi;
+      replyHinglish = kbHit.replyHinglish;
+      replyEn = kbHit.replyEn;
+      mood = kbHit.mood || "happy";
+    } else if (/\bpomo|focus\s*timer|start\s*(focus|timer)|\btimer\b|\bclock\b|waqt|वक्त|कितना समय/i.test(low)) {
       if (activeExam) {
         const rem = formatClock(activeExam.sess.timeLeft);
         const qt = activeExam.sess.times[activeExam.sess.currentIdx] || 0;
         replyHi = `परीक्षा में अभी ${rem} शेष हैं और इस प्रश्न पर ${qt} सेकंड हुए हैं। शांत मन से गति बनाए रखें।`;
         replyHinglish = `Exam me ${rem} baaki hain aur is question par ${qt}s ho gaye. Calm rehkar steady pace rakhein.`;
-        replyEn = `${rem} left on the exam clock and ${qt}s on this question. Keep your rhythm steady!`;
+        replyEn = `${rem} left on the exam clock and ${qt}s spent on this question. Keep your rhythm steady!`;
       } else {
         if (!pomoHandle) togglePomoTimer();
         replyHi = "25-मिनट डीप फ़ोकस पोमोडोरो टाइमर शुरू हो गया है — विकर्षण दूर रखें और लक्ष्य पर ध्यान दें।";
         replyHinglish = "25-minute Focus Timer start ho gaya hai! Distractions door rakhein aur focus karein.";
-        replyEn = "Started your 25-minute Deep Focus timer! Silence distractions and complete one focused block.";
+        replyEn = "Started your 25-minute Deep Focus timer! Silence distractions and complete one clean block.";
       }
       mood = "warning";
     } else if (/motiv|pep|himmat|हिम्मत|bore|tired|thak|dar/i.test(low)) {
-      replyHi = "शीर्ष रैंकर कोई जादू नहीं करते — वे नियमित अभ्यास करते हैं और अपनी गलतियाँ दोहराने से बचते हैं। एक और सेट हल करें!";
-      replyHinglish = "Top rankers roz thoda-thoda revise karte hain aur apni purani galtiyan repeat nahi hone dete. Steady focus se aap zaroor achha score karenge!";
-      replyEn = "Top scorers aren't lucky—they simply practice consistently and fix every repeated mistake. Stay calm and trust your preparation!";
+      if (persona === "mikasa") {
+        replyHi = "डर या थकान से रुकना विकल्प नहीं है। छोटी-छोटी सटीकता ही बड़ा स्कोर बनाती है — एक और सेट पूरे अनुशासन से हल करो।";
+        replyHinglish = "Dar ya thakaan se rukna option nahi hai. Chhoti-chhoti accuracy hi rank banati hai — ek aur set focus se solve karo.";
+        replyEn = "Standing still won't move your rank forward. Discipline beats mood—finish one more clean drill and inspect your misses.";
+      } else {
+        replyHi = "टेंशन मत लो — शीर्ष रैंकर जादू नहीं करते, वे बस पुराने मॉक की गलतियाँ रिवाइज़ करते रहते हैं। अगला सेट आराम से जीतेंगे!";
+        replyHinglish = "Relax raho! Toppers koi magic nahi karte — bas purani galtiyan repeat nahi karte. Chalo next drill phodte hain!";
+        replyEn = "Don't overthink it—top rankers aren't superhuman, they just refuse to repeat old mistakes. Reset, breathe, and run one more clean drill!";
+      }
       mood = "happy";
     } else {
-      replyHi = "मैं आपकी सहायता के लिए तैयार हूँ। Question of the Day में तुरंत फीडबैक मिलेगा और मॉक में समय-प्रबंधन अलर्ट। पूछें: 'मेरी कमज़ोरी क्या है?', 'रिवाइज़', या 'ट्रिक बताओ'।";
-      replyHinglish = "Main help ke liye ready hoon! Daily Quiz me instant feedback milega aur mock me timer guidance. Puchhein: 'weak areas', 'revise', 'trick', ya 'motivate'.";
-      replyEn = "Ready to help! I give live answer feedback in Question of the Day and keep mocks spoiler-free with pacing alerts. Try asking about 'weak areas', 'revise', 'trick', or 'motivate'!";
+      replyHi = `मैं ${pNameHi} कोच तैयार हूँ! मुझसे पूछें: 'cutoff', 'MP GK', 'Hindi samas', 'computer', 'maths formulas', 'English grammar', या 'weak areas'!`;
+      replyHinglish = `Main ${persona === "mikasa" ? "Mikasa" : "Gojo"} Coach ready hoon! Mujhse puchhein: cutoff plan, MP GK, Hindi rules, Computer shortcuts, ya weak areas.`;
+      replyEn = `${persona === "mikasa" ? "Mikasa" : "Gojo"} Coach ready! Ask me about cutoff plan, MP GK, Polity articles, Hindi Samas, Computer/Typing, Maths formulas, English grammar traps, or your weak areas.`;
       mood = "speaking";
     }
 
     const bubble = lang === "hi" ? (uiHi ? replyHi : replyHinglish) : replyEn;
     const tts = lang === "hi" ? replyHi : replyEn;
-    buddySpeak(bubble, tts, lang, mood, { logChat: true, manual: true, durationMs: 7000 });
+    buddySpeak(bubble, tts, lang, mood, { logChat: true, manual: true, durationMs: 7600 });
   }
 
   function syncBuddyUi() {
     const sb = document.getElementById("study-buddy");
     if (!sb) return;
+    const persona = getCoachPersona();
+    const isMikasa = persona === "mikasa";
     sb.classList.toggle("is-min", !!buddyMin);
     document.body.classList.toggle("coach-min", !!buddyMin);
+    try { document.documentElement.setAttribute("data-coach-persona", persona); } catch (_) {}
     const vBtn = document.getElementById("buddy-voice-toggle");
     const vMini = document.getElementById("buddy-voice-mini");
     const voiceOn = settings.buddyVoice !== false;
@@ -8228,14 +8703,36 @@
     }
     const bl = settings.buddyLang || "auto";
     document.querySelectorAll("[data-buddy-lang]").forEach((b) => b.classList.toggle("active", b.dataset.buddyLang === bl));
-    const st = settings.buddyStyle || "light";
-    document.querySelectorAll("[data-buddy-style]").forEach((b) => b.classList.toggle("active", b.dataset.buddyStyle === st));
+    const st = settings.buddyStyle || "kdrama";
+    document.querySelectorAll("[data-buddy-style]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.buddyStyle === st);
+      if (b.dataset.buddyStyle === "kdrama") b.textContent = isMikasa ? "Vanguard Crimson" : "Six Eyes Blue";
+      else if (b.dataset.buddyStyle === "light") b.textContent = isMikasa ? "Blade Steel" : "Reversal Red";
+      else if (b.dataset.buddyStyle === "cyber") b.textContent = isMikasa ? "Night Watch" : "Hollow Purple";
+    });
+    const auraLbl = document.getElementById("buddy-aura-label");
+    if (auraLbl) auraLbl.textContent = isMikasa ? "Vanguard Aura:" : "Domain Aura:";
     const pName = document.getElementById("buddy-panel-name");
+    const pSub = document.getElementById("buddy-panel-sub");
     const bLbl = document.getElementById("buddy-btn-label");
-    if (pName) pName.textContent = "Study Coach • Focus Mentor";
-    if (bLbl) bLbl.textContent = buddyMin ? "Coach +" : "Coach";
+    const hiUi = settings.lang === "hi";
+    if (pName) {
+      pName.textContent = isMikasa
+        ? (hiUi ? "मिकासा • वैनगार्ड कोच" : "Mikasa • Vanguard Coach")
+        : (hiUi ? "गोजो • लिमिटलेस कोच" : "Gojo • Limitless Coach");
+    }
+    if (pSub) {
+      pSub.textContent = isMikasa
+        ? "Female Neural Voice • QotD, Timing & Revision"
+        : "Male Neural Voice • QotD, Shortcuts & Pacing";
+    }
+    if (bLbl) {
+      const shortName = isMikasa ? "Mikasa" : "Gojo";
+      bLbl.textContent = buddyMin ? (shortName + " +") : shortName;
+    }
     const minBtn = document.getElementById("buddy-min-btn");
     if (minBtn) minBtn.textContent = buddyMin ? "+" : "−";
+    populateVoiceDropdown();
   }
 
   function initBuddyConsole() {
@@ -8247,6 +8744,7 @@
     const replayBtn = document.getElementById("buddy-replay-btn");
     const voiceToggle = document.getElementById("buddy-voice-toggle");
     const voiceMini = document.getElementById("buddy-voice-mini");
+    const voiceSel = document.getElementById("buddy-voice-select");
     const coachToggle = document.getElementById("buddy-coach-toggle");
     const minBtn = document.getElementById("buddy-min-btn");
     const chatForm = document.getElementById("buddy-chat-form");
@@ -8271,9 +8769,14 @@
       }
       if (buddyPanelOpen && !buddyChatLog.length) {
         const hi = resolveBuddyLang() === "hi";
-        appendBuddyChat("buddy", hi
-          ? "नमस्ते! मैं आपका Study Coach हूँ — Question of the Day पर लाइव उत्तर फीडबैक और मॉक परीक्षा में समय-प्रबंधन में मदद करूँगा। कोई भी सवाल पूछें!"
-          : "Hello! I'm your Study Coach. I give live answer feedback in Question of the Day and spoiler-free timer pacing during mocks!");
+        const isMikasa = getCoachPersona() === "mikasa";
+        appendBuddyChat("buddy", isMikasa
+          ? (hi
+            ? "नमस्ते, मैं मिकासा हूँ — Question of the Day पर सटीक फीडबैक, MP GK, हिंदी नियम और परीक्षा समय-प्रबंधन में साथ दूँगी। पूछिए क्या अभ्यास करना है?"
+            : "Mikasa here. I give crisp answer coaching on Question of the Day, MP GK & Hindi rules, and spoiler-free timer pacing during mocks.")
+          : (hi
+            ? "यो! मैं गोजो हूँ — Question of the Day में तुरंत उत्तर जाँच, शॉर्टकट ट्रिक्स और मॉक टाइमर गाइडेंस सब तैयार है। पूछो क्या जानना है!"
+            : "Yo! Gojo here—your Infinity Study Coach. I handle QotD coaching, subject shortcuts, cutoff plans, and spoiler-free exam pacing."));
       }
       syncBuddyUi();
       playSfx("tap");
@@ -8291,6 +8794,23 @@
       }
     });
 
+    if (voiceSel) {
+      voiceSel.addEventListener("change", () => {
+        settings.buddyVoiceName = voiceSel.value || "";
+        saveJson(STORE.settings, settings);
+        populateVoiceDropdown();
+        const l = resolveBuddyLang();
+        const isM = getCoachPersona() === "mikasa";
+        buddySpeak(
+          isM ? "Mikasa voice profile updated and ready." : "Gojo voice profile updated and locked in!",
+          isM ? "Mikasa voice updated and ready for study." : "Gojo voice updated and ready!",
+          l,
+          "happy",
+          { manual: true }
+        );
+      });
+    }
+
     const flipVoice = () => {
       settings.buddyVoice = settings.buddyVoice === false;
       saveJson(STORE.settings, settings);
@@ -8298,7 +8818,13 @@
       playSfx("tap");
       if (settings.buddyVoice) {
         const lang = resolveBuddyLang();
-        buddySpeak(lang === "hi" ? "वॉइस कोच चालू है — मॉक के दौरान समय अलर्ट सक्रिय रहेंगे।" : "Voice ON — pacing reminders are ready for your mock!", lang === "hi" ? "वॉइस कोच चालू है — मॉक के दौरान समय अलर्ट सक्रिय रहेंगे।" : "Voice on—pacing reminders are ready for your mock!", lang, "happy", { manual: true, fallbackTts: "Voice Coach is on. Pacing reminders are ready for your mock!" });
+        const isM = getCoachPersona() === "mikasa";
+        const hiMsg = isM ? "मिकासा वॉइस कोच चालू है — लक्ष्य पर ध्यान रखो।" : "गोजो वॉइस कोच चालू है — चलो शुरू करते हैं!";
+        const enMsg = isM ? "Mikasa voice active—stay sharp and stay on pace." : "Gojo voice active—pacing alerts are locked in!";
+        buddySpeak(lang === "hi" ? hiMsg : enMsg, lang === "hi" ? hiMsg : enMsg, lang, "happy", {
+          manual: true,
+          fallbackTts: enMsg,
+        });
       } else {
         stopBuddySpeech();
       }
@@ -8322,16 +8848,28 @@
     if (voiceTestBtn) voiceTestBtn.addEventListener("click", () => {
       const lang = resolveBuddyLang();
       const v = pickPreferredVoice(lang);
-      const sampleBubble = lang === "hi"
-        ? `नमस्ते! Study Coach (${v ? v.name : "Indian English fallback"}) तैयार है — शांत रहें और पूरे आत्मविश्वास से अभ्यास करें!`
-        : `Hello! Your Study Coach (${v ? v.name : "studio voice"}) is clear and ready. Stay calm, read carefully, and ace today's target!`;
-      const sampleTts = lang === "hi"
-        ? "नमस्ते! आपकी तैयारी के लिए स्टडी कोच की आवाज़ बिल्कुल स्पष्ट और तैयार है।"
-        : "Hello! Your Study Coach is clear and ready. Stay calm, read carefully, and ace your target today!";
+      const isM = getCoachPersona() === "mikasa";
+      const vLabel = v ? v.name : "Studio Voice";
+      const sampleBubble = isM
+        ? (lang === "hi"
+          ? `नमस्ते! मैं मिकासा (${vLabel}) हूँ — शांत रहो, एकाग्र रहो और आज का लक्ष्य पूरा करो।`
+          : `Mikasa (${vLabel}) online. Keep your eyes steady, ignore distractions, and clear today's target.`)
+        : (lang === "hi"
+          ? `यो! मैं गोजो (${vLabel}) हूँ — बिल्कुल रिलैक्स रहो, ट्रैप शब्दों को पकड़ो और मॉक में टॉप स्कोर लाओ!`
+          : `Yo! Gojo (${vLabel}) calibrated cleanly. Stay sharp on traps, trust your prep, and crush this mock!`);
+      const sampleTts = isM
+        ? (lang === "hi"
+          ? "नमस्ते! मैं मिकासा हूँ। शांत और एकाग्र रहकर आज का अभ्यास लक्ष्य पूरा करो।"
+          : "Mikasa voice check, loud and clear. Keep your focus locked and hit your target today.")
+        : (lang === "hi"
+          ? "यो! मैं गोजो हूँ। शांत दिमाग और तेज़ नज़र के साथ आज का मॉक जीतते हैं!"
+          : "Yo! Gojo voice check, loud and clear. Read the traps calmly and ace today's target!");
       buddySpeak(sampleBubble, sampleTts, lang, "happy", {
         manual: true,
         logChat: true,
-        fallbackTts: "Namaste! Your Study Coach is ready. Stay calm, read carefully, and ace your practice today!",
+        fallbackTts: isM
+          ? "Mikasa voice check, clear and ready. Stay focused on your goal today."
+          : "Yo, Gojo voice check! Stay calm, spot the traps, and crush today's mock!",
       });
     });
 
@@ -8352,12 +8890,17 @@
         syncBuddyUi();
         playSfx("tap");
         const l = resolveBuddyLang();
+        const isM = getCoachPersona() === "mikasa";
         buddySpeak(
-          l === "hi" ? "हिंदी कोचिंग मोड सक्रिय है।" : "English Coach ready for your next mock!",
-          l === "hi" ? "हिंदी कोचिंग मोड सक्रिय है।" : "English Coach ready for your next mock!",
+          l === "hi"
+            ? (isM ? "मिकासा हिंदी कोचिंग मोड सक्रिय है।" : "गोजो हिंदी कोचिंग मोड सक्रिय है!")
+            : (isM ? "Mikasa English coaching mode active." : "Gojo English mode locked and loaded!"),
+          l === "hi"
+            ? (isM ? "मिकासा हिंदी मोड सक्रिय है।" : "गोजो हिंदी मोड सक्रिय है।")
+            : (isM ? "Mikasa English mode is active." : "Gojo English mode is ready!"),
           l,
           "happy",
-          { manual: true, fallbackTts: "Hindi coaching mode is active!" }
+          { manual: true, fallbackTts: isM ? "Mikasa coaching mode active." : "Gojo coaching mode active!" }
         );
       });
     });
@@ -8374,7 +8917,17 @@
     document.querySelectorAll("[data-buddy-ask]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const key = btn.dataset.buddyAsk;
-        const map = { weak: "My weak areas?", revise: "What should I revise?", trick: "Give me a quick trick", motivate: "Motivate me!", focus: "Start focus timer" };
+        const map = {
+          weak: "My weak areas?",
+          cutoff: "MPHC cutoff and time split strategy?",
+          mpgk: "Give key MP GK High Court facts",
+          hindi: "Teach key Hindi Samas & Vartani rules",
+          computer: "Computer OSI layers & typing speed tips",
+          revise: "What should I revise?",
+          trick: "Give me a quick trick",
+          motivate: "Motivate me!",
+          focus: "Start focus timer",
+        };
         askStudyBuddy(map[key] || key);
       });
     });
@@ -8465,10 +9018,15 @@
     size();
     window.addEventListener("resize", size);
 
-    const AURAS = {
+    const GOJO_AURAS = {
       kdrama: { main: "#38bdf8", secondary: "#0ea5e9", core: "#e0f2fe", opp: "#f43f5e", ring: "#7dd3fc" },
       light:  { main: "#fb7185", secondary: "#ef4444", core: "#ffe4e6", opp: "#38bdf8", ring: "#fda4af" },
       cyber:  { main: "#c084fc", secondary: "#7c3aed", core: "#f3e8ff", opp: "#38bdf8", ring: "#d8b4fe" },
+    };
+    const MIKASA_AURAS = {
+      kdrama: { main: "#fb7185", secondary: "#e11d48", core: "#ffe4e6", opp: "#38bdf8", ring: "#fda4af" },
+      light:  { main: "#38bdf8", secondary: "#0284c7", core: "#e0f2fe", opp: "#f43f5e", ring: "#7dd3fc" },
+      cyber:  { main: "#f43f5e", secondary: "#818cf8", core: "#ffe4e6", opp: "#22d3ee", ring: "#a5b4fc" },
     };
 
     const PARTICLES = Array.from({ length: 14 }, (_, i) => ({
@@ -8525,7 +9083,9 @@
           ? (buddyMood === "scolding" || buddyMood === "warning" ? buddyMood : "speaking")
           : (now < buddyMoodUntil ? buddyMood : "idle");
 
-        const aura = AURAS[settings.buddyStyle] || AURAS.kdrama;
+        const isMikasa = getCoachPersona() === "mikasa";
+        const auraMap = isMikasa ? MIKASA_AURAS : GOJO_AURAS;
+        const aura = auraMap[settings.buddyStyle] || auraMap.kdrama;
         const primaryClr = activeMood === "scolding" ? "#ef4444"
           : activeMood === "warning" ? "#f59e0b"
           : activeMood === "happy" ? "#10b981"
@@ -8557,12 +9117,13 @@
         drawOrbitalRing(cx, cy, 58, 20, 0.42 + Math.cos(t * 0.3) * 0.08, secClr, 0.56, 1.35, [8, 9]);
         drawOrbitalRing(cx, cy, 51, 51, 0, aura.ring, buddyIsSpeaking ? 0.85 : 0.42, 1.15, [4, 10]);
 
-        // Converging Blue (Lapse) & Red (Reversal) energy orbs
-        const blueAng = t * 1.15;
-        const redAng = t * 1.15 + Math.PI;
+        // Dual energy orbs: Lapse/Reversal (Gojo) or Vanguard Crimson/Steel sparks (Mikasa)
+        const orbA = t * 1.15;
+        const orbB = t * 1.15 + Math.PI;
         const orbRad = buddyIsSpeaking ? 49 : 59;
-        drawEnergyOrb(cx + Math.cos(blueAng) * orbRad, cy + Math.sin(blueAng) * 21, buddyIsSpeaking ? 4.4 : 3.5, "#38bdf8", "#e0f2fe");
-        drawEnergyOrb(cx + Math.cos(redAng) * orbRad, cy + Math.sin(redAng) * 21, buddyIsSpeaking ? 4.4 : 3.5, "#f43f5e", "#ffe4e6");
+        const isMikasaOrb = getCoachPersona() === "mikasa";
+        drawEnergyOrb(cx + Math.cos(orbA) * orbRad, cy + Math.sin(orbA) * 21, buddyIsSpeaking ? 4.4 : 3.5, isMikasaOrb ? "#f43f5e" : "#38bdf8", isMikasaOrb ? "#ffe4e6" : "#e0f2fe");
+        drawEnergyOrb(cx + Math.cos(orbB) * orbRad, cy + Math.sin(orbB) * 21, buddyIsSpeaking ? 4.4 : 3.5, isMikasaOrb ? "#38bdf8" : "#f43f5e", isMikasaOrb ? "#e0f2fe" : "#ffe4e6");
 
         // Hollow Purple / Infinity sparks orbiting smoothly
         PARTICLES.forEach((p) => {

@@ -8,14 +8,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="MPHC CBT" />
-  <link rel="manifest" href="manifest.webmanifest?v=20270102u" />
+  <link rel="manifest" href="manifest.webmanifest?v=20270102v" />
   <link rel="apple-touch-icon" href="assets/icon-192.png" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <meta name="description" content="Bilingual (English | Hindi) All-India Competitive &amp; MPHC District Court CBT Test Series Portal — 10 Full Mock Sets, Flashcards with Spaced Repetition, Typing &amp; Dictation Lab, 3D Study Coach Voice Assistant, Scratchpad, 10 Themes, Custom Test Builder, Mistake Notebook, and Performance Analytics." />
   <title>GloomyTech CBT — Competitive &amp; MPHC Exam Portal</title>
-  <link rel="stylesheet" href="styles.css?v=20270102u" />
+  <link rel="stylesheet" href="styles.css?v=20270102v" />
 </head>
 <body>
   <!-- Portal Shell (strictly hidden & locked until candidate signs in) -->
@@ -304,11 +304,16 @@
         <div class="bp-title-wrap">
           <span class="bp-status-dot" id="buddy-mood-dot"></span>
           <div>
-            <strong id="buddy-panel-name">Study Coach • Focus Mentor</strong>
-            <small id="buddy-panel-sub">3D Voice Assistant • Mock &amp; Revision Guide</small>
+            <strong id="buddy-panel-name">Gojo • Limitless Coach</strong>
+            <small id="buddy-panel-sub">Character Voice AI • EN / हिंदी Revision &amp; Pacing</small>
           </div>
         </div>
         <button type="button" class="buddy-close" id="buddy-panel-close" aria-label="Close Study Coach panel">✕</button>
+      </div>
+
+      <div class="bp-voice-status" id="buddy-voice-status">
+        <span class="bp-voice-badge" id="buddy-voice-badge">🎙 Auto Voice: Neural Match</span>
+        <select class="bp-voice-select" id="buddy-voice-select" aria-label="Choose Coach Voice Engine"></select>
       </div>
 
       <div class="bp-controls">
@@ -319,11 +324,11 @@
           <button type="button" data-buddy-lang="en">EN</button>
         </div>
         <button type="button" class="bp-pill active" id="buddy-coach-toggle" title="Toggle pacing timer reminders in mocks (answer feedback runs in Question of the Day only)">⚡ Timer Hints ON</button>
-        <button type="button" class="bp-pill" id="buddy-voice-test" title="Test Study Coach studio voice">🎙 Test Voice</button>
+        <button type="button" class="bp-pill" id="buddy-voice-test" title="Test character voice">🎙 Test Voice</button>
       </div>
 
       <div class="bp-style-row">
-        <span>Infinity Aura:</span>
+        <span id="buddy-aura-label">Domain Aura:</span>
         <button type="button" class="bp-style-chip active" data-buddy-style="kdrama">Six Eyes Blue</button>
         <button type="button" class="bp-style-chip" data-buddy-style="light">Reversal Red</button>
         <button type="button" class="bp-style-chip" data-buddy-style="cyber">Hollow Purple</button>
@@ -331,17 +336,20 @@
 
       <div class="bp-quick-row">
         <button type="button" class="bp-chip" data-buddy-ask="weak">Weak Areas</button>
-        <button type="button" class="bp-chip" data-buddy-ask="revise">Revise What?</button>
+        <button type="button" class="bp-chip" data-buddy-ask="cutoff">Cutoff &amp; Pace</button>
+        <button type="button" class="bp-chip" data-buddy-ask="mpgk">MP GK Facts</button>
+        <button type="button" class="bp-chip" data-buddy-ask="hindi">Hindi Rules</button>
+        <button type="button" class="bp-chip" data-buddy-ask="computer">Computer / Typing</button>
+        <button type="button" class="bp-chip" data-buddy-ask="revise">Revise Mistakes</button>
         <button type="button" class="bp-chip" data-buddy-ask="trick">Memory Trick</button>
-        <button type="button" class="bp-chip" data-buddy-ask="motivate">Pep Talk</button>
         <button type="button" class="bp-chip" data-buddy-ask="focus">25m Focus</button>
       </div>
 
       <div class="bp-chat-log" id="buddy-chat-log"></div>
 
       <form class="bp-input-row" id="buddy-chat-form" autocomplete="off">
-        <button type="button" class="bp-mic-btn" id="buddy-mic-btn" title="Talk to Study Coach via Microphone">🎙</button>
-        <input type="text" id="buddy-chat-input" maxlength="180" placeholder="Ask Coach… e.g. weak areas, revise, or motivate" />
+        <button type="button" class="bp-mic-btn" id="buddy-mic-btn" title="Talk to Coach via Microphone">🎙</button>
+        <input type="text" id="buddy-chat-input" maxlength="180" placeholder="Ask Gojo or Mikasa… e.g. cutoff, MP GK, Hindi samas, weak areas" />
         <button type="submit" class="bp-send-btn" aria-label="Send message">→</button>
       </form>
     </div>
@@ -865,7 +873,7 @@
   </div>
 
   <!-- Manifest loaded as JS so double-click file:// works without CORS -->
-  <script src="mocks/manifest.js?v=20270102u"></script>
-  <script src="app.js?v=20270102u"></script>
+  <script src="mocks/manifest.js?v=20270102v"></script>
+  <script src="app.js?v=20270102v"></script>
 </body>
 </html>
