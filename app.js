@@ -618,7 +618,21 @@
     if (!cfg) throw new Error("Supabase not configured");
     const token = useUserToken && sbSession ? sbSession.access_token : null;
     const headers = Object.assign({}, sbHeaders(token), (opts && opts.headers) || {});
-    return fetch(cfg.url + path, Object.assign({}, opts || {}, { headers }));
+    const ms = (opts && opts.timeoutMs) || 8500;
+    let ctrl = null;
+    let timer = null;
+    const fetchOpts = Object.assign({}, opts || {}, { headers });
+    delete fetchOpts.timeoutMs;
+    if (!fetchOpts.signal && typeof AbortController === "function" && ms > 0) {
+      ctrl = new AbortController();
+      fetchOpts.signal = ctrl.signal;
+      timer = setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, ms);
+    }
+    try {
+      return await fetch(cfg.url + path, fetchOpts);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
   async function sbAuthSignUp(email, password, fullName, username) {
     const res = await sbFetch("/auth/v1/signup", {
@@ -7568,9 +7582,15 @@
       else if (/^en/i.test(lang)) score += 75;
       else return -200;
     }
-    if (v.localService !== false) score += 115;
-    else score += 35;
-    if (/enhanced|premium|siri|natural|neural|studio/i.test(name)) score += 65;
+    const online = typeof navigator === "undefined" || navigator.onLine !== false;
+    if (!online) {
+      // Strictly prefer offline on-device voices when connectivity is unavailable
+      score += v.localService !== false ? 120 : -120;
+    } else {
+      // Online: prioritize crisp Neural/Google/Online/Siri voices; u.onerror auto-falls back to local
+      if (/enhanced|premium|siri|natural|neural|studio|google|online/i.test(name)) score += 95;
+      score += v.localService !== false ? 28 : 10;
+    }
     if (/lekha|rishi|daniel|samantha|ava|aria|andrew|brian|ryan|madhur|prabhat|swara|veena|neel/i.test(name)) score += 45;
     if (/male|daniel|rishi|andrew|brian|ryan|guy|aaron|arthur|oliver|madhur|prabhat|alex/i.test(name)) score += 10;
     return score;

@@ -6598,8 +6598,16 @@ body.buddy-panel-open .study-buddy .buddy-bubble {
 }
 
 /* Active CBT Exam upper-right placement for Study Coach (above palette, never blocks controls) */
-.exam-sec-bar {
-  top: var(--exam-bar-h, 56px);
+@media (min-width: 1181px) {
+  .exam-sec-bar {
+    top: var(--exam-bar-h, 56px);
+  }
+}
+@media (max-width: 1180px) {
+  .exam-sec-bar {
+    position: relative;
+    top: auto;
+  }
 }
 body.in-exam .study-buddy.coach-upper-right,
 html[data-motion="off"] body.in-exam .study-buddy.coach-upper-right,
@@ -6609,10 +6617,13 @@ html[data-widgets="min"] body.in-exam .study-buddy.coach-upper-right {
   right: 14px !important;
 }
 @media (min-width: 921px) {
+  .palette-card {
+    z-index: 95;
+  }
   body.in-exam:not(.coach-min) .palette-card {
-    top: calc(var(--exam-coach-top, 60px) + 194px);
-    margin-top: 132px;
-    max-height: calc(100vh - 306px);
+    top: calc(var(--exam-coach-top, 60px) + 206px);
+    margin-top: 138px;
+    max-height: calc(100vh - 314px);
   }
   body.in-exam.coach-min .palette-card {
     top: calc(var(--exam-coach-top, 60px) + 46px);
@@ -6622,10 +6633,13 @@ html[data-widgets="min"] body.in-exam .study-buddy.coach-upper-right {
 }
 @media (max-width: 920px) {
   body.in-exam:not(.coach-min) .exam-shell {
-    padding-top: 126px;
+    padding-top: 124px;
   }
   body.in-exam.coach-min .exam-shell {
     padding-top: 44px;
+  }
+  body.in-exam:not(.coach-min) .exam-sec-bar {
+    padding-right: 118px;
   }
   body.in-exam .hoodie-buddy-canvas {
     width: 96px;
@@ -7855,9 +7869,13 @@ html.is-tablet-desktop .header-inner {
 html.is-tablet-desktop .header-controls {
   width: 100%;
   justify-content: space-between;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
   gap: 6px;
+  -webkit-overflow-scrolling: touch;
 }
+html.is-tablet-desktop .header-controls::-webkit-scrollbar { display: none; }
 html.is-tablet-desktop .hoodie-buddy-canvas {
   width: 132px !important;
   height: 144px !important;
@@ -7899,6 +7917,10 @@ html.is-tablet-desktop[data-widgets="min"] .portal-study-buddy { bottom: calc(46
 
 /* Landscape & 760px+ tablets get desktop docked exam palette sidebar */
 @media (min-width: 760px) {
+  html.is-tablet-desktop body.in-exam:not(.coach-min) .exam-shell,
+  html.is-tablet-desktop body.in-exam.coach-min .exam-shell {
+    padding-top: 18px !important;
+  }
   html.is-tablet-desktop .exam-shell {
     grid-template-columns: minmax(0, 1fr) 286px !important;
     gap: 16px !important;
@@ -7907,27 +7929,59 @@ html.is-tablet-desktop[data-widgets="min"] .portal-study-buddy { bottom: calc(46
   html.is-tablet-desktop .palette-close { display: none !important; }
   html.is-tablet-desktop .palette-card {
     position: sticky !important;
-    top: calc(var(--exam-coach-top, 60px) + 178px) !important;
+    z-index: 95 !important;
+    top: calc(var(--exam-coach-top, 60px) + 174px) !important;
     right: auto !important;
     bottom: auto !important;
     width: auto !important;
     border-radius: 20px !important;
     transform: none !important;
     margin-top: 120px;
-    max-height: calc(100vh - 290px);
+    max-height: calc(100vh - 280px);
   }
   html.is-tablet-desktop body.in-exam:not(.coach-min) .palette-card {
-    top: calc(var(--exam-coach-top, 60px) + 178px) !important;
+    top: calc(var(--exam-coach-top, 60px) + 174px) !important;
     margin-top: 120px !important;
   }
   html.is-tablet-desktop body.in-exam.coach-min .palette-card {
     top: calc(var(--exam-coach-top, 60px) + 46px) !important;
     margin-top: 32px !important;
+    max-height: calc(100vh - 178px);
+  }
+}
+@media (max-width: 759px) {
+  html.is-tablet-desktop body.in-exam:not(.coach-min) .exam-shell {
+    padding-top: 150px !important;
+  }
+  html.is-tablet-desktop body.in-exam:not(.coach-min) .exam-sec-bar {
+    padding-right: 154px;
+  }
+  html.is-tablet-desktop .palette-card {
+    z-index: 205 !important;
   }
 }
 
 /* 3. Mobile Phones (Best-in-Class Experience + Visible Mini Galaxy Puppy!) */
 @media (max-width: 599px) {
+  html:not(.is-tablet-desktop) .exam-topbar {
+    padding: 7px 10px;
+    gap: 6px;
+  }
+  html:not(.is-tablet-desktop) .exam-brand-group {
+    flex: 1 1 100%;
+    gap: 8px;
+  }
+  html:not(.is-tablet-desktop) .exam-top-controls {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    gap: 5px;
+    padding-bottom: 1px;
+  }
+  html:not(.is-tablet-desktop) .exam-top-controls::-webkit-scrollbar { display: none; }
+  html:not(.is-tablet-desktop) .exam-top-controls > * { flex-shrink: 0; }
   html:not(.is-tablet-desktop) .puppy-lane {
     display: block !important;
     bottom: calc(58px + env(safe-area-inset-bottom)) !important;
@@ -7957,6 +8011,12 @@ html.is-tablet-desktop[data-widgets="min"] .portal-study-buddy { bottom: calc(46
   }
   html:not(.is-tablet-desktop) .study-buddy.coach-upper-right {
     top: var(--coach-top, calc(96px + env(safe-area-inset-top))) !important;
+    right: 8px !important;
+  }
+  html:not(.is-tablet-desktop) body.in-exam .study-buddy.coach-upper-right,
+  html:not(.is-tablet-desktop)[data-motion="off"] body.in-exam .study-buddy.coach-upper-right,
+  html:not(.is-tablet-desktop)[data-widgets="min"] body.in-exam .study-buddy.coach-upper-right {
+    top: var(--exam-coach-top, calc(96px + env(safe-area-inset-top))) !important;
     right: 8px !important;
   }
   html:not(.is-tablet-desktop) .mobile-bottom-nav {
