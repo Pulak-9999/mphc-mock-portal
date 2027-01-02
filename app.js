@@ -5,8 +5,8 @@
   "use strict";
 
   // ─── Constants & Defaults ───
-  const DEFAULT_WEBHOOK =
-    "https://script.google.com/macros/s/AKfycybxF6yQFOgJU7DvsIHasWoGJ37F6lNI7SojCpXWlHhZnarFNN-k8upSjsSZcjvOawTf6g/exec";
+  const DEFAULT_WEBHOOK = "";
+  const LEGACY_WEBHOOK_TOKEN = "AKfycybxF6yQFOgJU7DvsIHasWoGJ37F6lNI7SojCpXWlHhZnarFNN-k8upSjsSZcjvOawTf6g";
 
   const DEFAULT_SB_URL = "https://wchzxlrhqjbwydfeneia.supabase.co";
   const DEFAULT_SB_KEY = "sb_publishable_3cfIb9-9mCQGazQZXZRGnA_mYftCj0w";
@@ -18,6 +18,11 @@
     mistakes: "mphc_portal_mistakes_v1",
     bookmarks: "mphc_portal_bookmarks_v1",
     targets: "mphc_portal_targets_v1",
+    qNotes: "mphc_portal_qnotes_v1",
+    fcSr: "mphc_portal_fc_sr_v1",
+    fcKnown: "mphc_portal_fc_known_v1",
+    typingBest: "mphc_portal_typing_best_v1",
+    dailyGoals: "mphc_portal_daily_goals_v1",
     accounts: "mphc_portal_accounts_v2",
     activeUserId: "mphc_portal_active_user_v2",
     sbSession: "mphc_portal_sb_session_v1",
@@ -34,17 +39,17 @@
     motion: true,
     sound: true,
     fontScale: "md", // "sm" | "md" | "lg"
-    avatar: "male", // "male" (Light) | "female" (Mikasa)
+    avatar: "male", // "male" | "female"
     buddyVoice: true,
     buddyLang: "auto", // "auto" | "hi" | "en"
     buddyCoach: true,
-    buddyStyle: "light", // "light" | "kdrama" | "cyber"
+    buddyStyle: "kdrama", // "kdrama" (Six Eyes Blue) | "light" (Reversal Red) | "cyber" (Hollow Purple)
     targetExamId: "mphc-ag3-steno",
     examDate: "2027-01-15",
     antiCopy: true,
     sbUrl: "",
     sbKey: "",
-    webhookEnabled: true,
+    webhookEnabled: false,
     webhookUrl: DEFAULT_WEBHOOK,
   };
 
@@ -255,7 +260,10 @@
 
   let settings = loadJson(STORE.settings, {});
   settings = Object.assign({}, DEFAULT_SETTINGS, settings);
-  if (!settings.webhookUrl) settings.webhookUrl = DEFAULT_WEBHOOK;
+  if (settings.webhookUrl && settings.webhookUrl.includes(LEGACY_WEBHOOK_TOKEN)) {
+    settings.webhookUrl = "";
+    settings.webhookEnabled = false;
+  }
 
   let sessions = loadJson(STORE.sessions, {});
   let history = loadJson(STORE.history, []);
@@ -318,13 +326,17 @@
   // Max edition live FX, ambient soundscape, QotD & Exam Gate state
   let fxRaf = null;
   let fxParticles = [];
+  let burstParticles = [];
   let fxPointer = { x: -999, y: -999 };
-  let ambMode = "off"; // off | rain | brown | pad
-  let ambVol = 0.25;
+  let ambMode = "off"; // off | rain | brown | pad | forest | ocean | fireplace | lofi | library | alpha
+  let ambVol = 0.5;
   let ambNodes = null;
+  let ambMasterComp = null;
+  let audioUnlocked = false;
   let qotdOffset = 0;
   let qotdCurrent = null; // { q, mockTitle, answeredSlot }
   let qotdLoading = false;
+  let qotdError = false;
   let pendingGateMockId = null;
   let buddyMood = "idle"; // idle | speaking | happy | scolding | warning | thinking
   let buddyMoodUntil = 0;
@@ -348,13 +360,25 @@
       return fallback;
     }
   }
+  const USER_SCOPED_KEYS = [
+    STORE.sessions,
+    STORE.history,
+    STORE.mistakes,
+    STORE.bookmarks,
+    STORE.targets,
+    STORE.qNotes,
+    STORE.fcSr,
+    STORE.fcKnown,
+    STORE.typingBest,
+    STORE.dailyGoals,
+  ];
   function saveJson(key, val) {
     try {
-      const targetKey = (activeUser && [STORE.sessions, STORE.history, STORE.mistakes, STORE.bookmarks, STORE.targets].includes(key))
+      const targetKey = (activeUser && USER_SCOPED_KEYS.includes(key))
         ? userStoreKey(activeUser.id, key)
         : key;
       localStorage.setItem(targetKey, JSON.stringify(val));
-      if (activeUser && activeUser.isCloud && [STORE.sessions, STORE.mistakes, STORE.bookmarks, STORE.targets].includes(key)) {
+      if (activeUser && activeUser.isCloud && [STORE.sessions, STORE.mistakes, STORE.bookmarks, STORE.targets, STORE.qNotes, STORE.fcSr, STORE.fcKnown, STORE.typingBest].includes(key)) {
         if (typeof sbScheduleStateSync === "function") sbScheduleStateSync();
       }
       return true;
@@ -459,10 +483,16 @@
       setTimeout(() => el.remove(), 260);
     }, ms || 2800);
   }
-  function openConfirm(title, htmlBody, okLabel, onOk) {
+  function closeBuddyPanel() {
     const bp = document.getElementById("buddy-agent-panel");
     if (bp) bp.classList.add("hidden");
     buddyPanelOpen = false;
+    if (typeof document !== "undefined" && document.body) {
+      document.body.classList.remove("buddy-panel-open");
+    }
+  }
+  function openConfirm(title, htmlBody, okLabel, onOk) {
+    closeBuddyPanel();
     document.getElementById("confirm-title").textContent = title;
     document.getElementById("confirm-body").innerHTML = htmlBody;
     document.getElementById("confirm-ok-btn").textContent = okLabel || "Confirm";
@@ -596,7 +626,12 @@
       body: JSON.stringify({ email, password, data: { full_name: fullName, username } }),
     }, false);
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.msg || data.error_description || data.error || ("Sign-up failed (" + res.status + ")"));
+    if (!res.ok) {
+      const err = new Error(data.msg || data.error_description || data.error || ("Sign-up failed (" + res.status + ")"));
+      err.status = res.status;
+      err.code = data.error_code || data.code || "";
+      throw err;
+    }
     return data;
   }
   async function sbAuthSignIn(email, password) {
@@ -605,7 +640,12 @@
       body: JSON.stringify({ email, password }),
     }, false);
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error_description || data.msg || data.error || "Invalid email or password");
+    if (!res.ok) {
+      const err = new Error(data.error_description || data.msg || data.error || "Invalid email or password");
+      err.status = res.status;
+      err.code = data.error_code || data.code || "";
+      throw err;
+    }
     return data;
   }
   async function sbAuthSignOut() {
@@ -679,21 +719,21 @@
               secSummary: Array.isArray(r.sec_stats) ? r.sec_stats : [],
             };
           });
-          saveJson(STORE.history, history);
+          try { localStorage.setItem(userStoreKey(uid, STORE.history), JSON.stringify(history)); } catch (_) {}
         }
       }
       if (stRes.ok) {
         const rows = await stRes.json().catch(() => []);
         if (Array.isArray(rows) && rows[0]) {
           const st = rows[0];
-          if (Array.isArray(st.mistakes)) { mistakes = st.mistakes; saveJson(STORE.mistakes, mistakes); }
-          if (st.bookmarks && typeof st.bookmarks === "object") { bookmarks = st.bookmarks; saveJson(STORE.bookmarks, bookmarks); }
-          if (Array.isArray(st.target_scores) && st.target_scores.length === 5) { targetScores = st.target_scores; saveJson(STORE.targets, targetScores); }
-          if (st.fc_known && typeof st.fc_known === "object") { fcKnown = st.fc_known; try { localStorage.setItem("mphc_portal_fc_known_v1", JSON.stringify(fcKnown)); } catch (_) {} }
-          if (st.fc_sr && typeof st.fc_sr === "object") { srData = st.fc_sr; try { localStorage.setItem("mphc_portal_fc_sr_v1", JSON.stringify(srData)); } catch (_) {} }
-          if (st.q_notes && typeof st.q_notes === "object") { qNotes = st.q_notes; try { localStorage.setItem("mphc_portal_qnotes_v1", JSON.stringify(qNotes)); } catch (_) {} }
-          if (st.typing_best && typeof st.typing_best === "object") { typingBestWpm = st.typing_best; try { localStorage.setItem("mphc_portal_typing_best_v1", JSON.stringify(typingBestWpm)); } catch (_) {} }
-          if (st.sessions && typeof st.sessions === "object") { sessions = st.sessions; saveJson(STORE.sessions, sessions); }
+          if (Array.isArray(st.mistakes)) { mistakes = st.mistakes; try { localStorage.setItem(userStoreKey(uid, STORE.mistakes), JSON.stringify(mistakes)); } catch (_) {} }
+          if (st.bookmarks && typeof st.bookmarks === "object") { bookmarks = st.bookmarks; try { localStorage.setItem(userStoreKey(uid, STORE.bookmarks), JSON.stringify(bookmarks)); } catch (_) {} }
+          if (Array.isArray(st.target_scores) && st.target_scores.length === 5) { targetScores = st.target_scores; try { localStorage.setItem(userStoreKey(uid, STORE.targets), JSON.stringify(targetScores)); } catch (_) {} }
+          if (st.fc_known && typeof st.fc_known === "object") { fcKnown = st.fc_known; try { localStorage.setItem(userStoreKey(uid, STORE.fcKnown), JSON.stringify(fcKnown)); } catch (_) {} }
+          if (st.fc_sr && typeof st.fc_sr === "object") { srData = st.fc_sr; try { localStorage.setItem(userStoreKey(uid, STORE.fcSr), JSON.stringify(srData)); } catch (_) {} }
+          if (st.q_notes && typeof st.q_notes === "object") { qNotes = st.q_notes; try { localStorage.setItem(userStoreKey(uid, STORE.qNotes), JSON.stringify(qNotes)); } catch (_) {} }
+          if (st.typing_best && typeof st.typing_best === "object") { typingBestWpm = st.typing_best; try { localStorage.setItem(userStoreKey(uid, STORE.typingBest), JSON.stringify(typingBestWpm)); } catch (_) {} }
+          if (st.sessions && typeof st.sessions === "object") { sessions = st.sessions; try { localStorage.setItem(userStoreKey(uid, STORE.sessions), JSON.stringify(sessions)); } catch (_) {} }
         }
       }
       setSyncStatus("synced", "Synced");
@@ -709,7 +749,7 @@
     pill.classList.add(state);
     const lbl = pill.querySelector(".sync-lbl");
     if (lbl) lbl.textContent = label || (state === "synced" ? "Synced" : state === "syncing" ? "Syncing" : state === "error" ? "Sync err" : state === "offline" ? "Offline" : "Local");
-    pill.title = state === "synced" ? "Cloud synced with Supabase" : state === "syncing" ? "Syncing changes to cloud…" : state === "error" ? "Cloud sync failed — saved locally" : state === "offline" ? "Offline mode — saved locally" : "Stored locally on this device";
+    pill.title = state === "synced" ? "Cloud synced" : state === "syncing" ? "Syncing changes to cloud…" : state === "error" ? "Cloud sync failed — saved locally" : state === "offline" ? "Offline mode — saved locally" : "Stored locally on this device";
   }
 
   // Personal question notes store (keyed by bookmarkKey(q))
@@ -858,37 +898,87 @@
   }
 
   // ─── Theme & Language Sync ───
-  // ─── Synthesized Web Audio SFX (zero external files) ───
+  // ─── Synthesized Web Audio SFX + Reliable Mobile/Desktop Unlock ───
+  function ensureAudioCtx() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === "suspended" && typeof audioCtx.resume === "function") {
+        audioCtx.resume().catch(() => {});
+      }
+      if (!audioUnlocked && audioCtx.state !== "closed") {
+        audioUnlocked = true;
+        try {
+          const b = audioCtx.createBuffer(1, 1, audioCtx.sampleRate || 22050);
+          const s = audioCtx.createBufferSource();
+          s.buffer = b;
+          s.connect(audioCtx.destination);
+          s.start(0);
+        } catch (_) {}
+      }
+      return audioCtx;
+    } catch (_) {
+      return null;
+    }
+  }
+  function getAudioOutNode(ctx) {
+    if (ambMasterComp) return ambMasterComp;
+    try {
+      if (typeof ctx.createDynamicsCompressor === "function") {
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.value = -16;
+        comp.knee.value = 18;
+        comp.ratio.value = 4;
+        comp.attack.value = 0.01;
+        comp.release.value = 0.15;
+        comp.connect(ctx.destination);
+        ambMasterComp = comp;
+        return comp;
+      }
+    } catch (_) {}
+    return ctx.destination;
+  }
   function playSfx(kind) {
     if (settings.sound === false) return;
     try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      if (!audioCtx) audioCtx = new AC();
-      if (audioCtx.state === "suspended") audioCtx.resume();
-      const now = audioCtx.currentTime;
-      const tone = (freq, start, dur, vol, type, endFreq) => {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = type || "sine";
-        osc.frequency.setValueAtTime(freq, now + start);
-        if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + start + dur);
-        gain.gain.setValueAtTime(0.0001, now + start);
-        gain.gain.linearRampToValueAtTime(vol, now + start + 0.012);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start(now + start);
-        osc.stop(now + start + dur + 0.02);
+      const ctx = ensureAudioCtx();
+      if (!ctx) return;
+      const fire = () => {
+        try {
+          const out = getAudioOutNode(ctx);
+          const now = ctx.currentTime + 0.005;
+          const tone = (freq, start, dur, vol, type, endFreq) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = type || "sine";
+            osc.frequency.setValueAtTime(freq, now + start);
+            if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + start + dur);
+            gain.gain.setValueAtTime(0.0001, now + start);
+            gain.gain.linearRampToValueAtTime(vol, now + start + 0.008);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
+            osc.connect(gain);
+            gain.connect(out);
+            osc.start(now + start);
+            osc.stop(now + start + dur + 0.03);
+          };
+          if (kind === "tap") {
+            tone(620, 0, 0.048, 0.12, "triangle", 410);
+            tone(1240, 0, 0.022, 0.045, "sine", 860);
+          } else if (kind === "chime") {
+            tone(880, 0, 0.16, 0.13, "triangle");
+            tone(1318.5, 0.07, 0.24, 0.11, "sine");
+          } else if (kind === "success") {
+            [523.25, 659.25, 783.99, 987.77, 1174.66].forEach((f, idx) => tone(f, idx * 0.075, 0.36, 0.12, "triangle"));
+          }
+        } catch (_) {}
       };
-      if (kind === "tap") tone(540, 0, 0.055, 0.032, "sine", 660);
-      else if (kind === "chime") {
-        tone(880, 0, 0.14, 0.042, "triangle");
-        tone(1318.5, 0.075, 0.22, 0.035, "sine");
-      } else if (kind === "success") {
-        [523.25, 659.25, 783.99, 987.77, 1174.66].forEach((f, idx) => tone(f, idx * 0.085, 0.36, 0.038, "triangle"));
+      if (ctx.state === "suspended" && typeof ctx.resume === "function") {
+        ctx.resume().then(fire).catch(fire);
+      } else {
+        fire();
       }
-    } catch (_) { /* ignore audio errors silently */ }
+    } catch (_) {}
   }
   function updateSoundBtn() {
     const b = document.getElementById("sound-toggle-btn");
@@ -1005,7 +1095,7 @@
       { label: hi ? "🌐 भाषा बदलें (EN ↔ हिंदी)" : "🌐 Toggle Language (EN ↔ हिंदी)", hint: "L", run: () => applyLanguage(hi ? "en" : "hi") },
       { label: hi ? "📓 मिस्टेक नोटबुक" : "📓 Mistake Notebook", hint: "View", run: () => showView("mistakes") },
       { label: hi ? "📊 प्रदर्शन विश्लेषण" : "📊 Analytics & Ledger", hint: "View", run: () => showView("analytics") },
-      { label: hi ? "🎯 लक्ष्य परीक्षा बदलें (सभी भारतीय परीक्षाएँ)" : "🎯 Change Target Exam (65+ Indian Exams)", hint: "Menu", run: () => openExamsModal() },
+      { label: hi ? "🎯 लक्ष्य परीक्षा बदलें (सभी भारतीय परीक्षाएँ)" : `🎯 Change Target Exam (${EXAM_CATALOG.length} Indian Exams)`, hint: "Menu", run: () => openExamsModal() },
       { label: hi ? "⚖️ परीक्षा ब्लूप्रिंट" : "⚖️ Exam Blueprint", hint: "View", run: () => showView("blueprint") },
       { label: hi ? "🃏 फ़्लैशकार्ड रिवीज़न" : "🃏 Flashcards Deck", hint: "Lab", run: () => { labTab = "flashcards"; showView("tools"); } },
       { label: hi ? "⌨ टाइपिंग WPM लैब" : "⌨ Typing WPM Lab", hint: "Lab", run: () => { labTab = "typing"; showView("tools"); } },
@@ -1034,6 +1124,7 @@
     });
   }
   function openCmdk() {
+    closeBuddyPanel();
     const modal = document.getElementById("cmdk-modal");
     const inp = document.getElementById("cmdk-input");
     if (!modal || !inp) return;
@@ -1049,7 +1140,9 @@
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   }
   function getDailyGoals() {
-    const raw = loadJson("mphc_portal_daily_goals_v1", {});
+    const raw = activeUser
+      ? loadJson(userStoreKey(activeUser.id, STORE.dailyGoals), {})
+      : loadJson(STORE.dailyGoals, {});
     const k = todayKey();
     if (!raw || raw.date !== k) return { date: k, qotd: false, fc: false, session: false };
     return raw;
@@ -1058,7 +1151,7 @@
     const g = getDailyGoals();
     if (!g[field]) {
       g[field] = true;
-      saveJson("mphc_portal_daily_goals_v1", g);
+      saveJson(STORE.dailyGoals, g);
       // Light up inline goal pill immediately if present on home
       const el = document.querySelector(`[data-goal-id="${field}"]`);
       if (el) el.classList.add("done");
@@ -1124,6 +1217,10 @@
     if (theme === "warm") return { main: "rgba(180, 124, 36, 0.42)", glow: "rgba(251, 211, 141, 0.35)", shape: "dust" };
     if (theme === "lavender") return { main: "rgba(147, 112, 219, 0.46)", glow: "rgba(233, 213, 255, 0.44)", shape: "spark" };
     if (theme === "slate") return { main: "rgba(147, 197, 253, 0.65)", glow: "rgba(253, 230, 138, 0.5)", shape: "spark" };
+    if (theme === "obsidian") return { main: "rgba(16, 185, 129, 0.55)", glow: "rgba(45, 212, 191, 0.46)", shape: "spark" };
+    if (theme === "midnight") return { main: "rgba(244, 63, 94, 0.52)", glow: "rgba(251, 113, 133, 0.44)", shape: "spark" };
+    if (theme === "cyber") return { main: "rgba(129, 140, 248, 0.55)", glow: "rgba(56, 189, 248, 0.46)", shape: "spark" };
+    if (theme === "espresso") return { main: "rgba(245, 158, 11, 0.52)", glow: "rgba(251, 191, 36, 0.44)", shape: "dust" };
     return { main: "rgba(185, 28, 28, 0.28)", glow: "rgba(217, 119, 6, 0.42)", shape: "spark" };
   }
   function stopFxCanvas() {
@@ -1308,7 +1405,7 @@
     fxRaf = window.requestAnimationFrame(frame);
   }
 
-  // ─── Procedural Ambient Focus Soundscape (100% Web Audio API, offline) ───
+  // ─── Procedural Ambient Focus Soundscape (100% Web Audio API, audible & offline) ───
   function stopAmbientSound() {
     if (ambNodes) {
       try { ambNodes.stop(); } catch (_) {}
@@ -1317,29 +1414,42 @@
     ambMode = "off";
     syncAmbientUi();
   }
+  function ambGainMult(mode) {
+    if (mode === "pad" || mode === "lofi" || mode === "alpha") return 0.62;
+    return 0.56;
+  }
   function setAmbientVolume(v) {
-    ambVol = Math.max(0.02, Math.min(0.85, Number(v) || 0.25));
+    ambVol = Math.max(0.05, Math.min(0.95, Number(v) || 0.5));
     if (ambNodes && ambNodes.gain && audioCtx) {
-      const mult = (ambMode === "pad" || ambMode === "lofi" || ambMode === "alpha") ? 0.14 : 0.34;
-      ambNodes.gain.gain.setTargetAtTime(ambVol * mult, audioCtx.currentTime, 0.08);
+      const target = ambVol * ambGainMult(ambMode);
+      try {
+        if (typeof ambNodes.gain.gain.setTargetAtTime === "function") {
+          ambNodes.gain.gain.setTargetAtTime(target, audioCtx.currentTime, 0.06);
+        } else {
+          ambNodes.gain.gain.value = target;
+        }
+      } catch (_) {
+        try { ambNodes.gain.gain.value = target; } catch (_) {}
+      }
     }
   }
   function makeNoiseBuf(mode) {
-    const len = audioCtx.sampleRate * 3;
-    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const sr = audioCtx.sampleRate || 44100;
+    const len = sr * 3;
+    const buf = audioCtx.createBuffer(1, len, sr);
     const data = buf.getChannelData(0);
     let last = 0;
     for (let i = 0; i < len; i++) {
       const white = Math.random() * 2 - 1;
       if (mode === "brown" || mode === "ocean" || mode === "fireplace") {
         last = (last + 0.02 * white) / 1.02;
-        data[i] = last * 3.1;
+        data[i] = Math.max(-1, Math.min(1, last * 4.2));
       } else if (mode === "library") {
         last = 0.85 * last + 0.15 * white;
-        data[i] = last * 0.28;
+        data[i] = Math.max(-1, Math.min(1, last * 0.85));
       } else {
         last = 0.7 * last + 0.3 * white;
-        data[i] = last * 0.55;
+        data[i] = Math.max(-1, Math.min(1, last * 1.15));
       }
     }
     return buf;
@@ -1348,174 +1458,196 @@
     if (mode === ambMode) { stopAmbientSound(); playSfx("tap"); return; }
     stopAmbientSound();
     try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return toast("Ambient audio is not supported in this browser.");
-      if (!audioCtx) audioCtx = new AC();
-      if (audioCtx.state === "suspended") audioCtx.resume();
-      const mult = (mode === "pad" || mode === "lofi" || mode === "alpha") ? 0.14 : 0.34;
-      const master = audioCtx.createGain();
-      master.gain.setValueAtTime(0.0001, audioCtx.currentTime);
-      master.gain.linearRampToValueAtTime(ambVol * mult, audioCtx.currentTime + 0.35);
-      master.connect(audioCtx.destination);
-      const cleanups = [];
+      const ctx = ensureAudioCtx();
+      if (!ctx) return toast("Ambient audio is not supported in this browser.");
+      const startGraph = () => {
+        try {
+          if (ambNodes) { try { ambNodes.stop(); } catch (_) {} ambNodes = null; }
+          ambMode = mode;
+          const mult = ambGainMult(mode);
+          const out = getAudioOutNode(ctx);
+          const master = ctx.createGain();
+          master.gain.setValueAtTime(0.0001, ctx.currentTime);
+          master.gain.linearRampToValueAtTime(Math.max(0.08, ambVol * mult), ctx.currentTime + 0.25);
+          master.connect(out);
+          const cleanups = [];
+          const safeStop = (fn) => cleanups.push(() => { try { fn(); } catch (_) {} });
 
-      if (mode === "rain" || mode === "brown" || mode === "library") {
-        const src = audioCtx.createBufferSource();
-        src.buffer = makeNoiseBuf(mode);
-        src.loop = true;
-        const filt = audioCtx.createBiquadFilter();
-        filt.type = mode === "rain" ? "bandpass" : "lowpass";
-        filt.frequency.value = mode === "rain" ? 950 : mode === "library" ? 420 : 320;
-        if (mode === "rain") filt.Q.value = 0.45;
-        src.connect(filt);
-        filt.connect(master);
-        src.start();
-        cleanups.push(() => { src.stop(); src.disconnect(); filt.disconnect(); master.disconnect(); });
-      } else if (mode === "ocean") {
-        // Slow rolling ocean waves via LFO-modulated lowpass filter & gain
-        const src = audioCtx.createBufferSource();
-        src.buffer = makeNoiseBuf("ocean");
-        src.loop = true;
-        const filt = audioCtx.createBiquadFilter();
-        filt.type = "lowpass";
-        filt.frequency.value = 380;
-        const waveGain = audioCtx.createGain();
-        waveGain.gain.value = 0.65;
-        const lfo = audioCtx.createOscillator();
-        const lfoAmt = audioCtx.createGain();
-        lfo.frequency.value = 0.11;
-        lfoAmt.gain.value = 0.35;
-        lfo.connect(lfoAmt);
-        lfoAmt.connect(waveGain.gain);
-        src.connect(filt);
-        filt.connect(waveGain);
-        waveGain.connect(master);
-        src.start(); lfo.start();
-        cleanups.push(() => { src.stop(); lfo.stop(); src.disconnect(); lfo.disconnect(); lfoAmt.disconnect(); filt.disconnect(); waveGain.disconnect(); master.disconnect(); });
-      } else if (mode === "forest") {
-        // Soft canopy breeze + delicate occasional distant chirp
-        const src = audioCtx.createBufferSource();
-        src.buffer = makeNoiseBuf("rain");
-        src.loop = true;
-        const filt = audioCtx.createBiquadFilter();
-        filt.type = "bandpass";
-        filt.frequency.value = 540;
-        filt.Q.value = 0.7;
-        src.connect(filt);
-        filt.connect(master);
-        src.start();
-        const chirpIv = setInterval(() => {
-          if (ambMode !== "forest" || !audioCtx) return;
-          const now = audioCtx.currentTime;
-          const o = audioCtx.createOscillator();
-          const g = audioCtx.createGain();
-          o.type = "sine";
-          const base = 1850 + Math.random() * 650;
-          o.frequency.setValueAtTime(base, now);
-          o.frequency.exponentialRampToValueAtTime(base * 1.24, now + 0.08);
-          o.frequency.exponentialRampToValueAtTime(base * 0.92, now + 0.16);
-          g.gain.setValueAtTime(0.0001, now);
-          g.gain.linearRampToValueAtTime(0.09, now + 0.03);
-          g.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
-          o.connect(g); g.connect(master);
-          o.start(now); o.stop(now + 0.2);
-        }, 4200);
-        cleanups.push(() => { clearInterval(chirpIv); src.stop(); src.disconnect(); filt.disconnect(); master.disconnect(); });
-      } else if (mode === "fireplace") {
-        // Warm low hearth rumble + subtle wood crackles
-        const src = audioCtx.createBufferSource();
-        src.buffer = makeNoiseBuf("fireplace");
-        src.loop = true;
-        const filt = audioCtx.createBiquadFilter();
-        filt.type = "lowpass";
-        filt.frequency.value = 210;
-        src.connect(filt);
-        filt.connect(master);
-        src.start();
-        const popIv = setInterval(() => {
-          if (ambMode !== "fireplace" || !audioCtx) return;
-          const now = audioCtx.currentTime;
-          const len = Math.floor(audioCtx.sampleRate * 0.025);
-          const pb = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
-          const pd = pb.getChannelData(0);
-          for (let i = 0; i < len; i++) pd[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.22));
-          const ps = audioCtx.createBufferSource();
-          ps.buffer = pb;
-          const pg = audioCtx.createGain();
-          pg.gain.value = 0.22;
-          const pf = audioCtx.createBiquadFilter();
-          pf.type = "highpass"; pf.frequency.value = 1200;
-          ps.connect(pf); pf.connect(pg); pg.connect(master);
-          ps.start(now);
-        }, 680);
-        cleanups.push(() => { clearInterval(popIv); src.stop(); src.disconnect(); filt.disconnect(); master.disconnect(); });
-      } else if (mode === "lofi") {
-        // Soft cycling Lo-Fi electric-piano chord progression
-        const chords = [
-          [174.61, 220.0, 261.63, 329.63], // Fmaj7
-          [164.81, 196.0, 246.94, 293.66], // Em7
-          [146.83, 174.61, 220.0, 261.63], // Dm7
-          [130.81, 164.81, 196.0, 246.94], // Cmaj7
-        ];
-        let step = 0;
-        const lpf = audioCtx.createBiquadFilter();
-        lpf.type = "lowpass"; lpf.frequency.value = 620;
-        lpf.connect(master);
-        const playChord = () => {
-          if (ambMode !== "lofi" || !audioCtx) return;
-          const now = audioCtx.currentTime;
-          const notes = chords[step % chords.length];
-          step++;
-          notes.forEach((f, idx) => {
-            const o = audioCtx.createOscillator();
-            const g = audioCtx.createGain();
-            o.type = "triangle";
-            o.frequency.value = f;
-            o.detune.value = (idx - 1.5) * 3;
-            g.gain.setValueAtTime(0.0001, now);
-            g.gain.linearRampToValueAtTime(0.18, now + 0.5);
-            g.gain.exponentialRampToValueAtTime(0.0001, now + 3.8);
-            o.connect(g); g.connect(lpf);
-            o.start(now); o.stop(now + 4.0);
-          });
-        };
-        playChord();
-        const chIv = setInterval(playChord, 3800);
-        cleanups.push(() => { clearInterval(chIv); lpf.disconnect(); master.disconnect(); });
-      } else if (mode === "alpha") {
-        // Gentle 10 Hz alpha binaural-style warm focus drone (200 Hz L / 210 Hz R)
-        const oL = audioCtx.createOscillator();
-        const oR = audioCtx.createOscillator();
-        oL.type = "sine"; oR.type = "sine";
-        oL.frequency.value = 200; oR.frequency.value = 210;
-        const gL = audioCtx.createGain(); gL.gain.value = 0.45;
-        const gR = audioCtx.createGain(); gR.gain.value = 0.45;
-        const merger = audioCtx.createChannelMerger(2);
-        oL.connect(gL); gL.connect(merger, 0, 0);
-        oR.connect(gR); gR.connect(merger, 0, 1);
-        merger.connect(master);
-        oL.start(); oR.start();
-        cleanups.push(() => { oL.stop(); oR.stop(); oL.disconnect(); oR.disconnect(); gL.disconnect(); gR.disconnect(); merger.disconnect(); master.disconnect(); });
-      } else if (mode === "pad") {
-        const freqs = [174.61, 220.0, 261.63, 329.63];
-        const lpf = audioCtx.createBiquadFilter();
-        lpf.type = "lowpass";
-        lpf.frequency.value = 520;
-        lpf.connect(master);
-        const oscs = freqs.map((f, idx) => {
-          const o = audioCtx.createOscillator();
-          o.type = idx % 2 === 0 ? "sine" : "triangle";
-          o.frequency.value = f;
-          o.detune.value = (idx - 1.5) * 4;
-          o.connect(lpf);
-          o.start();
-          return o;
-        });
-        cleanups.push(() => { oscs.forEach((o) => { o.stop(); o.disconnect(); }); lpf.disconnect(); master.disconnect(); });
+          if (mode === "rain" || mode === "brown" || mode === "library") {
+            const src = ctx.createBufferSource();
+            src.buffer = makeNoiseBuf(mode);
+            src.loop = true;
+            const filt = ctx.createBiquadFilter();
+            filt.type = mode === "rain" ? "bandpass" : "lowpass";
+            filt.frequency.value = mode === "rain" ? 1150 : mode === "library" ? 560 : 420;
+            if (mode === "rain") filt.Q.value = 0.4;
+            src.connect(filt);
+            filt.connect(master);
+            src.start();
+            safeStop(() => { src.stop(); src.disconnect(); filt.disconnect(); master.disconnect(); });
+          } else if (mode === "ocean") {
+            const src = ctx.createBufferSource();
+            src.buffer = makeNoiseBuf("ocean");
+            src.loop = true;
+            const filt = ctx.createBiquadFilter();
+            filt.type = "lowpass";
+            filt.frequency.value = 460;
+            const waveGain = ctx.createGain();
+            waveGain.gain.value = 0.72;
+            const lfo = ctx.createOscillator();
+            const lfoAmt = ctx.createGain();
+            lfo.frequency.value = 0.14;
+            lfoAmt.gain.value = 0.38;
+            lfo.connect(lfoAmt);
+            lfoAmt.connect(waveGain.gain);
+            src.connect(filt);
+            filt.connect(waveGain);
+            waveGain.connect(master);
+            src.start(); lfo.start();
+            safeStop(() => { src.stop(); lfo.stop(); src.disconnect(); lfo.disconnect(); lfoAmt.disconnect(); filt.disconnect(); waveGain.disconnect(); master.disconnect(); });
+          } else if (mode === "forest") {
+            const src = ctx.createBufferSource();
+            src.buffer = makeNoiseBuf("rain");
+            src.loop = true;
+            const filt = ctx.createBiquadFilter();
+            filt.type = "bandpass";
+            filt.frequency.value = 620;
+            filt.Q.value = 0.65;
+            src.connect(filt);
+            filt.connect(master);
+            src.start();
+            const chirp = () => {
+              if (ambMode !== "forest" || !audioCtx) return;
+              const now = ctx.currentTime;
+              const o = ctx.createOscillator();
+              const g = ctx.createGain();
+              o.type = "sine";
+              const base = 1750 + Math.random() * 680;
+              o.frequency.setValueAtTime(base, now);
+              o.frequency.exponentialRampToValueAtTime(base * 1.24, now + 0.08);
+              o.frequency.exponentialRampToValueAtTime(base * 0.92, now + 0.16);
+              g.gain.setValueAtTime(0.0001, now);
+              g.gain.linearRampToValueAtTime(0.18, now + 0.03);
+              g.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+              o.connect(g); g.connect(master);
+              o.start(now); o.stop(now + 0.22);
+            };
+            chirp();
+            const chirpIv = setInterval(chirp, 3800);
+            safeStop(() => { clearInterval(chirpIv); src.stop(); src.disconnect(); filt.disconnect(); master.disconnect(); });
+          } else if (mode === "fireplace") {
+            const src = ctx.createBufferSource();
+            src.buffer = makeNoiseBuf("fireplace");
+            src.loop = true;
+            const filt = ctx.createBiquadFilter();
+            filt.type = "lowpass";
+            filt.frequency.value = 280;
+            src.connect(filt);
+            filt.connect(master);
+            src.start();
+            const pop = () => {
+              if (ambMode !== "fireplace" || !audioCtx) return;
+              const now = ctx.currentTime;
+              const len = Math.floor((ctx.sampleRate || 44100) * 0.028);
+              const pb = ctx.createBuffer(1, len, ctx.sampleRate || 44100);
+              const pd = pb.getChannelData(0);
+              for (let i = 0; i < len; i++) pd[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.24));
+              const ps = ctx.createBufferSource();
+              ps.buffer = pb;
+              const pg = ctx.createGain();
+              pg.gain.value = 0.45;
+              const pf = ctx.createBiquadFilter();
+              pf.type = "highpass"; pf.frequency.value = 1100;
+              ps.connect(pf); pf.connect(pg); pg.connect(master);
+              ps.start(now);
+            };
+            pop();
+            const popIv = setInterval(pop, 620);
+            safeStop(() => { clearInterval(popIv); src.stop(); src.disconnect(); filt.disconnect(); master.disconnect(); });
+          } else if (mode === "lofi") {
+            const chords = [
+              [174.61, 220.0, 261.63, 329.63],
+              [164.81, 196.0, 246.94, 293.66],
+              [146.83, 174.61, 220.0, 261.63],
+              [130.81, 164.81, 196.0, 246.94],
+            ];
+            let step = 0;
+            const lpf = ctx.createBiquadFilter();
+            lpf.type = "lowpass"; lpf.frequency.value = 820;
+            lpf.connect(master);
+            const playChord = () => {
+              if (ambMode !== "lofi" || !audioCtx) return;
+              const now = ctx.currentTime;
+              const notes = chords[step % chords.length];
+              step++;
+              notes.forEach((f, idx) => {
+                const o = ctx.createOscillator();
+                const g = ctx.createGain();
+                o.type = idx % 2 === 0 ? "triangle" : "sine";
+                o.frequency.value = f;
+                if (o.detune) o.detune.value = (idx - 1.5) * 3;
+                g.gain.setValueAtTime(0.0001, now);
+                g.gain.linearRampToValueAtTime(0.24, now + 0.35);
+                g.gain.exponentialRampToValueAtTime(0.0001, now + 3.7);
+                o.connect(g); g.connect(lpf);
+                o.start(now); o.stop(now + 3.9);
+              });
+            };
+            playChord();
+            const chIv = setInterval(playChord, 3700);
+            safeStop(() => { clearInterval(chIv); lpf.disconnect(); master.disconnect(); });
+          } else if (mode === "alpha") {
+            const oL = ctx.createOscillator();
+            const oR = ctx.createOscillator();
+            oL.type = "sine"; oR.type = "sine";
+            oL.frequency.value = 210; oR.frequency.value = 220;
+            const gL = ctx.createGain(); gL.gain.value = 0.38;
+            const gR = ctx.createGain(); gR.gain.value = 0.38;
+            if (typeof ctx.createChannelMerger === "function") {
+              const merger = ctx.createChannelMerger(2);
+              oL.connect(gL); gL.connect(merger, 0, 0);
+              oR.connect(gR); gR.connect(merger, 0, 1);
+              merger.connect(master);
+              oL.start(); oR.start();
+              safeStop(() => { oL.stop(); oR.stop(); oL.disconnect(); oR.disconnect(); gL.disconnect(); gR.disconnect(); merger.disconnect(); master.disconnect(); });
+            } else {
+              oL.connect(gL); gL.connect(master);
+              oR.connect(gR); gR.connect(master);
+              oL.start(); oR.start();
+              safeStop(() => { oL.stop(); oR.stop(); master.disconnect(); });
+            }
+          } else if (mode === "pad") {
+            const freqs = [174.61, 220.0, 261.63, 329.63];
+            const lpf = ctx.createBiquadFilter();
+            lpf.type = "lowpass";
+            lpf.frequency.value = 720;
+            lpf.connect(master);
+            const oscs = freqs.map((f, idx) => {
+              const o = ctx.createOscillator();
+              o.type = idx % 2 === 0 ? "sine" : "triangle";
+              o.frequency.value = f;
+              if (o.detune) o.detune.value = (idx - 1.5) * 4;
+              const og = ctx.createGain();
+              og.gain.value = 0.22;
+              o.connect(og); og.connect(lpf);
+              o.start();
+              return o;
+            });
+            safeStop(() => { oscs.forEach((o) => { o.stop(); o.disconnect(); }); lpf.disconnect(); master.disconnect(); });
+          }
+          ambNodes = { gain: master, stop: () => cleanups.forEach((fn) => fn()) };
+          syncAmbientUi();
+        } catch (err) {
+          ambMode = "off";
+          syncAmbientUi();
+          toast("Audio unavailable: " + err.message);
+        }
+      };
+      if (ctx.state === "suspended" && typeof ctx.resume === "function") {
+        ctx.resume().then(startGraph).catch(startGraph);
+      } else {
+        startGraph();
       }
-      ambNodes = { gain: master, stop: () => cleanups.forEach((fn) => fn()) };
-      ambMode = mode;
-      syncAmbientUi();
     } catch (err) {
       toast("Audio unavailable: " + err.message);
     }
@@ -1552,10 +1684,12 @@
     const mocks = getFilteredExamMocks();
     if (!mocks.length) {
       qotdCurrent = null;
+      qotdError = false;
       return;
     }
     if (qotdLoading) return;
     qotdLoading = true;
+    qotdError = false;
     try {
       const d = new Date();
       const daySeed = d.getFullYear() * 372 + (d.getMonth() + 1) * 31 + d.getDate() + (offset || 0);
@@ -1566,7 +1700,10 @@
       const qIdx = (((daySeed * 17) % qs.length) + qs.length) % qs.length;
       qotdCurrent = { q: qs[qIdx], mockTitle: settings.lang === "hi" ? (m.titleHi || m.title) : m.title, answeredSlot: null };
       renderQotdBody();
-    } catch (_) { /* ignore */ } finally {
+    } catch (_) {
+      qotdError = true;
+      renderQotdBody();
+    } finally {
       qotdLoading = false;
     }
   }
@@ -1575,7 +1712,9 @@
     if (!box) return;
     const hi = settings.lang === "hi";
     if (!qotdCurrent) {
-      box.innerHTML = `<p style="font-size:0.84rem;color:var(--text-soft);margin:6px 0;">${hi ? "आज का प्रश्न लोड हो रहा है…" : "Loading today's warm-up question…"}</p>`;
+      box.innerHTML = qotdError
+        ? `<p style="font-size:0.84rem;color:var(--text-soft);margin:6px 0;">${hi ? "आज का प्रश्न लोड नहीं हो सका — पुनः प्रयास करें।" : "Could not load today's question — tap Next Q to retry."}</p>`
+        : `<p style="font-size:0.84rem;color:var(--text-soft);margin:6px 0;">${hi ? "आज का प्रश्न लोड हो रहा है…" : "Loading today's warm-up question…"}</p>`;
       return;
     }
     const { q, mockTitle, answeredSlot } = qotdCurrent;
@@ -1658,6 +1797,7 @@
 
   // ─── Pre-Mock Exam Hall Gate Modal ───
   function openExamGate(mockId) {
+    closeBuddyPanel();
     const entry = getMockEntry(mockId);
     if (!entry) return toast("Mock not found");
     pendingGateMockId = mockId;
@@ -1687,15 +1827,15 @@
     document.getElementById("gate-traps-lbl").textContent = hi ? "🛡️ ट्रैप शब्द हाइलाइट करें" : "🛡️ Highlight Trap Words";
     document.getElementById("gate-ssc-lbl").textContent = hi ? "−0.25 नेगेटिव अभ्यास" : "−0.25 Negative Practice";
     const gcLbl = document.getElementById("gate-coach-lbl");
-    if (gcLbl) gcLbl.textContent = hi ? "⏱ कोच PULAK समय अलर्ट" : "⏱ Coach PULAK Pacing Alerts";
+    if (gcLbl) gcLbl.textContent = hi ? "⏱ स्टडी कोच समय अलर्ट" : "⏱ Study Coach Pacing Alerts";
     document.getElementById("gate-fs-lbl").textContent = hi ? "⛶ फ़ुलस्क्रीन मोड" : "⛶ Enter Fullscreen";
-    document.getElementById("gate-cancel-btn").textContent = hi ? "रद्द करें" : "Cancel";
+    document.getElementById("gate-cancel-btn").textContent = "← " + t("back");
     document.getElementById("gate-enter-btn").textContent = hi ? "परीक्षा हॉल में प्रवेश करें →" : "Enter Exam Hall →";
     document.getElementById("gate-rules").innerHTML = hi
-      ? `<li>एकाग्र परीक्षा हॉल: मॉक के दौरान सही/गलत उत्तर कभी नहीं बताए जाते (लाइव उत्तर कोचिंग केवल Question of the Day में चलती है); PULAK केवल समय-प्रबंधन अलर्ट देते हैं।</li>
+      ? `<li>एकाग्र परीक्षा हॉल: मॉक के दौरान सही/गलत उत्तर कभी नहीं बताए जाते (लाइव उत्तर कोचिंग केवल Question of the Day में चलती है); स्टडी कोच केवल समय-प्रबंधन अलर्ट देता है।</li>
          <li>विकल्प संतुलित रूप से शफ़ल होते हैं (25 A / 25 B / 25 C / 25 D) और हर क्लिक पर स्वतः सेव होते हैं।</li>
          <li>शॉर्टकट: 1–4 / A–D उत्तर, ← / → आगे-पीछे, M चिह्नित करें, P रोकें, L भाषा बदलें।</li>`
-      : `<li>Focused hall mode: live mock selections stay 100% spoiler-free (right/wrong voice hints run in Question of the Day only); Coach PULAK only tracks exam pacing &amp; timers.</li>
+      : `<li>Focused hall mode: live mock selections stay 100% spoiler-free (right/wrong voice hints run in Question of the Day only); Study Coach only tracks exam pacing &amp; timers.</li>
          <li>Options are balanced-shuffled (25 A / 25 B / 25 C / 25 D) and auto-saved after every action.</li>
          <li>Keyboard shortcuts: 1–4 / A–D select, ← / → navigate, M mark, P pause, L switch language.</li>`;
     playSfx("tap");
@@ -1833,6 +1973,11 @@
   function userStoreKey(uid, base) {
     return uid ? `${base}_u_${uid}` : base;
   }
+  function loadUserOrLegacy(uid, key, fallback) {
+    const scoped = loadJson(userStoreKey(uid, key), null);
+    if (scoped !== null) return scoped;
+    return loadJson(key, fallback);
+  }
   function loadActiveUserData(uid) {
     sessions = loadJson(userStoreKey(uid, STORE.sessions), {});
     history = loadJson(userStoreKey(uid, STORE.history), []);
@@ -1840,6 +1985,11 @@
     bookmarks = loadJson(userStoreKey(uid, STORE.bookmarks), {});
     const t = loadJson(userStoreKey(uid, STORE.targets), [16, 16, 17, 15, 16]);
     targetScores = (Array.isArray(t) && t.length === 5) ? t : [16, 16, 17, 15, 16];
+    qNotes = loadUserOrLegacy(uid, STORE.qNotes, {});
+    srData = loadUserOrLegacy(uid, STORE.fcSr, {});
+    fcKnown = loadUserOrLegacy(uid, STORE.fcKnown, {});
+    const tb = loadUserOrLegacy(uid, STORE.typingBest, { en: 0, hi: 0 });
+    typingBestWpm = (tb && typeof tb === "object") ? tb : { en: 0, hi: 0 };
   }
   function saveCurrentUserAllData() {
     if (!activeUser) return;
@@ -1850,6 +2000,10 @@
       localStorage.setItem(userStoreKey(uid, STORE.mistakes), JSON.stringify(mistakes));
       localStorage.setItem(userStoreKey(uid, STORE.bookmarks), JSON.stringify(bookmarks));
       localStorage.setItem(userStoreKey(uid, STORE.targets), JSON.stringify(targetScores));
+      localStorage.setItem(userStoreKey(uid, STORE.qNotes), JSON.stringify(qNotes));
+      localStorage.setItem(userStoreKey(uid, STORE.fcSr), JSON.stringify(srData));
+      localStorage.setItem(userStoreKey(uid, STORE.fcKnown), JSON.stringify(fcKnown));
+      localStorage.setItem(userStoreKey(uid, STORE.typingBest), JSON.stringify(typingBestWpm));
     } catch (_) {}
   }
   function syncProfileHeader() {
@@ -1873,11 +2027,11 @@
     const hi = settings.lang === "hi";
     const setTxt = (id, en, hiTxt) => { const e = document.getElementById(id); if (e) e.textContent = hi ? hiTxt : en; };
     setTxt("login-heading", "Candidate Sign In", "अभ्यर्थी लॉगिन");
-    setTxt("login-sub", "Every new tab asks for your Email, Username, and Password before unlocking mocks — your saved scores & history stay safe.", "हर नए टैब पर मॉक खुलने से पहले आपका ईमेल, यूज़रनेम और पासवर्ड पूछा जाएगा — आपका इतिहास व स्कोर सुरक्षित रहते हैं।");
+    setTxt("login-sub", "Sign in softly with your email & password to unlock mocks, sync progress, and keep your ID pass ready.", "अपने ईमेल और पासवर्ड से लॉगिन करें और सभी मॉक, प्रगति और आईडी पास अनलॉक करें।");
     setTxt("auth-tab-signin", "Sign In", "लॉगिन");
     setTxt("auth-tab-register", "Create Account", "नया खाता");
     setTxt("lbl-auth-email", "Email ID", "ईमेल आईडी");
-    setTxt("lbl-auth-username", "Username (shown on front desk)", "यूज़रनेम (फ़्रंट डेस्क पर दिखेगा)");
+    setTxt("lbl-auth-username", "Username (optional — auto-loaded)", "यूज़रनेम (वैकल्पिक — स्वतः लोड होगा)");
     setTxt("lbl-auth-pass", "Password", "पासवर्ड");
     setTxt("auth-signin-submit", "Sign In & Unlock Portal →", "लॉगिन करें व पोर्टल खोलें →");
     setTxt("lbl-reg-name", "Full Name", "पूरा नाम");
@@ -1889,8 +2043,8 @@
     setTxt("login-art-title", "Calm Focus. Smart Practice.", "शांत एकाग्रता। स्मार्ट अभ्यास।");
     setTxt("login-art-sub", "Bilingual District Court Prelims CBT • Levels 1–3", "द्विभाषी जिला न्यायालय प्रारंभिक CBT • लेवल 1–3");
     setTxt("login-note",
-      "Secured by GloomyTech Cloud Auth (Supabase). Every new tab asks for login; your score history syncs across phone, tablet & laptop.",
-      "GloomyTech क्लाउड लॉगिन (Supabase) द्वारा सुरक्षित। हर नए टैब पर लॉगिन पूछा जाएगा; आपका स्कोर फ़ोन, टैबलेट और लैपटॉप पर सिंक रहेगा।");
+      "Protected by GloomyTech Cloud Auth. Every new tab verifies your session; your progress syncs across phone, tablet & laptop.",
+      "GloomyTech क्लाउड लॉगिन द्वारा सुरक्षित। हर नए टैब पर लॉगिन सत्यापित होता है; आपकी प्रगति फ़ोन, टैबलेट और लैपटॉप पर सिंक रहती है।");
   }
   function renderSavedAccountChips() {
     const wrap = document.getElementById("saved-accounts-wrap");
@@ -1919,15 +2073,96 @@
       });
     });
   }
+  function setAuthBanner(boxId, actionsId, tone, msg, actionCfg) {
+    const el = document.getElementById(boxId);
+    const act = document.getElementById(actionsId);
+    if (el) {
+      el.classList.remove("hidden", "is-info", "is-ok");
+      el.style.color = "";
+      el.style.background = "";
+      if (tone === "info") el.classList.add("is-info");
+      else if (tone === "ok") el.classList.add("is-ok");
+      el.textContent = msg;
+    }
+    if (act) {
+      act.innerHTML = "";
+      if (actionCfg && actionCfg.label && typeof actionCfg.onClick === "function") {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn btn-sm auth-action-btn";
+        btn.textContent = actionCfg.label;
+        btn.addEventListener("click", actionCfg.onClick);
+        act.appendChild(btn);
+        act.classList.remove("hidden");
+      } else {
+        act.classList.add("hidden");
+      }
+    }
+  }
+  function clearAuthBanners() {
+    ["auth-error", "reg-error"].forEach((id) => {
+      const e = document.getElementById(id);
+      if (e) { e.classList.add("hidden"); e.classList.remove("is-info", "is-ok"); e.style.color = ""; e.style.background = ""; }
+    });
+    ["auth-error-actions", "reg-error-actions"].forEach((id) => {
+      const a = document.getElementById(id);
+      if (a) { a.innerHTML = ""; a.classList.add("hidden"); }
+    });
+  }
+  function deriveUsernameFromEmail(email) {
+    const local = String(email || "").split("@")[0] || "candidate";
+    const clean = local.toLowerCase().replace(/[^a-z0-9_.-]/g, "").slice(0, 24);
+    return clean.length >= 2 ? clean : "candidate";
+  }
+  async function enterLocalAccess({ name, username, email, pass, notice }) {
+    const normEmail = String(email || "").trim().toLowerCase();
+    const safeUser = (username && /^[a-z0-9_.-]{2,24}$/.test(username)) ? username : deriveUsernameFromEmail(normEmail);
+    const safeName = (name && name.trim().length >= 2) ? name.trim() : safeUser;
+    let existing = accounts.find((a) => (a.email || "").toLowerCase() === normEmail);
+    if (existing) {
+      if (!existing.username) existing.username = safeUser;
+      finishSignIn(existing, false);
+      if (notice) toast(notice, 5000);
+      return existing;
+    }
+    const salt = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+    const passHash = await hashPassword(pass || "local_access", salt);
+    const rollNum = String(1000 + Math.floor(Math.random() * 8999));
+    const acc = {
+      id: "usr_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      name: safeName,
+      username: safeUser,
+      email: normEmail,
+      rollId: `MPHC-2027-${rollNum}`,
+      plan: "free",
+      isCloud: false,
+      salt,
+      passHash,
+      createdAt: new Date().toISOString(),
+    };
+    accounts.push(acc);
+    saveJson(STORE.accounts, accounts);
+    finishSignIn(acc, true);
+    if (notice) toast(notice, 5200);
+    return acc;
+  }
   function switchAuthTab(tab) {
     const isReg = tab === "register";
+    const tabsWrap = document.querySelector(".login-tabs");
+    if (tabsWrap) tabsWrap.dataset.activeTab = isReg ? "register" : "signin";
     document.getElementById("auth-tab-signin").classList.toggle("active", !isReg);
     document.getElementById("auth-tab-register").classList.toggle("active", isReg);
-    document.getElementById("auth-signin-form").classList.toggle("hidden", isReg);
-    document.getElementById("auth-register-form").classList.toggle("hidden", !isReg);
-    document.getElementById("auth-error").classList.add("hidden");
-    const re = document.getElementById("reg-error");
-    if (re) re.classList.add("hidden");
+    const siForm = document.getElementById("auth-signin-form");
+    const rgForm = document.getElementById("auth-register-form");
+    siForm.classList.toggle("hidden", isReg);
+    rgForm.classList.toggle("hidden", !isReg);
+    clearAuthBanners();
+    const targetForm = isReg ? rgForm : siForm;
+    if (targetForm && targetForm.classList) {
+      targetForm.classList.remove("form-glide-in");
+      void targetForm.offsetWidth;
+      targetForm.classList.add("form-glide-in");
+    }
   }
   function showLoginGate() {
     applyAvatarArt(settings.avatar === "female" ? "female" : "male");
@@ -1994,11 +2229,32 @@
   }
   function signOutUser() {
     stopAmbientSound();
+    if (pomoHandle) { clearInterval(pomoHandle); pomoHandle = null; }
+    if (typingTimerHandle) { clearInterval(typingTimerHandle); typingTimerHandle = null; }
+    stopDictation();
+    if (typeof stopBuddySpeech === "function") stopBuddySpeech();
+    closeBuddyPanel();
+    const bb = document.getElementById("buddy-bubble");
+    if (bb) bb.classList.add("hidden");
+    const bLog = document.getElementById("buddy-chat-log");
+    if (bLog) bLog.innerHTML = "";
+    buddyChatLog.length = 0;
+    buddyLastSpeech = { bubble: "", tts: "", lang: "en", mood: "idle" };
+    buddyIsSpeaking = false;
     activeUser = null;
+    lastResult = null;
+    navStack = [];
+    qNotes = {};
+    srData = {};
+    fcKnown = {};
+    typingBestWpm = { en: 0, hi: 0 };
     sbAuthSignOut();
     try {
       sessionStorage.removeItem(STORE.activeUserId);
       localStorage.removeItem(STORE.activeUserId);
+      Object.keys(sessionStorage).forEach((k) => {
+        if (k.startsWith("mphc_last_review_")) sessionStorage.removeItem(k);
+      });
     } catch (_) {}
     document.getElementById("id-card-modal").classList.add("hidden");
     const pw = document.getElementById("auth-pass");
@@ -2007,6 +2263,7 @@
     showLoginGate();
   }
   function openIdCardModal() {
+    closeBuddyPanel();
     const body = document.getElementById("id-pass-body");
     if (!body) return;
     const hi = settings.lang === "hi";
@@ -2052,7 +2309,6 @@
   };
   let lastQSlideDir = ""; // "" | "next" | "prev"
   let revealObserver = null;
-  let burstParticles = [];
   function syncNavGlideBar() {
     const nav = document.querySelector(".portal-nav");
     if (!nav) return;
@@ -2069,7 +2325,9 @@
     const ar = active.getBoundingClientRect();
     if (!ar.width) return;
     bar.style.width = Math.round(ar.width) + "px";
-    bar.style.transform = `translateX(${Math.round(ar.left - nr.left + nav.scrollLeft)}px)`;
+    bar.style.height = Math.round(ar.height) + "px";
+    bar.style.top = Math.round(ar.top - nr.top) + "px";
+    bar.style.transform = `translate3d(${Math.round(ar.left - nr.left + nav.scrollLeft)}px, 0, 0)`;
   }
   function spawnRipple(target, clientX, clientY) {
     if (settings.motion === false || !target || !target.getBoundingClientRect) return;
@@ -2102,7 +2360,7 @@
   }
   function observeReveals(root) {
     const scope = root || document;
-    const targets = scope.querySelectorAll(".kpi-strip, .studio-grid-3, .interactive-deck, .live-theme-strip, .level-track-grid, .sectional-strip, .mock-row");
+    const targets = scope.querySelectorAll(".hero-card, .section-heading-row, .kpi-strip, .studio-grid-3, .interactive-deck, .live-theme-strip, .level-track-grid, .sectional-strip, .mock-row, .bp-card, .deck-card, .studio-card, .review-card, .panel");
     if (!targets.length) return;
     if (settings.motion === false || typeof IntersectionObserver !== "function") {
       targets.forEach((el) => { el.classList.remove("reveal-on-scroll"); el.classList.add("is-visible"); });
@@ -2113,23 +2371,27 @@
         entries.forEach((en) => {
           if (en.isIntersecting) {
             en.target.classList.add("is-visible");
-            revealObserver.unobserve(en.target);
+            if (en.target.classList.contains("section-heading-row")) {
+              en.target.classList.add("heading-swept");
+            }
           }
         });
-      }, { threshold: 0.08, rootMargin: "0px 0px -24px 0px" });
+      }, { threshold: 0.05, rootMargin: "0px 0px -18px 0px" });
     }
     targets.forEach((el, i) => {
       el.classList.add("reveal-on-scroll");
-      el.style.transitionDelay = Math.min(i * 35, 160) + "ms";
+      el.style.setProperty("--rev-delay", Math.min((i % 6) * 55, 260) + "ms");
       revealObserver.observe(el);
     });
-    // Guarantee above-the-fold items never stay hidden
     setTimeout(() => {
       targets.forEach((el) => {
         const r = el.getBoundingClientRect ? el.getBoundingClientRect() : { top: 0 };
-        if (r.top < (window.innerHeight || 900) + 120) el.classList.add("is-visible");
+        if (r.top < (window.innerHeight || 900) + 90) {
+          el.classList.add("is-visible");
+          if (el.classList.contains("section-heading-row")) el.classList.add("heading-swept");
+        }
       });
-    }, 120);
+    }, 90);
   }
 
   // ─── All-India Target Exam Catalog (Mocks live for MPHC; others ready for upcoming uploads) ───
@@ -2320,6 +2582,7 @@
     }));
   }
   function openExamsModal() {
+    closeBuddyPanel();
     playSfx("tap");
     renderExamsModal();
     document.getElementById("exams-modal").classList.remove("hidden");
@@ -2328,13 +2591,13 @@
 
   function avatarHeroSrc(av) {
     return (av || settings.avatar) === "male"
-      ? "assets/study-hero-male.jpg?v=20270101e"
-      : "assets/study-hero-female.jpg?v=20270101a";
+      ? "assets/study-hero-male.jpg?v=20270102t"
+      : "assets/study-hero-female.jpg?v=20270102t";
   }
   function avatarBuddySrc(av) {
     return (av || settings.avatar) === "male"
-      ? "assets/study-buddy-male.jpg?v=20270101e"
-      : "assets/study-buddy-female.jpg?v=20270101a";
+      ? "assets/study-buddy-male.jpg?v=20270102t"
+      : "assets/study-buddy-female.jpg?v=20270102t";
   }
   function applyAvatarArt(av) {
     const pick = av === "male" ? "male" : "female";
@@ -2345,21 +2608,21 @@
     if (lImg) {
       lImg.src = avatarHeroSrc(pick);
       lImg.alt = pick === "male"
-        ? "Light Yagami inspired male student focused at study desk"
-        : "Mikasa Ackerman crimson-scarf study buddy at night desk";
+        ? "Male candidate focused at study desk"
+        : "Female candidate focused at night study desk";
     }
     const hImg = document.getElementById("hero-study-buddy-img");
     if (hImg) {
       hImg.src = avatarHeroSrc(pick);
       hImg.alt = pick === "male"
-        ? "Light Yagami inspired Study Buddy at study desk"
-        : "Mikasa Ackerman Study Buddy at night desk";
+        ? "Male study companion at study desk"
+        : "Female study companion at night study desk";
     }
     const hTag = document.getElementById("hero-buddy-tag");
     if (hTag) {
       hTag.textContent = pick === "male"
-        ? (settings.lang === "hi" ? "Study Buddy • Light (Male)" : "Study Buddy • Light Yagami")
-        : (settings.lang === "hi" ? "Study Buddy • Mikasa (Female)" : "Study Buddy • Mikasa");
+        ? (settings.lang === "hi" ? "अध्ययन साथी • स्कॉलर" : "Study Companion • Scholar")
+        : (settings.lang === "hi" ? "अध्ययन साथी • फ़ोकस" : "Study Companion • Focus");
     }
     document.querySelectorAll("[data-avatar-pick]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.avatarPick === pick);
@@ -2416,7 +2679,28 @@
     document.getElementById("nav-mistake-count").textContent = String(openMistakes);
   }
 
+  function syncDeviceLayout() {
+    try {
+      const root = document.documentElement;
+      const ua = navigator.userAgent || "";
+      const touch = (navigator.maxTouchPoints || 0) > 0 || (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+      const sw = (window.screen && window.screen.width) || 0;
+      const sh = (window.screen && window.screen.height) || 0;
+      const minSide = sw && sh ? Math.min(sw, sh) : 0;
+      const iw = window.innerWidth || 1024;
+      const isIPad = /iPad/i.test(ua) || (/Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1);
+      const isAndroidTab = /Android/i.test(ua) && !/Mobile/i.test(ua);
+      const isWideTouch = touch && (minSide >= 520 || iw >= 600) && iw <= 1380;
+      const isTablet = isIPad || isAndroidTab || isWideTouch;
+      const isPhone = !isTablet && iw < 600;
+      root.classList.toggle("is-tablet-desktop", Boolean(isTablet));
+      root.classList.toggle("is-phone-mobile", Boolean(isPhone));
+      root.setAttribute("data-device", isTablet ? "tablet" : isPhone ? "mobile" : "desktop");
+    } catch (_) {}
+  }
+
   function syncStickyOffsets() {
+    syncDeviceLayout();
     try {
       const root = document.documentElement;
       const inExam = document.body.classList.contains("in-exam");
@@ -2554,12 +2838,14 @@
     if (!o.fromBack && currentView && currentView !== name && !activeExam) {
       pushNavSnapshot();
     }
+    if (name !== "tools") {
+      if (typingTimerHandle) { clearInterval(typingTimerHandle); typingTimerHandle = null; }
+      stopDictation();
+    }
     currentView = name;
     document.getElementById("exam-shell").classList.add("hidden");
     document.getElementById("portal-shell").classList.remove("hidden");
-    const bp = document.getElementById("buddy-agent-panel");
-    if (bp) bp.classList.add("hidden");
-    buddyPanelOpen = false;
+    closeBuddyPanel();
     ["home", "results", "mistakes", "analytics", "tools", "blueprint"].forEach((v) => {
       document.getElementById("view-" + v).classList.toggle("hidden", v !== name);
     });
@@ -2701,16 +2987,36 @@
 
     const isMale = settings.avatar === "male";
     const buddyTag = isMale
-      ? (hi ? "Study Buddy • Light (Male)" : "Study Buddy • Light Yagami")
-      : (hi ? "Study Buddy • Mikasa (Female)" : "Study Buddy • Mikasa");
+      ? (hi ? "अध्ययन साथी • स्कॉलर" : "Study Companion • Scholar")
+      : (hi ? "अध्ययन साथी • फ़ोकस" : "Study Companion • Focus");
     const buildStudyBuddyHeroHtml = (chipsHtml) => `
       <div class="hero-art-frame" id="hero-art-tilt" data-tilt3d="1">
-        <img id="hero-study-buddy-img" src="${avatarHeroSrc(settings.avatar)}" alt="${isMale ? "Light Yagami inspired Study Buddy at study desk" : "Mikasa Ackerman Study Buddy at night desk"}" />
+        <img id="hero-study-buddy-img" src="${avatarHeroSrc(settings.avatar)}" alt="${isMale ? "Male study companion at study desk" : "Female study companion at night study desk"}" />
         <div class="hero-art-glow"></div>
         <div class="hero-art-sheen"></div>
         <span class="hero-art-badge"><span class="live-dot"></span> <span id="hero-buddy-tag">${escapeHtml(buddyTag)}</span></span>
         <div class="hero-float-chips">${chipsHtml}</div>
       </div>`;
+
+    const bindHeroTilt = () => {
+      const tiltCard = document.getElementById("hero-art-tilt");
+      if (!tiltCard || settings.motion === false) return;
+      tiltCard.addEventListener("pointermove", (e) => {
+        const r = tiltCard.getBoundingClientRect();
+        const px = (e.clientX - r.left) / r.width;
+        const py = (e.clientY - r.top) / r.height;
+        const rx = (0.5 - py) * 7;
+        const ry = (px - 0.5) * 9;
+        tiltCard.classList.add("is-tilting");
+        tiltCard.style.transform = `perspective(900px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+        tiltCard.style.setProperty("--hx", (px * 100).toFixed(0) + "%");
+        tiltCard.style.setProperty("--hy", (py * 100).toFixed(0) + "%");
+      });
+      tiltCard.addEventListener("pointerleave", () => {
+        tiltCard.classList.remove("is-tilting");
+        tiltCard.style.transform = "";
+      });
+    };
 
     // Strictly isolate mocks to the selected exam (never display MPHC mocks when another exam has 0 mocks)
     if (!mocks.length) {
@@ -2731,7 +3037,7 @@
               ? `${activeMeta.hi} के लिए अभी कोई मॉक टेस्ट अपलोड नहीं किया गया है। जब ${activeMeta.hi} के मॉक जुड़ेंगे, तब वे केवल यहीं दिखेंगे (अन्य परीक्षाओं के मॉक यहाँ नहीं दिखाए जाते)।`
               : `No mocks are uploaded for ${activeMeta.name} (${activeMeta.sub}) yet. Only mocks belonging to ${activeMeta.name} appear here—choose another exam or build typing/flashcard skills meanwhile.`}</p>
             <div class="hero-actions">
-              <button type="button" class="btn btn-primary btn-lg hero-cta-btn" id="ue-browse-btn">${gridIconSvg} ${hi ? "परीक्षा बदलें (67 परीक्षाएँ)" : "Switch Exam (All 67 Exams)"}</button>
+              <button type="button" class="btn btn-primary btn-lg hero-cta-btn" id="ue-browse-btn">${gridIconSvg} ${hi ? `परीक्षा बदलें (${EXAM_CATALOG.length} परीक्षाएँ)` : `Switch Exam (All ${EXAM_CATALOG.length} Exams)`}</button>
               <button type="button" class="btn btn-lg" id="ue-open-lab">🧪 ${hi ? "सामान्य स्किल्स लैब" : "General Skills Lab"}</button>
             </div>
           </div>
@@ -2756,15 +3062,15 @@
           </div>
         </div>
         <div class="gt-watermark-banner" aria-label="GloomyTech by Pulak">
-          <img class="gt-wm-ghost" src="assets/gloomytech-mark.jpg?v=20261231g" alt="" aria-hidden="true" />
+          <img class="gt-wm-ghost" src="assets/gloomytech-mark.jpg?v=20270102t" alt="" aria-hidden="true" />
           <div class="gt-wm-left">
-            <img class="gt-wm-avatar" src="assets/gloomytech-mark.jpg?v=20261231g" alt="GloomyTech emblem" />
+            <img class="gt-wm-avatar" src="assets/gloomytech-mark.jpg?v=20270102t" alt="GloomyTech emblem" />
             <div class="gt-wm-copy">
               <strong class="gt-wm-brand">GloomyTech <em>by Pulak</em></strong>
               <span class="gt-wm-sub">${hi ? "भारतीय परीक्षा CBT पोर्टल" : "All-India CBT Portal • Crafted Edition"}</span>
             </div>
           </div>
-          <span class="gt-wm-tag">OFFICIAL PORTAL</span>
+          <span class="gt-wm-tag">CANDIDATE PORTAL</span>
         </div>
       `;
       const tc = document.getElementById("top-change-exam-btn");
@@ -2783,6 +3089,7 @@
           playSfx("chime");
         });
       });
+      bindHeroTilt();
       return;
     }
 
@@ -3169,15 +3476,15 @@
       <div class="mock-grid ${filtered.length === 4 || filtered.length === 2 ? "cols-2" : ""}">${cardsHtml}</div>
 
       <div class="gt-watermark-banner" aria-label="GloomyTech by Pulak">
-        <img class="gt-wm-ghost" src="assets/gloomytech-mark.jpg?v=20261231g" alt="" aria-hidden="true" />
+        <img class="gt-wm-ghost" src="assets/gloomytech-mark.jpg?v=20270102t" alt="" aria-hidden="true" />
         <div class="gt-wm-left">
-          <img class="gt-wm-avatar" src="assets/gloomytech-mark.jpg?v=20261231g" alt="GloomyTech emblem" />
+          <img class="gt-wm-avatar" src="assets/gloomytech-mark.jpg?v=20270102t" alt="GloomyTech emblem" />
           <div class="gt-wm-copy">
             <strong class="gt-wm-brand">GloomyTech <em>by Pulak</em></strong>
             <span class="gt-wm-sub">${settings.lang === "hi" ? "MPHC जिला कोर्ट CBT टेस्ट सीरीज़" : "MPHC District Court CBT Series • Crafted Edition"}</span>
           </div>
         </div>
-        <span class="gt-wm-tag">✦ OFFICIAL PORTAL</span>
+        <span class="gt-wm-tag">✦ CANDIDATE PORTAL</span>
       </div>
     `;
 
@@ -3253,25 +3560,8 @@
       });
     });
 
-    // Subtle 3D tilt on anime hero desk frame
-    const tiltCard = document.getElementById("hero-art-tilt");
-    if (tiltCard && settings.motion !== false) {
-      tiltCard.addEventListener("pointermove", (e) => {
-        const r = tiltCard.getBoundingClientRect();
-        const px = (e.clientX - r.left) / r.width;
-        const py = (e.clientY - r.top) / r.height;
-        const rx = (0.5 - py) * 7;
-        const ry = (px - 0.5) * 9;
-        tiltCard.classList.add("is-tilting");
-        tiltCard.style.transform = `perspective(900px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
-        tiltCard.style.setProperty("--hx", (px * 100).toFixed(0) + "%");
-        tiltCard.style.setProperty("--hy", (py * 100).toFixed(0) + "%");
-      });
-      tiltCard.addEventListener("pointerleave", () => {
-        tiltCard.classList.remove("is-tilting");
-        tiltCard.style.transform = "";
-      });
-    }
+    // Subtle 3D tilt on companion desk frame
+    bindHeroTilt();
 
     container.querySelectorAll("[data-live-theme]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -3696,7 +3986,7 @@
     const ebBtn = document.getElementById("exam-buddy-toggle-btn");
     if (ebBtn) {
       const coachOn = sess.coach !== false;
-      ebBtn.textContent = coachOn ? "⏱ PULAK ON" : "🤫 Strict";
+      ebBtn.textContent = coachOn ? "⏱ Coach ON" : "🤫 Strict";
       ebBtn.classList.toggle("btn-soft", coachOn);
     }
     updateExamTimerDom();
@@ -4409,7 +4699,7 @@
           </div>
         </div>
         <div>
-          <div class="badge ${levelInfo(r.level).cls}" style="margin-bottom:6px;">${escapeHtml(settings.lang === "hi" ? r.titleHi : r.title)}</div>
+          <div class="badge ${levelInfo(r.level).cls}" style="margin-bottom:6px;">${escapeHtml(settings.lang === "hi" ? (r.titleHi || r.title) : r.title)}</div>
           <h1 style="margin:0;font-size:1.4rem;">${r.pct.toFixed(1)}% — ${escapeHtml(bandMsg)}</h1>
           <div class="motiv-banner">${escapeHtml(r.motiv || "Every full mock sharpens your exam-hall calm!")}</div>
           <div class="score-actions">
@@ -4532,7 +4822,7 @@
         const missed = r.items.filter((it) => it.status !== "correct").map((it) => it.q);
         launchDrill(
           `Drill: ${r.title} (Wrong & Skipped)`,
-          `ड्रिल: ${r.titleHi} (गलत एवं छोड़े गए)`,
+          `ड्रिल: ${r.titleHi || r.title} (गलत एवं छोड़े गए)`,
           missed,
           r.mockId
         );
@@ -4690,7 +4980,7 @@
         : filtered.slice(0, 60).map((m) => {
             const q = m.q;
             const opts = hi ? (q.hi_opts || q.en_opts) : q.en_opts;
-            const ansText = opts[q.ans] || q.en_opts[q.ans] || "";
+            const ansText = (opts && opts[q.ans]) || (q.en_opts && q.en_opts[q.ans]) || "";
             const trick = qText(q, "en_trick", "hi_trick");
             return `
               <article class="review-card ${m.mastered ? "correct" : "wrong"}">
@@ -4883,7 +5173,7 @@
       </div>`;
 
     const q = historySearch.trim().toLowerCase();
-    const filteredHist = history.filter((h) => !q || (h.title + " " + h.titleHi).toLowerCase().includes(q));
+    const filteredHist = history.filter((h) => !q || ((h.title || "") + " " + (h.titleHi || "")).toLowerCase().includes(q));
 
     el.innerHTML = `
       ${renderBackBarHtml(settings.lang === "hi" ? "प्रदर्शन विश्लेषण" : "Analytics & History")}
@@ -5062,7 +5352,7 @@
       <div class="page-head">
         <div>
           <h1>⚖️ ${hi ? "MPHC जिला कोर्ट AG-3 / स्टेनो परीक्षा ब्लूप्रिंट" : "MPHC District Court AG-3 / Steno Exam Blueprint"}</h1>
-          <p>${hi ? "पिछले वर्षों के प्रश्नपत्रों (PYQ) के आधार पर प्रारंभिक CBT पैटर्न और उच्च-उपज विषय।" : "PYQ-calibrated Prelims CBT structure, marking scheme, and high-yield topics for your 15 January exam."}</p>
+          <p>${hi ? "पिछले वर्षों के प्रश्नपत्रों (PYQ) के आधार पर प्रारंभिक CBT पैटर्न और उच्च-उपज विषय।" : "PYQ-calibrated Prelims CBT structure, marking scheme, and high-yield topics for MPHC District Court Prelims."}</p>
         </div>
       </div>
 
@@ -5138,6 +5428,7 @@
     });
   }
   function openSettingsModal() {
+    closeBuddyPanel();
     document.getElementById("set-name").value = settings.candidateName;
     document.getElementById("set-roll").value = settings.candidateId;
     document.getElementById("set-theme").value = settings.theme;
@@ -5162,7 +5453,7 @@
     const blEl = document.getElementById("set-buddy-lang");
     if (blEl) blEl.value = settings.buddyLang || "auto";
     document.getElementById("set-webhook-on").checked = !!settings.webhookEnabled;
-    document.getElementById("set-webhook-url").value = settings.webhookUrl || DEFAULT_WEBHOOK;
+    document.getElementById("set-webhook-url").value = settings.webhookUrl || "";
     renderThemeSwatches();
     document.getElementById("settings-modal").classList.remove("hidden");
   }
@@ -5238,6 +5529,7 @@
     // Shortcuts modal opener
     const scOpen = document.getElementById("shortcuts-open-btn");
     if (scOpen) scOpen.addEventListener("click", () => {
+      closeBuddyPanel();
       const m = document.getElementById("shortcuts-modal");
       if (m) m.classList.remove("hidden");
     });
@@ -5302,179 +5594,309 @@
     });
     const siForm = document.getElementById("auth-signin-form");
     if (siForm) {
+      let siBusy = false;
       siForm.addEventListener("submit", async (e) => {
         e.preventDefault();
+        if (siBusy) return;
         const hi = settings.lang === "hi";
-        const errEl = document.getElementById("auth-error");
-        errEl.classList.add("hidden");
+        clearAuthBanners();
         const email = document.getElementById("auth-email").value.trim().toLowerCase();
-        const typedUser = document.getElementById("auth-username").value.trim().toLowerCase().replace(/^@/, "");
+        const rawUser = document.getElementById("auth-username").value.trim().toLowerCase().replace(/^@/, "");
         const pass = document.getElementById("auth-pass").value;
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-          errEl.textContent = hi ? "कृपया सही ईमेल आईडी लिखें।" : "Please enter a valid Email ID.";
-          errEl.classList.remove("hidden"); return;
+          setAuthBanner("auth-error", "auth-error-actions", "err", hi ? "कृपया सही ईमेल आईडी लिखें।" : "Please enter a valid Email ID.");
+          return;
         }
-        if (!/^[a-z0-9_.-]{2,24}$/.test(typedUser)) {
-          errEl.textContent = hi ? "कृपया 2–24 अक्षरों का यूज़रनेम लिखें (अक्षरों, अंकों, _, ., - में)।" : "Please enter a valid Username (2–24 letters, digits, _, ., -).";
-          errEl.classList.remove("hidden"); return;
+        if (rawUser && !/^[a-z0-9_.-]{2,24}$/.test(rawUser)) {
+          setAuthBanner("auth-error", "auth-error-actions", "err", hi ? "यूज़रनेम 2–24 अक्षरों का हो (या इसे खाली छोड़ दें)।" : "Username must be 2–24 chars (letters, digits, _, ., -) — or leave it blank.");
+          return;
         }
-        if (sbConfig() && navigator.onLine !== false) {
-          try {
-            const authData = await sbAuthSignIn(email, pass);
-            saveSbSession({ access_token: authData.access_token, refresh_token: authData.refresh_token, user: authData.user });
-            const uid = authData.user.id;
-            let prof = await sbFetchProfile(uid);
-            const fallbackRoll = `MPHC-2027-${1000 + Math.floor(Math.random() * 8999)}`;
-            const fallbackName = (authData.user.user_metadata && authData.user.user_metadata.full_name) || typedUser;
-            if (!prof) {
-              await sbUpsertProfile(uid, fallbackName, typedUser, email, fallbackRoll);
-              prof = { id: uid, full_name: fallbackName, username: typedUser, email, roll_id: fallbackRoll };
-            } else if (typedUser && prof.username !== typedUser) {
-              prof.username = typedUser;
-              sbUpsertProfile(uid, prof.full_name, typedUser, email, prof.roll_id).catch(() => {});
-            }
-            const plan = await sbFetchPlan(uid);
-            const acc = {
-              id: uid,
-              name: prof.full_name || fallbackName,
-              username: prof.username || typedUser,
-              email,
-              rollId: prof.roll_id || fallbackRoll,
-              plan,
-              isCloud: true,
-              createdAt: authData.user.created_at || new Date().toISOString(),
-            };
-            const existingIdx = accounts.findIndex((a) => a.id === uid || (a.email || "").toLowerCase() === email);
-            if (existingIdx >= 0) accounts[existingIdx] = Object.assign({}, accounts[existingIdx], acc);
-            else accounts.push(acc);
-            saveJson(STORE.accounts, accounts);
-            finishSignIn(acc, false);
-            sbPullCloudUser(uid);
-            return;
-          } catch (cloudErr) {
-            const msg = String(cloudErr.message || "");
-            if (!/failed to fetch|network/i.test(msg)) {
-              errEl.textContent = /confirm/i.test(msg)
-                ? (hi ? "कृपया पहले अपने ईमेल इनबॉक्स में कन्फ़र्मेशन लिंक पर क्लिक करें।" : "Please confirm your email address from your inbox first.")
-                : (hi ? "ईमेल या पासवर्ड गलत है — नया खाता बनाने के लिए 'Create Account' चुनें।" : msg);
-              errEl.classList.remove("hidden");
+        const typedUser = rawUser || deriveUsernameFromEmail(email);
+        const submitBtn = document.getElementById("auth-signin-submit");
+        const prevLabel = submitBtn ? submitBtn.textContent : "";
+        siBusy = true;
+        if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = hi ? "लॉगिन हो रहा है…" : "Signing in…"; }
+        try {
+          if (sbConfig() && navigator.onLine !== false) {
+            try {
+              const authData = await sbAuthSignIn(email, pass);
+              saveSbSession({ access_token: authData.access_token, refresh_token: authData.refresh_token, user: authData.user });
+              const uid = authData.user.id;
+              let prof = await sbFetchProfile(uid);
+              const fallbackRoll = `MPHC-2027-${1000 + Math.floor(Math.random() * 8999)}`;
+              const fallbackName = (authData.user.user_metadata && authData.user.user_metadata.full_name) || typedUser;
+              if (!prof) {
+                await sbUpsertProfile(uid, fallbackName, typedUser, email, fallbackRoll);
+                prof = { id: uid, full_name: fallbackName, username: typedUser, email, roll_id: fallbackRoll };
+              } else if (rawUser && prof.username !== rawUser) {
+                prof.username = rawUser;
+                sbUpsertProfile(uid, prof.full_name, rawUser, email, prof.roll_id).catch(() => {});
+              }
+              const plan = await sbFetchPlan(uid);
+              const acc = {
+                id: uid,
+                name: prof.full_name || fallbackName,
+                username: prof.username || typedUser,
+                email,
+                rollId: prof.roll_id || fallbackRoll,
+                plan,
+                isCloud: true,
+                createdAt: authData.user.created_at || new Date().toISOString(),
+              };
+              const existingIdx = accounts.findIndex((a) => a.id === uid || (a.email || "").toLowerCase() === email);
+              if (existingIdx >= 0) accounts[existingIdx] = Object.assign({}, accounts[existingIdx], acc);
+              else accounts.push(acc);
+              saveJson(STORE.accounts, accounts);
+              finishSignIn(acc, false);
+              sbPullCloudUser(uid);
               return;
+            } catch (cloudErr) {
+              const msg = String(cloudErr.message || "");
+              const code = String(cloudErr.code || "");
+              const isRate = cloudErr.status === 429 || /rate limit|too many/i.test(msg + " " + code);
+              const isUnconfirmed = code === "email_not_confirmed" || /confirm/i.test(msg);
+              const isInvalid = code === "invalid_credentials" || /invalid login|invalid email or password/i.test(msg);
+              if (isUnconfirmed) {
+                setAuthBanner(
+                  "auth-error",
+                  "auth-error-actions",
+                  "info",
+                  hi
+                    ? "आपका ईमेल अभी सत्यापित (confirm) नहीं हुआ है — आप चाहें तो अभी तुरंत लोकल मोड में प्रवेश कर सकते हैं।"
+                    : "Email verification is still pending on this account. You can jump straight into full practice right now.",
+                  {
+                    label: hi ? "अभी तुरंत पोर्टल खोलें →" : "Enter Portal Immediately →",
+                    onClick: () => enterLocalAccess({
+                      name: typedUser,
+                      username: typedUser,
+                      email,
+                      pass,
+                      notice: hi ? "लोकल मोड में स्वागत है — सभी 10 मॉक खुले हैं!" : "Welcome! All 10 mocks are unlocked on this device.",
+                    }),
+                  }
+                );
+                return;
+              }
+              if (isRate) {
+                await enterLocalAccess({
+                  name: typedUser,
+                  username: typedUser,
+                  email,
+                  pass,
+                  notice: hi ? "क्लाउड सीमा पूर्ण होने पर लोकल मोड में तुरंत प्रवेश मिल गया!" : "Signed in immediately via local mode while cloud auth cools down.",
+                });
+                return;
+              }
+              if (isInvalid) {
+                const localAcc = accounts.find((a) => (a.email || "").toLowerCase() === email && !a.isCloud && a.passHash);
+                if (localAcc) {
+                  const computed = await hashPassword(pass, localAcc.salt || "v2");
+                  if (computed === localAcc.passHash) {
+                    finishSignIn(localAcc, false);
+                    return;
+                  }
+                }
+                setAuthBanner(
+                  "auth-error",
+                  "auth-error-actions",
+                  "info",
+                  hi
+                    ? "पासवर्ड मेल नहीं खाया — या यह नया Gmail अभी पंजीकृत नहीं है।"
+                    : "Password didn't match — or this Gmail isn't registered yet.",
+                  {
+                    label: hi ? "इस Gmail से नया खाता बनाएँ →" : "Create Account with this Gmail →",
+                    onClick: () => {
+                      switchAuthTab("register");
+                      const rE = document.getElementById("reg-email");
+                      const rU = document.getElementById("reg-username");
+                      const rP = document.getElementById("reg-pass");
+                      const rP2 = document.getElementById("reg-pass2");
+                      const rN = document.getElementById("reg-name");
+                      if (rE) rE.value = email;
+                      if (rU) rU.value = typedUser;
+                      if (rP) rP.value = pass;
+                      if (rP2) rP2.value = pass;
+                      if (rN) rN.focus();
+                    },
+                  }
+                );
+                return;
+              }
+              if (!/failed to fetch|network/i.test(msg)) {
+                setAuthBanner("auth-error", "auth-error-actions", "err", msg);
+                return;
+              }
             }
           }
-        }
-        const acc = accounts.find((a) => (a.email || "").toLowerCase() === email);
-        if (!acc) {
-          switchAuthTab("register");
-          document.getElementById("reg-email").value = email;
-          document.getElementById("reg-username").value = typedUser;
-          document.getElementById("reg-pass").value = pass;
-          document.getElementById("reg-pass2").value = "";
-          const re = document.getElementById("reg-error");
-          if (re) {
-            re.textContent = hi
-              ? "यह ईमेल नया है — बस अपना नाम व पासवर्ड पुष्टि करें और खाता बन जाएगा!"
-              : "New email detected — confirm your name & password below to create your account.";
-            re.classList.remove("hidden");
+          const acc = accounts.find((a) => (a.email || "").toLowerCase() === email);
+          if (!acc) {
+            switchAuthTab("register");
+            document.getElementById("reg-email").value = email;
+            document.getElementById("reg-username").value = typedUser;
+            document.getElementById("reg-pass").value = pass;
+            document.getElementById("reg-pass2").value = pass;
+            setAuthBanner(
+              "reg-error",
+              "reg-error-actions",
+              "info",
+              hi
+                ? "यह ईमेल नया है — बस अपना नाम भरें और खाता तुरंत खुल जाएगा!"
+                : "New email detected — enter your full name below to open your account."
+            );
+            document.getElementById("reg-name").focus();
+            return;
           }
-          document.getElementById("reg-name").focus();
-          return;
+          const computed = await hashPassword(pass, acc.salt || "v2");
+          if (computed !== acc.passHash) {
+            setAuthBanner("auth-error", "auth-error-actions", "err", hi ? "पासवर्ड गलत है। कृपया पुनः प्रयास करें।" : "Incorrect password. Please try again.");
+            return;
+          }
+          if (rawUser && acc.username !== rawUser && !accounts.some((x) => x.id !== acc.id && x.username === rawUser)) {
+            acc.username = rawUser;
+          }
+          finishSignIn(acc, false);
+        } finally {
+          siBusy = false;
+          if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = prevLabel || (hi ? "लॉगिन करें व पोर्टल खोलें →" : "Sign In & Unlock Portal →"); }
         }
-        const computed = await hashPassword(pass, acc.salt || "v2");
-        if (computed !== acc.passHash) {
-          errEl.textContent = hi ? "पासवर्ड गलत है। कृपया पुनः प्रयास करें।" : "Incorrect password. Please try again.";
-          errEl.classList.remove("hidden");
-          return;
-        }
-        if (typedUser && acc.username !== typedUser && !accounts.some((x) => x.id !== acc.id && x.username === typedUser)) {
-          acc.username = typedUser;
-        }
-        finishSignIn(acc, false);
       });
     }
     const rgForm = document.getElementById("auth-register-form");
     if (rgForm) {
+      let rgBusy = false;
       rgForm.addEventListener("submit", async (e) => {
         e.preventDefault();
+        if (rgBusy) return;
         const hi = settings.lang === "hi";
-        const errEl = document.getElementById("reg-error");
-        errEl.classList.add("hidden");
+        clearAuthBanners();
         const name = document.getElementById("reg-name").value.trim();
         const username = document.getElementById("reg-username").value.trim().toLowerCase().replace(/^@/, "");
         const email = document.getElementById("reg-email").value.trim().toLowerCase();
         const pass = document.getElementById("reg-pass").value;
         const pass2 = document.getElementById("reg-pass2").value;
         if (!name || name.length < 2) {
-          errEl.textContent = hi ? "कृपया अपना पूरा नाम लिखें।" : "Please enter your full name.";
-          errEl.classList.remove("hidden"); return;
+          setAuthBanner("reg-error", "reg-error-actions", "err", hi ? "कृपया अपना पूरा नाम लिखें।" : "Please enter your full name.");
+          return;
         }
         if (!/^[a-z0-9_.-]{3,24}$/.test(username)) {
-          errEl.textContent = hi ? "यूज़रनेम 3–24 अक्षरों का हो (केवल अंग्रेज़ी अक्षर, अंक, _, ., -)।" : "Username must be 3–24 chars (letters, digits, _, ., - only).";
-          errEl.classList.remove("hidden"); return;
+          setAuthBanner("reg-error", "reg-error-actions", "err", hi ? "यूज़रनेम 3–24 अक्षरों का हो (केवल अंग्रेज़ी अक्षर, अंक, _, ., -)।" : "Username must be 3–24 chars (letters, digits, _, ., - only).");
+          return;
         }
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-          errEl.textContent = hi ? "कृपया सही ईमेल आईडी लिखें।" : "Please enter a valid email address.";
-          errEl.classList.remove("hidden"); return;
+          setAuthBanner("reg-error", "reg-error-actions", "err", hi ? "कृपया सही ईमेल आईडी लिखें।" : "Please enter a valid email address.");
+          return;
         }
         if (pass.length < 6) {
-          errEl.textContent = hi ? "पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।" : "Password must be at least 6 characters.";
-          errEl.classList.remove("hidden"); return;
+          setAuthBanner("reg-error", "reg-error-actions", "err", hi ? "पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।" : "Password must be at least 6 characters.");
+          return;
         }
         if (pass !== pass2) {
-          errEl.textContent = hi ? "दोनों पासवर्ड मेल नहीं खा रहे हैं।" : "Passwords do not match.";
-          errEl.classList.remove("hidden"); return;
+          setAuthBanner("reg-error", "reg-error-actions", "err", hi ? "दोनों पासवर्ड मेल नहीं खा रहे हैं।" : "Passwords do not match.");
+          return;
         }
         const termsChk = document.getElementById("reg-terms");
         if (termsChk && !termsChk.checked) {
-          errEl.textContent = hi ? "कृपया आगे बढ़ने से पहले नियम एवं शर्तें स्वीकार करें।" : "Please accept the Terms & Single-User License to continue.";
-          errEl.classList.remove("hidden"); return;
+          setAuthBanner("reg-error", "reg-error-actions", "err", hi ? "कृपया आगे बढ़ने से पहले नियम एवं शर्तें स्वीकार करें।" : "Please accept the Terms & Single-User License to continue.");
+          return;
         }
-        const rollNum = String(1000 + Math.floor(Math.random() * 8999));
-        const rollId = `MPHC-2027-${rollNum}`;
-        if (sbConfig() && navigator.onLine !== false) {
-          try {
-            const data = await sbAuthSignUp(email, pass, name, username);
-            if (data.access_token && data.user) {
-              saveSbSession({ access_token: data.access_token, refresh_token: data.refresh_token, user: data.user });
-              await sbUpsertProfile(data.user.id, name, username, email, rollId);
-              const acc = { id: data.user.id, name, username, email, rollId, plan: "free", isCloud: true, createdAt: new Date().toISOString() };
-              accounts.push(acc);
-              saveJson(STORE.accounts, accounts);
-              finishSignIn(acc, true);
+        const submitBtn = document.getElementById("auth-reg-submit");
+        const prevLabel = submitBtn ? submitBtn.textContent : "";
+        rgBusy = true;
+        if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = hi ? "खाता बन रहा है…" : "Creating account…"; }
+        try {
+          const rollNum = String(1000 + Math.floor(Math.random() * 8999));
+          const rollId = `MPHC-2027-${rollNum}`;
+          if (sbConfig() && navigator.onLine !== false) {
+            try {
+              const data = await sbAuthSignUp(email, pass, name, username);
+              if (data.access_token && data.user) {
+                saveSbSession({ access_token: data.access_token, refresh_token: data.refresh_token, user: data.user });
+                await sbUpsertProfile(data.user.id, name, username, email, rollId);
+                const acc = { id: data.user.id, name, username, email, rollId, plan: "free", isCloud: true, createdAt: new Date().toISOString() };
+                const idx = accounts.findIndex((a) => a.id === acc.id || (a.email || "").toLowerCase() === email);
+                if (idx >= 0) accounts[idx] = Object.assign({}, accounts[idx], acc);
+                else accounts.push(acc);
+                saveJson(STORE.accounts, accounts);
+                finishSignIn(acc, true);
+                return;
+              }
+              // Email confirmation is still enabled in Supabase project settings — let candidate enter immediately via local mode too
+              setAuthBanner(
+                "reg-error",
+                "reg-error-actions",
+                "ok",
+                hi
+                  ? "📩 खाता बन गया! ईमेल लिंक की प्रतीक्षा किए बिना आप अभी तुरंत प्रवेश कर सकते हैं।"
+                  : "📩 Account created! You can confirm later or jump straight in right now.",
+                {
+                  label: hi ? "अभी तुरंत पोर्टल खोलें →" : "Enter Portal Now →",
+                  onClick: () => enterLocalAccess({
+                    name,
+                    username,
+                    email,
+                    pass,
+                    notice: hi ? `स्वागत है, ${username}! अभी लोकल मोड में सभी मॉक उपलब्ध हैं।` : `Welcome, ${username}! Full access is unlocked right away.`,
+                  }),
+                }
+              );
               return;
-            }
-            // Email confirmation is enabled on Supabase project
-            errEl.style.color = "var(--success)";
-            errEl.style.background = "var(--success-soft)";
-            errEl.textContent = hi
-              ? "📩 खाता बन गया! कृपया अपने ईमेल इनबॉक्स में कन्फ़र्मेशन लिंक पर क्लिक करें, फिर लॉगिन करें।"
-              : "📩 Account created! Check your email inbox and click the confirmation link, then sign in.";
-            errEl.classList.remove("hidden");
-            return;
-          } catch (cloudErr) {
-            const msg = String(cloudErr.message || "");
-            if (!/failed to fetch|network/i.test(msg)) {
-              errEl.style.color = ""; errEl.style.background = "";
-              errEl.textContent = msg;
-              errEl.classList.remove("hidden");
-              return;
+            } catch (cloudErr) {
+              const msg = String(cloudErr.message || "");
+              const code = String(cloudErr.code || "");
+              const isRateLimit = cloudErr.status === 429 || code === "over_email_send_rate_limit" || /rate limit|too many|security purposes/i.test(msg + " " + code);
+              const isExists = code === "user_already_exists" || /already registered|already exists/i.test(msg);
+              if (isRateLimit) {
+                await enterLocalAccess({
+                  name,
+                  username,
+                  email,
+                  pass,
+                  notice: hi
+                    ? `स्वागत है, ${username}! तुरंत प्रवेश मिल गया (क्लाउड ईमेल सीमा पूरी होने पर लोकल खाता सक्रिय)।`
+                    : `Welcome, ${username}! Instant access enabled while cloud signup emails reset.`,
+                });
+                return;
+              }
+              if (isExists) {
+                setAuthBanner(
+                  "reg-error",
+                  "reg-error-actions",
+                  "info",
+                  hi ? "यह ईमेल पहले से पंजीकृत है — कृपया लॉगिन टैब चुनें।" : "That Gmail is already registered — sign in directly.",
+                  {
+                    label: hi ? "लॉगिन टैब खोलें →" : "Switch to Sign In →",
+                    onClick: () => {
+                      switchAuthTab("signin");
+                      const se = document.getElementById("auth-email");
+                      const su = document.getElementById("auth-username");
+                      const sp = document.getElementById("auth-pass");
+                      if (se) se.value = email;
+                      if (su) su.value = username;
+                      if (sp) sp.value = pass;
+                    },
+                  }
+                );
+                return;
+              }
+              if (!/failed to fetch|network/i.test(msg)) {
+                setAuthBanner("reg-error", "reg-error-actions", "err", msg);
+                return;
+              }
             }
           }
+          if (accounts.some((a) => (a.email || "").toLowerCase() === email)) {
+            setAuthBanner("reg-error", "reg-error-actions", "err", hi ? "यह ईमेल आईडी पहले से पंजीकृत है — लॉगिन टैब चुनें।" : "That email is already registered — please sign in.");
+            return;
+          }
+          if (accounts.some((a) => (a.username || "").toLowerCase() === username)) {
+            setAuthBanner("reg-error", "reg-error-actions", "err", hi ? "यह यूज़रनेम पहले से लिया गया है — दूसरा चुनें।" : "That username is already taken — try another.");
+            return;
+          }
+          await enterLocalAccess({ name, username, email, pass });
+        } finally {
+          rgBusy = false;
+          if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = prevLabel || (hi ? "खाता बनाएँ व लॉगिन करें →" : "Create Account & Sign In →"); }
         }
-        if (accounts.some((a) => a.email.toLowerCase() === email)) {
-          errEl.textContent = hi ? "यह ईमेल आईडी पहले से पंजीकृत है — लॉगिन टैब चुनें।" : "That email is already registered — please sign in.";
-          errEl.classList.remove("hidden"); return;
-        }
-        if (accounts.some((a) => a.username.toLowerCase() === username)) {
-          errEl.textContent = hi ? "यह यूज़रनेम पहले से लिया गया है — दूसरा चुनें।" : "That username is already taken — try another.";
-          errEl.classList.remove("hidden"); return;
-        }
-        const salt = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
-        const passHash = await hashPassword(pass, salt);
-        const id = "usr_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-        const acc = { id, name, username, email, rollId, salt, passHash, createdAt: new Date().toISOString() };
-        accounts.push(acc);
-        saveJson(STORE.accounts, accounts);
-        finishSignIn(acc, true);
       });
     }
     const cmdkBtn = document.getElementById("cmdk-open-btn");
@@ -5493,13 +5915,49 @@
     }
     if (typeof initBuddyConsole === "function") initBuddyConsole();
 
-    // Scroll progress ribbon & cursor spotlight sheen (portal pages only)
+    let scrollParallaxRaf = 0;
+    let lastScrollY = window.scrollY || 0;
+    let velResetTimer = null;
     window.addEventListener("scroll", () => {
+      const sy = window.scrollY || 0;
+      const dy = sy - lastScrollY;
+      lastScrollY = sy;
       const bar = document.getElementById("scroll-progress");
-      if (!bar || activeExam) return;
-      const docH = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      const pct = Math.min(100, Math.max(0, (window.scrollY / docH) * 100));
-      bar.style.width = pct.toFixed(1) + "%";
+      if (bar && !activeExam) {
+        const docH = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        const pct = Math.min(100, Math.max(0, (sy / docH) * 100));
+        bar.style.width = pct.toFixed(1) + "%";
+      }
+      if (!activeExam && settings.motion !== false && !scrollParallaxRaf && typeof requestAnimationFrame === "function") {
+        scrollParallaxRaf = requestAnimationFrame(() => {
+          scrollParallaxRaf = 0;
+          const p = Math.min(1, sy / 520);
+          document.documentElement.style.setProperty("--scroll-depth", p.toFixed(3));
+          document.documentElement.style.setProperty("--scroll-shift", (-sy * 0.14).toFixed(1) + "px");
+          document.documentElement.style.setProperty("--scroll-shift-2", (sy * 0.09).toFixed(1) + "px");
+          const lean = Math.max(-2.4, Math.min(2.4, dy * 0.08));
+          document.documentElement.style.setProperty("--scroll-lean", lean.toFixed(2) + "deg");
+          if (velResetTimer) clearTimeout(velResetTimer);
+          velResetTimer = setTimeout(() => {
+            document.documentElement.style.setProperty("--scroll-lean", "0deg");
+          }, 140);
+          const hero = document.querySelector("#view-home .hero-card");
+          if (hero && currentView === "home") {
+            const ty = Math.min(28, sy * 0.065);
+            const rx = Math.min(5.2, sy * 0.011);
+            const sc = Math.max(0.96, 1 - sy * 0.00012);
+            hero.style.transform = sy > 2 ? `perspective(1100px) translate3d(0, ${ty.toFixed(1)}px, 0) rotateX(${rx.toFixed(2)}deg) scale(${sc.toFixed(4)})` : "";
+          }
+          const vh = window.innerHeight || 800;
+          document.querySelectorAll("#portal-shell .reveal-on-scroll:not(.is-visible)").forEach((el) => {
+            const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+            if (r && r.top < vh - 12) {
+              el.classList.add("is-visible");
+              if (el.classList.contains("section-heading-row")) el.classList.add("heading-swept");
+            }
+          });
+        });
+      }
     }, { passive: true });
     document.addEventListener("pointermove", (e) => {
       fxPointer.x = e.clientX;
@@ -5510,7 +5968,12 @@
         const r = tiltEl.getBoundingClientRect();
         const nx = (e.clientX - r.left) / Math.max(1, r.width) - 0.5;
         const ny = (e.clientY - r.top) / Math.max(1, r.height) - 0.5;
-        tiltEl.style.transform = `perspective(950px) rotateX(${(-ny * 8).toFixed(2)}deg) rotateY(${(nx * 10).toFixed(2)}deg) translateY(-2px)`;
+        const isLogin = tiltEl.classList && tiltEl.classList.contains("login-card");
+        const ampX = isLogin ? 1.8 : 6.5;
+        const ampY = isLogin ? 2.2 : 8.5;
+        tiltEl.style.setProperty("--hx", (((e.clientX - r.left) / Math.max(1, r.width)) * 100).toFixed(0) + "%");
+        tiltEl.style.setProperty("--hy", (((e.clientY - r.top) / Math.max(1, r.height)) * 100).toFixed(0) + "%");
+        tiltEl.style.transform = `perspective(1100px) rotateX(${(-ny * ampX).toFixed(2)}deg) rotateY(${(nx * ampY).toFixed(2)}deg) translateY(${isLogin ? -1 : -2}px)`;
       }
       const card = e.target && e.target.closest ? e.target.closest(".spotlight-card") : null;
       if (!card) return;
@@ -5531,8 +5994,13 @@
       const sd = document.getElementById("scratchpad-drawer");
       if (sd && !sd.classList.contains("hidden")) sizeScratchCanvas();
     });
-    // Tactile ink ripple on click/tap & delicate canvas sparkle burst (front page)
+    // Unlock AudioContext on first gesture + crisp tactile tap sound + ink ripple & sparkle burst
     document.addEventListener("pointerdown", (e) => {
+      ensureAudioCtx();
+      const tapHit = e.target && e.target.closest ? e.target.closest(".btn, .nav-pill, .mbn-btn, .mock-row, .level-track-card, .sec-drill-card, .qotd-opt, .lts-pill, .sec-filter-tab, .login-tab, .avatar-pick-btn, .bp-chip, .bp-style-chip, .opt-btn, .pal-btn") : null;
+      if (tapHit && !tapHit.disabled && settings.sound !== false) {
+        playSfx("tap");
+      }
       if (settings.motion === false) return;
       const hit = e.target && e.target.closest ? e.target.closest(".btn, .mock-row, .level-track-card, .sec-drill-card, .qotd-opt, .amb-btn, .lts-pill") : null;
       if (hit) spawnRipple(hit, e.clientX, e.clientY);
@@ -5540,6 +6008,112 @@
         burstFxAt(e.clientX, e.clientY);
       }
     }, { passive: true });
+    // Smooth hand-guided touch swipe between portal views, modal sheets & mobile palette drawer
+    const VIEW_ORDER = ["home", "mistakes", "analytics", "tools", "blueprint"];
+    const pMain = document.querySelector("#portal-shell .portal-main");
+    if (pMain) {
+      let dragStartX = null, dragStartY = null, dragDx = 0, dragActive = false, dragEl = null;
+      const SKIP_SWIPE = "input, select, textarea, canvas, button, a, .live-theme-strip, .section-tabs, .table-wrap, .charts-grid, .portal-nav, .modal-box, .buddy-panel, .scratch-drawer, .exam-shell";
+      pMain.addEventListener("touchstart", (e) => {
+        if (activeExam || settings.motion === false || !e.touches || e.touches.length !== 1) return;
+        if (e.target && e.target.closest && e.target.closest(SKIP_SWIPE)) return;
+        if (OPEN_MODAL_ORDER.some((id) => { const m = document.getElementById(id); return m && !m.classList.contains("hidden"); })) return;
+        const idx = VIEW_ORDER.indexOf(currentView);
+        if (idx < 0) return;
+        dragStartX = e.touches[0].clientX;
+        dragStartY = e.touches[0].clientY;
+        dragDx = 0;
+        dragActive = false;
+        dragEl = document.getElementById("view-" + currentView);
+      }, { passive: true });
+      pMain.addEventListener("touchmove", (e) => {
+        if (dragStartX === null || !dragEl || !e.touches || e.touches.length !== 1) return;
+        const dx = e.touches[0].clientX - dragStartX;
+        const dy = e.touches[0].clientY - dragStartY;
+        if (!dragActive) {
+          if (Math.abs(dy) > Math.abs(dx) * 1.1 && Math.abs(dy) > 10) { dragStartX = null; return; }
+          if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+            dragActive = true;
+            dragEl.classList.add("is-hand-dragging");
+          }
+        }
+        if (dragActive) {
+          const idx = VIEW_ORDER.indexOf(currentView);
+          const atEdge = (dx > 0 && idx === 0) || (dx < 0 && idx === VIEW_ORDER.length - 1);
+          dragDx = atEdge ? dx * 0.22 : Math.max(-110, Math.min(110, dx * 0.52));
+          dragEl.style.transform = `translate3d(${dragDx.toFixed(1)}px, 0, 0)`;
+          dragEl.style.opacity = String(Math.max(0.84, 1 - Math.abs(dragDx) / 420));
+        }
+      }, { passive: true });
+      const settleMainDrag = () => {
+        if (dragEl) {
+          dragEl.classList.remove("is-hand-dragging");
+          dragEl.style.transform = "";
+          dragEl.style.opacity = "";
+        }
+        if (dragActive) {
+          const idx = VIEW_ORDER.indexOf(currentView);
+          if (dragDx < -42 && idx >= 0 && idx < VIEW_ORDER.length - 1) showView(VIEW_ORDER[idx + 1]);
+          else if (dragDx > 42 && idx > 0) showView(VIEW_ORDER[idx - 1]);
+        }
+        dragStartX = null; dragStartY = null; dragDx = 0; dragActive = false; dragEl = null;
+      };
+      pMain.addEventListener("touchend", settleMainDrag, { passive: true });
+      pMain.addEventListener("touchcancel", settleMainDrag, { passive: true });
+    }
+    const palCard = document.getElementById("exam-palette-card");
+    if (palCard) {
+      let px0 = null, py0 = null, pdx = 0;
+      palCard.addEventListener("touchstart", (e) => {
+        if (!activeExam || !palCard.classList.contains("open") || !e.touches || e.touches.length !== 1) return;
+        px0 = e.touches[0].clientX; py0 = e.touches[0].clientY; pdx = 0;
+      }, { passive: true });
+      palCard.addEventListener("touchmove", (e) => {
+        if (px0 === null || !e.touches || e.touches.length !== 1) return;
+        const dx = e.touches[0].clientX - px0;
+        const dy = e.touches[0].clientY - py0;
+        if (dx > 12 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+          pdx = dx;
+          palCard.classList.add("is-hand-dragging");
+          palCard.style.transform = `translate3d(${pdx.toFixed(1)}px, 0, 0)`;
+        }
+      }, { passive: true });
+      const settlePal = () => {
+        palCard.classList.remove("is-hand-dragging");
+        palCard.style.transform = "";
+        if (pdx > 75) closeMobilePalette();
+        px0 = null; py0 = null; pdx = 0;
+      };
+      palCard.addEventListener("touchend", settlePal, { passive: true });
+      palCard.addEventListener("touchcancel", settlePal, { passive: true });
+    }
+    document.querySelectorAll(".modal-box").forEach((box) => {
+      const head = box.querySelector ? box.querySelector(".modal-head") : null;
+      if (!head) return;
+      let my0 = null, mdy = 0;
+      head.addEventListener("touchstart", (e) => {
+        if (!e.touches || e.touches.length !== 1 || window.innerWidth > 760) return;
+        my0 = e.touches[0].clientY; mdy = 0;
+      }, { passive: true });
+      head.addEventListener("touchmove", (e) => {
+        if (my0 === null || !e.touches || e.touches.length !== 1) return;
+        const dy = e.touches[0].clientY - my0;
+        if (dy > 8) {
+          mdy = dy;
+          box.classList.add("is-hand-dragging");
+          box.style.transform = `translate3d(0, ${Math.min(180, dy * 0.72).toFixed(1)}px, 0)`;
+        }
+      }, { passive: true });
+      const settleModal = () => {
+        box.classList.remove("is-hand-dragging");
+        box.style.transform = "";
+        if (mdy > 90) closeTopOpenModal();
+        my0 = null; mdy = 0;
+      };
+      head.addEventListener("touchend", settleModal, { passive: true });
+      head.addEventListener("touchcancel", settleModal, { passive: true });
+    });
+
     // Tablet touch-swipe Left/Right inside Exam CBT question stage
     let swipeX = null, swipeY = null;
     const qStage = document.getElementById("exam-question-stage");
@@ -5652,7 +6226,7 @@
       if (typeof syncBuddyUi === "function") syncBuddyUi();
       playSfx("tap");
       toast(activeExam.sess.coach
-        ? (settings.lang === "hi" ? "⏱ कोच PULAK समय अलर्ट चालू (नो स्पॉइलर)" : "⏱ Coach PULAK Pacing Alerts ON (spoiler-free)")
+        ? (settings.lang === "hi" ? "⏱ स्टडी कोच समय अलर्ट चालू (नो स्पॉइलर)" : "⏱ Study Coach Pacing Alerts ON (spoiler-free)")
         : (settings.lang === "hi" ? "🤫 स्ट्रिक्ट साइलेंट मोड" : "🤫 Strict Silent Mode ON"));
     });
     document.getElementById("exam-font-btn").addEventListener("click", () => {
@@ -5703,22 +6277,10 @@
         return;
       }
       if (e.key === "Escape") {
-        document.getElementById("settings-modal").classList.add("hidden");
-        document.getElementById("confirm-modal").classList.add("hidden");
-        const cm = document.getElementById("cmdk-modal");
-        if (cm) cm.classList.add("hidden");
-        const gm = document.getElementById("exam-gate-modal");
-        if (gm) gm.classList.add("hidden");
-        const tm = document.getElementById("terms-modal");
-        if (tm) tm.classList.add("hidden");
+        if (buddyPanelOpen) { closeBuddyPanel(); return; }
+        if (closeTopOpenModal()) return;
         const sd = document.getElementById("scratchpad-drawer");
         if (sd) sd.classList.add("hidden");
-        const em = document.getElementById("exams-modal");
-        if (em) em.classList.add("hidden");
-        const ctm = document.getElementById("custom-test-modal");
-        if (ctm) ctm.classList.add("hidden");
-        const kbm = document.getElementById("shortcuts-modal");
-        if (kbm) kbm.classList.add("hidden");
         closeMobilePalette();
         return;
       }
@@ -5850,6 +6412,7 @@
 
   // ─── Custom Test Builder ───
   function openCustomTestModal() {
+    closeBuddyPanel();
     const m = document.getElementById("custom-test-modal");
     if (!m) return;
     const grid = document.getElementById("ct-sec-grid");
@@ -6130,7 +6693,11 @@
   let typingCustomText = "";
   let typingShowCustom = false;
   let dictationWpm = 80;
+  let activeDictationUtterance = null;
+  let dictTimer = null;
   function stopDictation() {
+    if (dictTimer) { clearTimeout(dictTimer); dictTimer = null; }
+    activeDictationUtterance = null;
     try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch (_) {}
   }
   function buildWordDiffHtml(expected, typed) {
@@ -6290,11 +6857,23 @@
     document.getElementById("tp-dict-play").addEventListener("click", () => {
       if (!("speechSynthesis" in window)) return toast("Browser speech dictation not supported.");
       stopDictation();
-      const u = new SpeechSynthesisUtterance(passage);
-      u.lang = typingLang === "hi" ? "hi-IN" : "en-IN";
-      u.rate = Math.max(0.45, Math.min(1.4, dictationWpm / 115));
-      window.speechSynthesis.speak(u);
-      toast(`Dictation started (~${dictationWpm} WPM)`);
+      if (dictTimer) clearTimeout(dictTimer);
+      dictTimer = setTimeout(() => {
+        try {
+          if (typeof window.speechSynthesis.resume === "function") window.speechSynthesis.resume();
+          const u = new SpeechSynthesisUtterance(passage);
+          activeDictationUtterance = u;
+          const langCode = typingLang === "hi" ? "hi" : "en";
+          const v = pickPreferredVoice(detectSpeechLang(passage, langCode));
+          if (v) { u.voice = v; u.lang = v.lang || (langCode === "hi" ? "hi-IN" : "en-IN"); }
+          else u.lang = langCode === "hi" ? "hi-IN" : "en-IN";
+          u.rate = Math.max(0.55, Math.min(1.35, dictationWpm / 115));
+          u.onend = () => { activeDictationUtterance = null; };
+          u.onerror = () => { activeDictationUtterance = null; };
+          window.speechSynthesis.speak(u);
+          toast(`Dictation started (~${dictationWpm} WPM)`);
+        } catch (_) { activeDictationUtterance = null; }
+      }, 90);
     });
     document.getElementById("tp-dict-stop").addEventListener("click", stopDictation);
     body.querySelectorAll("[data-tp-lang]").forEach((b) => b.addEventListener("click", () => {
@@ -6516,7 +7095,7 @@
   function wireV12Features() {
     const scBtn = document.getElementById("exam-scratch-btn");
     if (scBtn) scBtn.addEventListener("click", toggleScratchpad);
-    const openTerms = () => { const m = document.getElementById("terms-modal"); if (m) m.classList.remove("hidden"); };
+    const openTerms = () => { closeBuddyPanel(); const m = document.getElementById("terms-modal"); if (m) m.classList.remove("hidden"); };
     ["open-terms-btn", "login-open-terms", "reg-open-terms"].forEach((id) => {
       const b = document.getElementById(id);
       if (b) b.addEventListener("click", openTerms);
@@ -6571,7 +7150,7 @@
     if (ctLaunch) ctLaunch.addEventListener("click", launchCustomTestFromModal);
 
     // Service worker only on http(s) origins (skip file://) + update toast
-    if ("serviceWorker" in navigator && /^https?:$/i.test(location.protocol)) {
+    if ("serviceWorker" in navigator && navigator.serviceWorker && /^https?:$/i.test(location.protocol)) {
       navigator.serviceWorker.register("sw.js").then((reg) => {
         reg.addEventListener("updatefound", () => {
           const nw = reg.installing;
@@ -6597,7 +7176,9 @@
     const size = () => {
       dpr = Math.min(2, window.devicePixelRatio || 1);
       w = Math.max(300, window.innerWidth || 800);
-      h = 58;
+      const laneEl = document.getElementById("puppy-lane");
+      const cssH = (laneEl && laneEl.clientHeight) || 58;
+      h = Math.max(36, Math.min(64, cssH));
       cvs.width = Math.floor(w * dpr);
       cvs.height = Math.floor(h * dpr);
       cvs.style.width = w + "px";
@@ -6671,8 +7252,7 @@
       ctx.restore();
     };
 
-    const drawPuppy = (x, y, phase, blinking, darkMode, dir) => {
-      // Theme-adaptive coat: white puppy on dark themes, black puppy on light themes
+    const drawPuppy = (x, y, phase, blinking, darkMode, dir, sc) => {
       const coat = darkMode ? "#f8fafc" : "#1c1f24";
       const coatShade = darkMode ? "#cbd5e1" : "#343a44";
       const earInner = darkMode ? "#f9a8d4" : "#64748b";
@@ -6682,9 +7262,8 @@
       const bounce = Math.abs(Math.sin(phase)) * 3.5;
 
       ctx.save();
-      ctx.translate(x, y - bounce);
-      // Artwork natively faces LEFT; flip horizontally when running RIGHT
-      if (dir === 1) ctx.scale(-1, 1);
+      ctx.translate(x, y - bounce * (sc || 1));
+      ctx.scale((dir === 1 ? -1 : 1) * (sc || 1), sc || 1);
 
       // Soft ground shadow
       ctx.fillStyle = darkMode ? "rgba(0,0,0,0.38)" : "rgba(22,38,31,0.14)";
@@ -6800,16 +7379,18 @@
       const r = cvs.getBoundingClientRect();
       const cx = e.clientX - r.left;
       const cy = e.clientY - r.top;
-      const dist = Math.hypot(cx - puppyX, cy - (37 + hopY));
-      if (dist < 42) {
+      const pSc = h < 46 ? 0.78 : 1;
+      const groundY = h - (h < 46 ? 15 : 21);
+      const dist = Math.hypot(cx - puppyX, cy - (groundY + hopY));
+      if (dist < 44 * pSc) {
         blinkTimer = 28;
         heartPop = 1;
-        hopVy = -5.6;
-        addBurst(puppyX - 10, 26 + hopY, "#f472b6", 7);
+        hopVy = h < 46 ? -4.8 : -5.6;
+        addBurst(puppyX - 10, groundY - 10 + hopY, "#f472b6", 7);
         playSfx("chime");
       } else {
-        spawnStar(cx, Math.min(36, Math.max(10, cy)));
-        addBurst(cx, Math.min(36, Math.max(10, cy)), "#fbbf24", 5);
+        spawnStar(cx, Math.min(h - 16, Math.max(8, cy)));
+        addBurst(cx, Math.min(h - 16, Math.max(8, cy)), "#fbbf24", 5);
         playSfx("tap");
       }
     });
@@ -6855,6 +7436,10 @@
         // Head position in current facing direction
         const headX = puppyX + (puppyDir === 1 ? 12 : -12);
 
+        const pSc = h < 46 ? 0.78 : 1;
+        const groundY = h - (h < 46 ? 15 : 21);
+        const catchY = groundY - 3;
+
         // Draw & catch falling stars coming from the top of the background sky!
         const vh = window.innerHeight || 800;
         const skyStars = window.__MPHC_SKY_STARS__ || [];
@@ -6863,10 +7448,10 @@
           const sk = skyStars[i];
           if (sk.caught || sk.y < laneTopY - 22 || sk.y > vh + 12) continue;
           const localY = sk.y - laneTopY;
-          if (Math.abs(sk.x - headX) < 28 && hopY === 0 && localY > 4 && localY < 46) {
-            hopVy = -4.1;
+          if (Math.abs(sk.x - headX) < 28 && hopY === 0 && localY > 4 && localY < h - 8) {
+            hopVy = h < 46 ? -3.4 : -4.1;
           }
-          if (Math.hypot(sk.x - headX, localY - (34 + hopY)) < 30) {
+          if (Math.hypot(sk.x - headX, localY - (catchY + hopY)) < 30 * pSc + 4) {
             sk.caught = true;
             addBurst(sk.x, Math.max(8, Math.min(h - 8, localY)), sk.color, 9);
             starsCaught++;
@@ -6883,10 +7468,10 @@
           if (st.y > h + 8) { stars.splice(i, 1); continue; }
           const sr = st.r * (0.88 + 0.16 * Math.sin(st.tw));
           drawStar(st.x, st.y, sr, st.color, st.tw * 0.2);
-          if (Math.abs(st.x - headX) < 22 && hopY === 0 && st.y > 10 && st.y < 36) {
-            hopVy = -3.8;
+          if (Math.abs(st.x - headX) < 22 && hopY === 0 && st.y > 8 && st.y < h - 14) {
+            hopVy = h < 46 ? -3.2 : -3.8;
           }
-          if (Math.hypot(st.x - headX, st.y - (34 + hopY)) < 25) {
+          if (Math.hypot(st.x - headX, st.y - (catchY + hopY)) < 26 * pSc + 4) {
             addBurst(st.x, st.y, st.color, 8);
             stars.splice(i, 1);
             starsCaught++;
@@ -6909,7 +7494,7 @@
           ctx.restore();
         }
 
-        drawPuppy(puppyX, 37 + hopY, runPhase, blinking, isDark(), puppyDir);
+        drawPuppy(puppyX, groundY + hopY, runPhase, blinking, isDark(), puppyDir, pSc);
       }
       requestAnimationFrame(tick);
     };
@@ -6917,7 +7502,7 @@
   }
   initPuppyLane();
 
-  // ─── 3D Sitting Hoodie Study Buddy (Light Yagami / K-Drama Vibe) & Bilingual Voice Talker Agent ───
+  // ─── 3D Study Coach & Bilingual Voice Assistant ───
   function resolveBuddyLang() {
     if (settings.buddyLang === "hi") return "hi";
     if (settings.buddyLang === "en") return "en";
@@ -6961,37 +7546,33 @@
     }
   } catch (_) {}
 
+  const failedVoiceKeys = new Set();
+  function voiceKey(v) {
+    return v ? String(v.voiceURI || v.name || "") : "";
+  }
   function scoreSpeechVoice(v, langCode) {
     if (!v || !v.name) return -999;
+    if (failedVoiceKeys.has(voiceKey(v))) return -999;
     const name = v.name;
     const lang = v.lang || "";
-    // Penalize legacy robotic formant / novelty synthesizers heavily
     if (/espeak|eloquence|compact|albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|fred|good news|hysterical|junior|kathy|organ|ralph|trinoids|whisper|zarvox|jester/i.test(name)) {
       return -200;
     }
     let score = 0;
     const wantHi = langCode === "hi";
     if (wantHi) {
-      if (/^hi[-_]/i.test(lang)) score += 110;
-      else if (/^en[-_]IN/i.test(lang)) score += 50;
-      else if (/^en/i.test(lang)) score += 10;
-      else return -150;
+      if (/^hi[-_]/i.test(lang)) score += 140;
+      else return -200;
     } else {
-      if (/^en[-_](IN|US|GB|AU)/i.test(lang)) score += 90;
-      else if (/^en/i.test(lang)) score += 65;
-      else return -150;
+      if (/^en[-_](IN|US|GB|AU)/i.test(lang)) score += 110;
+      else if (/^en/i.test(lang)) score += 75;
+      else return -200;
     }
-    // Tier 1: Gemini-grade cloud / neural / natural studio voices (Chrome, Edge, Android)
-    if (/natural|neural|online|wavenet|chirp|studio|google/i.test(name)) score += 140;
-    // Tier 2: Apple Enhanced / Premium / Siri studio voices (macOS / iOS / iPadOS)
-    if (/enhanced|premium|siri/i.test(name)) score += 105;
-    // Tier 3: Crisp natural voices (warm conversational timbre, male-leaning preference where clear)
-    if (/google us english|google uk english male|google हिन्दी|microsoft andrew|microsoft brian|microsoft ryan|microsoft guy|microsoft madhur|microsoft prabhat|microsoft swara|daniel|rishi|aaron|arthur|oliver|neel|ava|aria|jenny|samantha/i.test(name)) {
-      score += 55;
-    }
-    // Slight tie-breaker for male voice coach persona when quality tier is equal
-    if (/male|daniel|rishi|andrew|brian|ryan|guy|aaron|arthur|oliver|madhur|prabhat|alex/i.test(name)) score += 12;
-    if (/female|samantha|ava|aria|jenny|swara|lekha|veena/i.test(name)) score += 4;
+    if (v.localService !== false) score += 115;
+    else score += 35;
+    if (/enhanced|premium|siri|natural|neural|studio/i.test(name)) score += 65;
+    if (/lekha|rishi|daniel|samantha|ava|aria|andrew|brian|ryan|madhur|prabhat|swara|veena|neel/i.test(name)) score += 45;
+    if (/male|daniel|rishi|andrew|brian|ryan|guy|aaron|arthur|oliver|madhur|prabhat|alex/i.test(name)) score += 10;
     return score;
   }
 
@@ -7003,12 +7584,13 @@
     let bestScore = -999;
     for (let i = 0; i < voices.length; i++) {
       const sc = scoreSpeechVoice(voices[i], langCode);
-      if (sc > bestScore) {
-        bestScore = sc;
-        best = voices[i];
-      }
+      if (sc > bestScore) { bestScore = sc; best = voices[i]; }
     }
     return bestScore > 0 ? best : null;
+  }
+
+  function hasWorkingHindiVoice() {
+    return Boolean(pickPreferredVoice("hi"));
   }
 
   function normalizeTtsText(raw, langCode) {
@@ -7028,9 +7610,10 @@
   function playGeminiVoiceCue(mood) {
     if (settings.sound === false) return;
     try {
-      const ctx = getAudioCtx();
+      const ctx = ensureAudioCtx();
       if (!ctx) return;
-      const now = ctx.currentTime;
+      const out = getAudioOutNode(ctx);
+      const now = ctx.currentTime + 0.005;
       const notes = mood === "happy" ? [523.25, 659.25] : mood === "warning" ? [587.33, 440] : [493.88, 659.25];
       notes.forEach((freq, i) => {
         const osc = ctx.createOscillator();
@@ -7038,22 +7621,108 @@
         osc.type = "sine";
         osc.frequency.setValueAtTime(freq, now + i * 0.055);
         gain.gain.setValueAtTime(0.0001, now + i * 0.055);
-        gain.gain.exponentialRampToValueAtTime(0.032, now + i * 0.055 + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.055 + 0.13);
+        gain.gain.linearRampToValueAtTime(0.065, now + i * 0.055 + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.055 + 0.14);
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(out);
         osc.start(now + i * 0.055);
-        osc.stop(now + i * 0.055 + 0.14);
+        osc.stop(now + i * 0.055 + 0.15);
       });
     } catch (_) {}
   }
 
+  function detectSpeechLang(text, fallbackLang) {
+    const s = String(text || "");
+    if (/[\u0900-\u097F]/.test(s)) return "hi";
+    if (/[A-Za-z]/.test(s) && !/[\u0900-\u097F]/.test(s)) return "en";
+    return fallbackLang === "hi" ? "hi" : "en";
+  }
+
+  function splitSpeechChunks(text, maxLen) {
+    const limit = maxLen || 140;
+    const clean = String(text || "").replace(/\s+/g, " ").trim();
+    if (!clean) return [];
+    if (clean.length <= limit) return [clean];
+    const parts = clean.split(/(?<=[.!?।])\s+/);
+    const out = [];
+    let buf = "";
+    for (let i = 0; i < parts.length; i++) {
+      const seg = parts[i].trim();
+      if (!seg) continue;
+      if ((buf + " " + seg).trim().length <= limit) {
+        buf = (buf + " " + seg).trim();
+      } else {
+        if (buf) out.push(buf);
+        if (seg.length <= limit) {
+          buf = seg;
+        } else {
+          // Split long clause safely on commas/spaces so Android Chrome never truncates
+          const sub = seg.split(/(?<=,)\s+/);
+          let cb = "";
+          for (let j = 0; j < sub.length; j++) {
+            const p = sub[j].trim();
+            if (!p) continue;
+            if ((cb + " " + p).trim().length <= limit) cb = (cb + " " + p).trim();
+            else {
+              if (cb) out.push(cb);
+              if (p.length <= limit) cb = p;
+              else {
+                const words = p.split(/\s+/);
+                let wb = "";
+                for (let k = 0; k < words.length; k++) {
+                  if ((wb + " " + words[k]).trim().length <= limit) wb = (wb + " " + words[k]).trim();
+                  else { if (wb) out.push(wb); wb = words[k]; }
+                }
+                cb = wb;
+              }
+            }
+          }
+          buf = cb;
+        }
+      }
+    }
+    if (buf) out.push(buf);
+    return out;
+  }
+
+  function pickLocalFallbackVoice(langCode) {
+    const voices = refreshSpeechVoices();
+    const wantHi = langCode === "hi";
+    let best = null;
+    let bestScore = -999;
+    for (let i = 0; i < voices.length; i++) {
+      const v = voices[i];
+      if (!v || v.localService === false) continue;
+      const sc = scoreSpeechVoice(v, wantHi ? "hi" : "en");
+      if (sc > bestScore) { bestScore = sc; best = v; }
+    }
+    return bestScore > 0 ? best : null;
+  }
+
   let buddySpeechEndTimer = null;
   let buddySpeakDelayTimer = null;
+  let buddyKeepAliveTimer = null;
+  let activeSpeechUtterance = null;
+  let speechQueue = [];
+  let speechToken = 0;
+
+  function stopBuddySpeech() {
+    speechToken++;
+    speechQueue = [];
+    activeSpeechUtterance = null;
+    if (buddySpeechEndTimer) { clearTimeout(buddySpeechEndTimer); buddySpeechEndTimer = null; }
+    if (buddySpeakDelayTimer) { clearTimeout(buddySpeakDelayTimer); buddySpeakDelayTimer = null; }
+    if (buddyKeepAliveTimer) { clearInterval(buddyKeepAliveTimer); buddyKeepAliveTimer = null; }
+    try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch (_) {}
+    buddyIsSpeaking = false;
+    const sb = document.getElementById("study-buddy");
+    if (sb) sb.classList.remove("is-speaking");
+  }
+
   function buddySpeak(bubbleText, ttsText, langCode, mood, opts) {
     const o = opts || {};
     buddyMood = mood || "speaking";
-    buddyMoodUntil = Date.now() + (o.durationMs || 5200);
+    buddyMoodUntil = Date.now() + (o.durationMs || 5600);
     buddyLastSpeech = { bubble: bubbleText, tts: ttsText || bubbleText, lang: langCode || "en", mood: buddyMood };
     const sb = document.getElementById("study-buddy");
     const bubble = document.getElementById("buddy-bubble");
@@ -7062,7 +7731,7 @@
     const dotEl = document.getElementById("buddy-mood-dot");
     if (txtEl) txtEl.textContent = bubbleText;
     if (tagEl) {
-      tagEl.textContent = `🎧 PULAK • ${langCode === "hi" ? "हिंदी COACH" : "COACH"}`;
+      tagEl.textContent = `🎧 ${langCode === "hi" ? "हिंदी COACH" : "STUDY COACH"}`;
     }
     if (bubble) {
       bubble.classList.remove("hidden", "mood-scolding", "mood-warning", "mood-happy", "mood-speaking");
@@ -7088,40 +7757,136 @@
     const shouldSpeakVoice = settings.buddyVoice !== false && !o.silent && (Boolean(activeExam) || Boolean(o.manual));
     if (shouldSpeakVoice && "speechSynthesis" in window) {
       try {
-        window.speechSynthesis.cancel();
-        if (typeof window.speechSynthesis.resume === "function") window.speechSynthesis.resume();
-        if (buddySpeechEndTimer) clearTimeout(buddySpeechEndTimer);
-        if (buddySpeakDelayTimer) clearTimeout(buddySpeakDelayTimer);
-        const cleanSpeech = normalizeTtsText(ttsText || bubbleText, langCode) || String(bubbleText || "");
-        const u = new SpeechSynthesisUtterance(cleanSpeech);
-        const chosenVoice = pickPreferredVoice(langCode);
-        if (chosenVoice) {
-          u.voice = chosenVoice;
-          if (chosenVoice.lang) u.lang = chosenVoice.lang;
-        } else {
-          u.lang = langCode === "hi" ? "hi-IN" : "en-US";
+        const synth = window.speechSynthesis;
+        const wasActive = Boolean(synth.speaking || synth.pending || activeSpeechUtterance);
+        stopBuddySpeech();
+        const myToken = speechToken;
+        let speechSource = String(ttsText || bubbleText || "");
+        const needsHi = /[\u0900-\u097F]/.test(speechSource) || langCode === "hi";
+        if (needsHi && !hasWorkingHindiVoice()) {
+          if (o.fallbackTts) {
+            speechSource = String(o.fallbackTts);
+          } else {
+            const latinOnly = speechSource.replace(/[\u0900-\u097F]+/g, " ").replace(/\s+/g, " ").trim();
+            if (/[A-Za-z]{3,}/.test(latinOnly)) {
+              speechSource = latinOnly;
+            } else {
+              playGeminiVoiceCue(buddyMood);
+              if (o.manual) toast("Hindi voice pack isn't installed on this device — showing Hindi text above.");
+              return;
+            }
+          }
         }
-        // Pure neutral pitch prevents metallic vocoder artifacts; steady natural pacing mirrors Gemini voice warmth
-        u.pitch = 1.0;
-        u.rate = buddyMood === "warning" ? 1.03 : 0.98;
-        u.volume = 1.0;
+        const cleanSpeech = normalizeTtsText(speechSource, langCode) || "";
+        const chunks = splitSpeechChunks(cleanSpeech, 140);
+        if (!chunks.length) return;
+        speechQueue = chunks.slice();
+
         const setSpeaking = (flag) => {
           buddyIsSpeaking = flag;
           if (sb) sb.classList.toggle("is-speaking", flag);
         };
-        u.onstart = () => setSpeaking(true);
-        u.onend = () => {
+
+        const finishAll = () => {
+          if (myToken !== speechToken) return;
+          activeSpeechUtterance = null;
+          speechQueue = [];
+          if (buddySpeechEndTimer) { clearTimeout(buddySpeechEndTimer); buddySpeechEndTimer = null; }
+          if (buddyKeepAliveTimer) { clearInterval(buddyKeepAliveTimer); buddyKeepAliveTimer = null; }
           setSpeaking(false);
-          if (buddySpeechEndTimer) clearTimeout(buddySpeechEndTimer);
         };
-        u.onerror = () => setSpeaking(false);
+
+        const speakNextChunk = (forceLocal) => {
+          if (myToken !== speechToken) return;
+          if (!speechQueue.length) { finishAll(); return; }
+          const chunk = speechQueue[0];
+          const chunkLang = detectSpeechLang(chunk, langCode);
+          let retriedLocal = Boolean(forceLocal);
+          const u = new SpeechSynthesisUtterance(chunk);
+          activeSpeechUtterance = u;
+          const chosenVoice = forceLocal ? pickLocalFallbackVoice(chunkLang) : pickPreferredVoice(chunkLang);
+          if (chosenVoice) {
+            u.voice = chosenVoice;
+            u.lang = chosenVoice.lang || (chunkLang === "hi" ? "hi-IN" : "en-IN");
+          } else if (chunkLang === "hi") {
+            speechQueue.shift();
+            if (speechQueue.length) speakNextChunk(false);
+            else finishAll();
+            return;
+          } else {
+            u.lang = "en-IN";
+          }
+          u.pitch = 1.0;
+          u.rate = buddyMood === "warning" ? 1.01 : 0.96;
+          u.volume = 1.0;
+
+          if (buddySpeechEndTimer) clearTimeout(buddySpeechEndTimer);
+          buddySpeechEndTimer = setTimeout(() => {
+            if (myToken !== speechToken) return;
+            if (!synth.speaking) {
+              speechQueue.shift();
+              speakNextChunk(false);
+            } else {
+              buddySpeechEndTimer = setTimeout(finishAll, 12000);
+            }
+          }, Math.max(4500, chunk.length * 140));
+
+          u.onstart = () => {
+            if (myToken !== speechToken) return;
+            setSpeaking(true);
+          };
+          u.onend = () => {
+            if (myToken !== speechToken) return;
+            if (buddySpeechEndTimer) { clearTimeout(buddySpeechEndTimer); buddySpeechEndTimer = null; }
+            speechQueue.shift();
+            if (speechQueue.length) {
+              buddySpeakDelayTimer = setTimeout(() => speakNextChunk(false), 45);
+            } else {
+              finishAll();
+            }
+          };
+          u.onerror = (ev) => {
+            if (myToken !== speechToken) return;
+            const errType = (ev && ev.error) || "";
+            if (errType === "canceled" || errType === "interrupted") {
+              finishAll();
+              return;
+            }
+            if (chosenVoice) failedVoiceKeys.add(voiceKey(chosenVoice));
+            if (!retriedLocal) {
+              retriedLocal = true;
+              const fb = pickLocalFallbackVoice(chunkLang);
+              if (fb) {
+                buddySpeakDelayTimer = setTimeout(() => speakNextChunk(true), 70);
+                return;
+              }
+            }
+            speechQueue.shift();
+            if (speechQueue.length) speakNextChunk(false);
+            else finishAll();
+          };
+          try {
+            if (typeof synth.resume === "function" && synth.paused) synth.resume();
+            synth.speak(u);
+          } catch (_) {
+            finishAll();
+          }
+        };
+
         playGeminiVoiceCue(buddyMood);
         setSpeaking(true);
-        window.speechSynthesis.speak(u);
-        buddySpeechEndTimer = setTimeout(() => setSpeaking(false), Math.min(8500, Math.max(2400, cleanSpeech.length * 88)));
+        // Android/Chrome keepalive prevents automatic pause mid-sentence
+        buddyKeepAliveTimer = setInterval(() => {
+          if (myToken !== speechToken) { clearInterval(buddyKeepAliveTimer); buddyKeepAliveTimer = null; return; }
+          try { if (synth.paused && typeof synth.resume === "function") synth.resume(); } catch (_) {}
+        }, 3200);
+        // Allow async cancel flush + soft cue chime to settle so the first word is never swallowed
+        buddySpeakDelayTimer = setTimeout(() => {
+          if (myToken !== speechToken) return;
+          speakNextChunk(false);
+        }, wasActive ? 110 : 85);
       } catch (_) {
-        buddyIsSpeaking = false;
-        if (sb) sb.classList.remove("is-speaking");
+        stopBuddySpeech();
       }
     }
   }
@@ -7157,36 +7922,36 @@
       if (c.source !== "qotd") return;
       if (c.flippedFromRight) {
         const msg = pickMsg([{
-          bubbleHi: "अरे! पहले वाला ही सही था, बदल के गलत कर दिया — रिवाइज करो!",
-          bubbleHinglish: "Are yaar! Pehle wala hi sahi tha, badal ke galat kar diya — revise kro!",
-          ttsHi: "अरे यार! पहले वाला ही सही था, बदल के गलत कर दिया — सही से रिवाइज करो!",
-          en: "Careful! Your first pick was right—revise before switching!",
-          ttsEn: "Careful! Your first pick was actually right. Revise it properly!",
+          bubbleHi: "ध्यान दें! आपका पहला विकल्प सही था — बदलने से पहले एक बार दोबारा जाँचें।",
+          bubbleHinglish: "Dhyan dein! Pehla option sahi tha — change karne se pehle ek baar dubara check karein.",
+          ttsHi: "ध्यान दें! आपका पहला विकल्प सही था — बदलने से पहले एक बार दोबारा जांचें और इसे रिवाइज़ करें।",
+          en: "Careful! Your first pick was right—review carefully before switching.",
+          ttsEn: "Careful! Your first pick was actually right. Review carefully before switching.",
         }]);
         buddySpeak(msg.bubble, msg.tts, lang, "scolding", { logChat: true, silent: !!c.quietThreshold, manual: !!c.manual });
         return;
       }
       const msg = pickMsg([
         {
-          bubbleHi: "गलत क्यों करा? सही से करो या रिवाइज करो!",
-          bubbleHinglish: "Galat kyu kara? Sahi se kro ya revise kro!",
-          ttsHi: "गलत क्यों करा? सही से करो या रिवाइज करो!",
-          en: "Wrong pick! Why miss that? Revise it properly.",
-          ttsEn: "Wrong pick! Why miss that? Slow down and revise it!",
+          bubbleHi: "यह उत्तर सही नहीं है — नीचे दी गई व्याख्या देखें और इस विषय को रिवाइज़ करें।",
+          bubbleHinglish: "Yeh option sahi nahi hai — explanation dekhein aur is topic ko revise karein.",
+          ttsHi: "यह उत्तर सही नहीं है — व्याख्या देखें और इस विषय को रिवाइज़ करें।",
+          en: "Not quite! Review the explanation below and revise this concept.",
+          ttsEn: "Not quite! Check the explanation below and revise this concept.",
         },
         {
-          bubbleHi: "अरे यार, ये गलत हो गया — ध्यान से पढ़ो और रिवाइज करो!",
-          bubbleHinglish: "Are yaar, galat ho gaya — sahi se karo ya revise kro!",
-          ttsHi: "अरे यार, गलत कर दिया! ध्यान से पढ़ो और रिवाइज करो!",
-          en: "Missed it! Read the traps again and revise it.",
-          ttsEn: "You missed that one. Read carefully and revise it!",
+          bubbleHi: "यह प्रश्न चूक गया — ट्रैप शब्दों को ध्यान से पढ़ें और नोट करें।",
+          bubbleHinglish: "Yeh question miss ho gaya — trap words dhyan se padhein aur revise karein.",
+          ttsHi: "यह प्रश्न चूक गया — ट्रैप शब्दों को ध्यान से पढ़ें और नोट करें।",
+          en: "Missed this one — watch the trap words carefully and revise it.",
+          ttsEn: "You missed this one. Read the trap words carefully and revise it.",
         },
         {
-          bubbleHi: "जल्दबाज़ी में गलत करा यार — एक बार फिर चेक करो और रिवाइज करो!",
-          bubbleHinglish: "Jaldbaazi me galat kara yaar — sahi se kro ya revise kro!",
-          ttsHi: "जल्दबाज़ी में गलत करा यार — एक बार फिर चेक करो और रिवाइज करो!",
-          en: "Don't rush this one—double-check the options and revise it!",
-          ttsEn: "Don't rush! Double check the options and revise it.",
+          bubbleHi: "जल्दबाज़ी से बचें — सभी विकल्प ध्यान से पढ़कर सही अवधारणा रिवाइज़ करें।",
+          bubbleHinglish: "Jaldbaazi na karein — sabhi options dhyan se padhkar concept revise karein.",
+          ttsHi: "जल्दबाज़ी से बचें — सभी विकल्प ध्यान से पढ़कर सही अवधारणा रिवाइज़ करें।",
+          en: "Take a second look — read all options carefully and revise the rule!",
+          ttsEn: "Don't rush! Read all options carefully and revise the rule.",
         },
       ]);
       buddySpeak(msg.bubble, msg.tts, lang, "scolding", { logChat: true, silent: !!c.quietThreshold, manual: !!c.manual });
@@ -7197,26 +7962,26 @@
       if (activeExam && activeExam.sess.coach === false) return;
       const msg = pickMsg(c.urgent ? [
         {
-          bubbleHi: "वक्त जा रहा है, जल्दी करो यार! इसे मार्क करके आगे बढ़ो!",
-          bubbleHinglish: "Waqt ja raha hai, jaldi kro yr! Mark karke aage badho!",
-          ttsHi: "वक्त जा रहा है, जल्दी करो यार! इसे मार्क करके आगे बढ़ो!",
-          en: "Time is running out! Mark for review and move forward!",
-          ttsEn: "Time is running out! Mark for review and keep moving!",
+          bubbleHi: "इस प्रश्न पर समय अधिक हो गया है — इसे मार्क करके आगे बढ़ें!",
+          bubbleHinglish: "Is question par kaafi time ho gaya — mark karke aage badhein!",
+          ttsHi: "इस प्रश्न पर समय अधिक हो गया है — इसे मार्क करके आगे बढ़ें!",
+          en: "Time check! Mark this question for review and move forward.",
+          ttsEn: "Time check! Mark this question for review and keep moving forward.",
         },
       ] : [
         {
-          bubbleHi: "वक्त जा रहा है, जल्दी करो यार!",
-          bubbleHinglish: "Waqt ja raha hai, jaldi kro yr!",
-          ttsHi: "वक्त जा रहा है, जल्दी करो यार!",
-          en: "Time is running out on this question—pick up the pace!",
-          ttsEn: "Hey, time is running out on this question. Hurry up a bit!",
+          bubbleHi: "इस प्रश्न पर समय तेज़ी से निकल रहा है — गति बनाए रखें।",
+          bubbleHinglish: "Is question par time tezi se nikal raha hai — pace maintain karein!",
+          ttsHi: "इस प्रश्न पर समय तेज़ी से निकल रहा है — गति बनाए रखें।",
+          en: "Pacing check on this question—stay steady and pick up your pace.",
+          ttsEn: "Pacing alert on this question. Stay steady and pick up the pace.",
         },
         {
-          bubbleHi: "भाई इस सवाल पे टाइम लग रहा है — वक्त जा रहा है, जल्दी करो!",
-          bubbleHinglish: "Yaar is question pe time nikal raha hai — jaldi kro!",
-          ttsHi: "भाई इस सवाल पे टाइम निकल रहा है — वक्त जा रहा है, जल्दी करो!",
-          en: "Don't get stuck too long here—time is running out!",
-          ttsEn: "Don't get stuck on one question—time is running out!",
+          bubbleHi: "एक प्रश्न पर अधिक समय न लगाएँ — समय प्रबंधन का ध्यान रखें।",
+          bubbleHinglish: "Ek question par zyada time na lagayein — time management par dhyan dein!",
+          ttsHi: "एक प्रश्न पर अधिक समय न लगाएँ — समय प्रबंधन का ध्यान रखें।",
+          en: "Avoid getting stuck too long here—keep your exam pace balanced.",
+          ttsEn: "Avoid getting stuck on one question—keep your exam pace balanced.",
         },
       ]);
       buddySpeak(msg.bubble, msg.tts, lang, "warning", { logChat: true });
@@ -7227,11 +7992,11 @@
       if (activeExam && activeExam.sess.coach === false) return;
       const mins = Math.max(1, Math.round((c.leftSec || 300) / 60));
       const msg = {
-        bubbleHi: c.urgent ? "वक्त जा रहा है! आखिरी 1 मिनट बचा है — जल्दी करो यार!" : `वक्त जा रहा है, बस ${mins} मिनट बाकी हैं — जल्दी करो यार!`,
-        bubbleHinglish: c.urgent ? "Waqt ja raha hai! Last 1 min bacha hai — jaldi kro yr!" : `Waqt ja raha hai, bas ${mins} min baaki hain — jaldi kro yr!`,
-        ttsHi: c.urgent ? "वक्त जा रहा है! आखिरी एक मिनट बचा है — जल्दी करो यार!" : `वक्त जा रहा है, सिर्फ़ ${mins} मिनट बचे हैं — जल्दी करो यार!`,
-        en: c.urgent ? "Time is almost up! Last minute—lock your picks!" : `Time is running out! Only ${mins} minutes left—finish strong!`,
-        ttsEn: c.urgent ? "Time is running out! Last minute, lock your final picks!" : `Time is running out! Only ${mins} minutes left, pick up the pace!`,
+        bubbleHi: c.urgent ? "अंतिम 1 मिनट शेष है — अपने उत्तर सुरक्षित करें!" : `केवल ${mins} मिनट शेष हैं — शांत मन से बचे प्रश्न पूरे करें!`,
+        bubbleHinglish: c.urgent ? "Last 1 minute bacha hai — apne final answers lock karein!" : `Sirf ${mins} minutes bache hain — shaant mann se paper complete karein!`,
+        ttsHi: c.urgent ? "अंतिम एक मिनट शेष है — अपने सभी उत्तर सुरक्षित करें!" : `केवल ${mins} मिनट बचे हैं — शांत मन से शेष प्रश्न पूरे करें।`,
+        en: c.urgent ? "Final minute remaining—lock in your final answers!" : `Only ${mins} minutes left—stay calm and finish strong!`,
+        ttsEn: c.urgent ? "Final minute remaining! Lock in your final answers." : `Only ${mins} minutes left on the clock. Stay calm and finish strong!`,
       };
       const chosen = lang === "hi"
         ? { bubble: uiHi ? msg.bubbleHi : msg.bubbleHinglish, tts: msg.ttsHi }
@@ -7245,18 +8010,18 @@
       if (c.source !== "qotd") return;
       const msg = pickMsg([
         {
-          bubbleHi: "शाबाश यार! बिल्कुल सही जा रहे हो, यही स्पीड रखो!",
-          bubbleHinglish: "Shabaash yaar! Ekdum sahi jaa rahe ho, yahi pace rakho!",
-          ttsHi: "शाबाश यार! बिल्कुल सही जा रहे हो, यही स्पीड रखो!",
-          en: "Clean hit! Stay locked in with that sharp rhythm.",
-          ttsEn: "Clean hit! Stay locked in with that sharp rhythm.",
+          bubbleHi: "बिल्कुल सही! यही सटीकता और लय बनाए रखें।",
+          bubbleHinglish: "Bilkul sahi! Yahi accuracy aur rhythm banaye rakhein.",
+          ttsHi: "बिल्कुल सही! यही सटीकता और लय बनाए रखें।",
+          en: "Well done! Clean answer—keep that sharp rhythm going.",
+          ttsEn: "Well done! Clean answer—keep that sharp rhythm going.",
         },
         {
-          bubbleHi: "बढ़िया भाई! सटीक निशाना — अगला प्रश्न निपटाओ!",
-          bubbleHinglish: "Badhiya yaar! Ekdum accurate — keep rolling!",
-          ttsHi: "बढ़िया यार! बिल्कुल सटीक जवाब!",
-          en: "Spot on! You're reading the question cleanly.",
-          ttsEn: "Spot on! Keep reading cleanly like that.",
+          bubbleHi: "बहुत बढ़िया! सटीक उत्तर — अगले प्रश्न के लिए तैयार रहें।",
+          bubbleHinglish: "Bahut badhiya! Ekdum accurate answer — keep going!",
+          ttsHi: "बहुत बढ़िया! बिल्कुल सटीक उत्तर।",
+          en: "Spot on! Clear reading and accurate recall.",
+          ttsEn: "Spot on! Clear reading and accurate recall.",
         },
       ]);
       buddySpeak(msg.bubble, msg.tts, lang, "happy", { manual: !!c.manual });
@@ -7265,11 +8030,11 @@
 
     if (eventType === "tab_switch") {
       const msg = pickMsg([{
-        bubbleHi: "अरे यार, टैब मत बदलो — पूरा फोकस पेपर पर रखो!",
-        bubbleHinglish: "Are tab mat badlo yaar, paper pe focus rakho!",
-        ttsHi: "अरे यार, टैब मत बदलो — पूरा फोकस पेपर पर रखो!",
-        en: "Stay inside the exam hall—eyes back on your paper!",
-        ttsEn: "Hey, stay inside the exam hall! Eyes back on your paper.",
+        bubbleHi: "कृपया परीक्षा स्क्रीन पर बने रहें — पूरा ध्यान प्रश्नपत्र पर रखें।",
+        bubbleHinglish: "Please exam tab par hi rahein — poora focus paper par rakhein.",
+        ttsHi: "कृपया परीक्षा स्क्रीन पर बने रहें — पूरा ध्यान प्रश्नपत्र पर रखें।",
+        en: "Please stay inside the exam hall—keep your focus on the paper.",
+        ttsEn: "Please stay inside the exam hall and keep your focus on the paper.",
       }]);
       buddySpeak(msg.bubble, msg.tts, lang, "scolding", { logChat: true });
       return;
@@ -7277,11 +8042,11 @@
 
     if (eventType === "exam_start") {
       const msg = pickMsg([{
-        bubbleHi: `ऑल द बेस्ट ${name}! मैं यहीं ऊपर-दाएँ कोने में हूँ — शांत रहो और फोकस से हल करो।`,
-        bubbleHinglish: `All the best ${name}! Main PULAK yahin corner me hoon — calm rehke phod do!`,
-        ttsHi: `ऑल द बेस्ट ${name}! मैं पुलक यहीं कोने में हूँ — शांत मन से हल करो!`,
-        en: `You've got this, ${name}! I'm PULAK, right here—watch traps and pace cleanly.`,
-        ttsEn: `You've got this, ${name}! I'm Pulak right here—watch traps and keep a steady pace.`,
+        bubbleHi: `शुभकामनाएँ ${name}! शांत मन से प्रश्न पढ़ें, ट्रैप शब्दों का ध्यान रखें और समय संभालें।`,
+        bubbleHinglish: `All the best ${name}! Shaant mann se padhein, trap words par dhyan dein aur pace maintain karein.`,
+        ttsHi: `शुभकामनाएँ ${name}! शांत मन से प्रश्न पढ़ें और समय प्रबंधन के साथ हल करें।`,
+        en: `Best of luck, ${name}! Stay calm, watch for trap words, and pace your attempt cleanly.`,
+        ttsEn: `Best of luck, ${name}! Stay calm, watch for trap words, and keep a steady pace.`,
       }]);
       buddySpeak(msg.bubble, msg.tts, lang, "happy", { logChat: true, manual: !!c.manual });
       return;
@@ -7289,11 +8054,11 @@
 
     if (eventType === "exam_pause") {
       const msg = pickMsg([{
-        bubbleHi: "थोड़ी साँस लो, पानी पियो और फिर दमदार वापसी करो!",
-        bubbleHinglish: "Thodi saans lo, paani piyo aur phir solid comeback karo!",
-        ttsHi: "थोड़ी साँस लो, पानी पियो और फिर वापस आओ!",
-        en: "Quick breather! Sip water and jump right back sharp.",
-        ttsEn: "Take a quick breath, sip water, and come back sharp!",
+        bubbleHi: "थोड़ा विश्राम लें, पानी पिएँ और फिर नई ऊर्जा के साथ वापस आएँ।",
+        bubbleHinglish: "Thoda break lein, paani piyein aur phir fresh focus ke saath wapas aayein.",
+        ttsHi: "थोड़ा विश्राम लें, पानी पिएँ और फिर नई ऊर्जा के साथ वापस आएँ।",
+        en: "Quick breather! Sip water and return with fresh focus.",
+        ttsEn: "Take a quick breather, sip some water, and return with fresh focus.",
       }]);
       buddySpeak(msg.bubble, msg.tts, lang, "thinking", { silent: true });
       return;
@@ -7304,18 +8069,18 @@
       const wr = Number(c.wrong || 0);
       const msg = p >= 75
         ? pickMsg([{
-            bubbleHi: `शानदार ${name}! ${p}% स्कोर आया — बस ${wr} गलत प्रश्न रिवाइज कर लो!`,
-            bubbleHinglish: `Kamaal ${name}! ${p}% score aaya — bas ${wr} galat questions revise kar lo!`,
-            ttsHi: `शानदार ${name}! ${p} प्रतिशत स्कोर आया — अब गलत वाले रिवाइज कर लो!`,
-            en: `Strong ${p}% score, ${name}! Quickly revise the ${wr} missed ones to lock top rank.`,
-            ttsEn: `Awesome ${p} percent, ${name}! Quickly revise the ${wr} missed questions to hit top rank.`,
+            bubbleHi: `उत्कृष्ट ${name}! ${p}% स्कोर प्राप्त हुआ — अब ${wr} गलत प्रश्नों को रिवाइज़ कर लें।`,
+            bubbleHinglish: `Bahut badhiya ${name}! ${p}% score aaya — bas ${wr} galat questions revise kar lein.`,
+            ttsHi: `उत्कृष्ट ${name}! ${p} प्रतिशत स्कोर प्राप्त हुआ — अब गलत प्रश्नों को रिवाइज़ कर लें।`,
+            en: `Strong ${p}% score, ${name}! Review the ${wr} missed items to sharpen your accuracy even further.`,
+            ttsEn: `Strong ${p} percent score, ${name}! Review the ${wr} missed questions to sharpen your accuracy.`,
           }])
         : pickMsg([{
-            bubbleHi: `${p}% स्कोर रहा — ${wr} गलत हुए हैं यार, चलो अभी मिस्टेक नोटबुक से रिवाइज करते हैं!`,
-            bubbleHinglish: `${p}% raha — ${wr} galat hue hain yaar, chalo mistake notebook se revise krte hain!`,
-            ttsHi: `${p} प्रतिशत स्कोर रहा — कोई बात नहीं, ${wr} गलत प्रश्नों को अभी सही से रिवाइज करो!`,
-            en: `Finished at ${p}% (${wr} wrong). Let's revise those missed traps right now!`,
-            ttsEn: `You finished at ${p} percent with ${wr} wrong. Let's revise those mistakes properly!`,
+            bubbleHi: `${p}% स्कोर रहा — ${wr} गलत प्रश्नों को मिस्टेक नोटबुक से रिवाइज़ करें, अगली बार और बेहतर होगा।`,
+            bubbleHinglish: `${p}% score raha — ${wr} galat questions ko Mistake Notebook se revise karein, score zaroor badhega.`,
+            ttsHi: `${p} प्रतिशत स्कोर रहा — कोई बात नहीं, ${wr} गलत प्रश्नों को मिस्टेक नोटबुक से रिवाइज़ करें।`,
+            en: `Completed at ${p}% (${wr} wrong). Review those missed concepts in your Mistake Notebook to boost your next attempt.`,
+            ttsEn: `You finished at ${p} percent with ${wr} wrong. Review those concepts in your Mistake Notebook to improve quickly.`,
           }]);
       buddySpeak(msg.bubble, msg.tts, lang, p >= 75 ? "happy" : "scolding", { logChat: true });
       return;
@@ -7323,11 +8088,11 @@
 
     if (eventType === "portal_greet") {
       const msg = pickMsg([{
-        bubbleHi: `हाय ${name}! चलो आज का टारगेट पूरा करते हैं — बताओ किस परीक्षा से शुरू करें?`,
-        bubbleHinglish: `Hey ${name}! Chalo aaj phir se top prep karte hain — batao kya revise karein?`,
-        ttsHi: `हाय ${name}! चलो आज दमदार तैयारी करते हैं — किस मॉक से शुरू करें?`,
-        en: `Hey ${name}! Ready for another sharp study sprint? Tap me anytime to talk.`,
-        ttsEn: `Hey ${name}! Ready for another focused study session? Tap me anytime.`,
+        bubbleHi: `नमस्ते ${name}! आइए आज का अभ्यास लक्ष्य पूरा करें — किस मॉक से शुरुआत करें?`,
+        bubbleHinglish: `Hello ${name}! Chaliye aaj ka target complete karte hain — kis mock se shuru karein?`,
+        ttsHi: `नमस्ते ${name}! आइए आज का अभ्यास लक्ष्य पूरा करें — किस मॉक से शुरुआत करें?`,
+        en: `Hello ${name}! Ready for a focused practice session? Open Coach anytime for tips.`,
+        ttsEn: `Hello ${name}! Ready for a focused practice session? Open Coach anytime.`,
       }]);
       buddySpeak(msg.bubble, msg.tts, lang, "happy", { silent: !c.speakGreet, logChat: true });
       return;
@@ -7354,32 +8119,32 @@
     if (/weak|kamzor|कमज़ोर|score|अंक|progress|status|kais/i.test(low)) {
       if (weakest) {
         const sLbl = secName(weakest.id, true);
-        replyHi = `${sLbl} अभी सबसे कमज़ोर है (${weakest.acc}% सटीकता)। आज इसके 20 प्रश्न ड्रिल करो, और ${openMk} मिस्टेक प्रश्न रिवाइज करो!`;
-        replyHinglish = `${sLbl} thoda weak chal raha hai (${weakest.acc}% acc). Aaj iske 20 Qs lagao + ${openMk} mistakes revise kro!`;
-        replyEn = `${sLbl} is your lowest at ${weakest.acc}% accuracy. Hit a 20-Q drill there and clear ${openMk} Mistake Notebook items!`;
+        replyHi = `${sLbl} अभी सबसे कमज़ोर अनुभाग है (${weakest.acc}% सटीकता)। आज इसके 20 प्रश्न ड्रिल करें और ${openMk} मिस्टेक प्रश्न रिवाइज़ करें।`;
+        replyHinglish = `${sLbl} abhi sabse weak section hai (${weakest.acc}% accuracy). Aaj iske 20 Qs drill karein aur ${openMk} mistakes revise karein.`;
+        replyEn = `${sLbl} is currently your lowest section at ${weakest.acc}% accuracy. Try a 20-Q drill there and clear ${openMk} Mistake Notebook items.`;
         mood = "scolding";
       } else if (stats.completedCount > 0) {
-        replyHi = `तुम्हारा औसत स्कोर ${stats.avgPct.toFixed(1)}% और बेस्ट ${stats.bestPct.toFixed(1)}% है। ${openMk} गलतियाँ रिवाइज कर लो!`;
-        replyHinglish = `Avg score ${stats.avgPct.toFixed(1)}% aur best ${stats.bestPct.toFixed(1)}% hai! Bas ${openMk} open mistakes revise kr lo.`;
-        replyEn = `Your avg is ${stats.avgPct.toFixed(1)}% with a ${stats.bestPct.toFixed(1)}% best! Revise those ${openMk} saved mistakes to climb fast.`;
+        replyHi = `आपका औसत स्कोर ${stats.avgPct.toFixed(1)}% और सर्वश्रेष्ठ स्कोर ${stats.bestPct.toFixed(1)}% है। ${openMk} सहेजी गलतियाँ रिवाइज़ करें।`;
+        replyHinglish = `Aapka avg score ${stats.avgPct.toFixed(1)}% aur best ${stats.bestPct.toFixed(1)}% hai! Bas ${openMk} open mistakes revise karein.`;
+        replyEn = `Your average is ${stats.avgPct.toFixed(1)}% with a ${stats.bestPct.toFixed(1)}% best! Revise your ${openMk} saved mistakes to climb steadily.`;
         mood = "happy";
       } else {
-        replyHi = "अभी तक कोई फुल मॉक नहीं दिया यार — पहले क्विक 10 या मॉक 1 शुरू करो, फिर मैं तुम्हारे वीक टॉपिक बताऊँगा!";
-        replyHinglish = "Abhi tak mock start nahi kara yaar — Quick 10 ya Mock 1 shuru kro, tab main exact weak area bataunga!";
-        replyEn = "You haven't completed a mock yet—start Quick 10 or Mock 1 and I'll pinpoint your weak sections!";
+        replyHi = "अभी तक कोई फुल मॉक पूरा नहीं हुआ है — पहले Quick 10 या Mock 1 शुरू करें, फिर मैं आपके कमज़ोर अनुभाग बताऊँगा।";
+        replyHinglish = "Abhi tak koi full mock complete nahi hua — Quick 10 ya Mock 1 start karein, phir main aapke weak sections bataunga.";
+        replyEn = "You haven't completed a mock yet—start Quick 10 or Mock 1 and I'll pinpoint your weak sections.";
       }
     } else if (/revise|mistake|galat|गलत|रिवाइज|book|star/i.test(low)) {
       if (openMk > 0) {
         const sample = mistakes.find((m) => !m.mastered && m.q);
         const top = sample && sample.q ? (sample.q.topic || secName(sample.q.sec, true)) : "Weak Concepts";
-        replyHi = `तुम्हारी मिस्टेक नोटबुक में ${openMk} प्रश्न बाकी हैं (जैसे: ${top})। आज 'Mistakes' टैब में इनका ड्रिल करो!`;
-        replyHinglish = `Mistake Notebook me ${openMk} questions pending hain (e.g. ${top}). Chalo inhe revise kro taaki repeat galti na ho!`;
-        replyEn = `You have ${openMk} pending questions in Mistake Notebook (like ${top}). Drill them now so you never miss them again!`;
+        replyHi = `आपकी मिस्टेक नोटबुक में ${openMk} प्रश्न शेष हैं (जैसे: ${top})। आज 'Mistakes' टैब में इनका अभ्यास करें।`;
+        replyHinglish = `Mistake Notebook me ${openMk} questions pending hain (e.g. ${top}). Inhe revise karein taaki repeat errors na hon.`;
+        replyEn = `You have ${openMk} pending questions in your Mistake Notebook (such as ${top}). Drill them now so you don't repeat those traps.`;
         mood = "scolding";
       } else {
-        replyHi = "वाह! कोई ओपन मिस्टेक बाकी नहीं है — फ़्लैशकार्ड डेक में ड्यू कार्ड्स दोहराओ!";
-        replyHinglish = "Solid! Koi open mistake pending nahi hai — Flashcards ke due cards revise kr lo!";
-        replyEn = "Zero open mistakes right now! Flip through your Due Flashcards in the Lab to stay sharp.";
+        replyHi = "शानदार! कोई ओपन मिस्टेक शेष नहीं है — फ़्लैशकार्ड डेक में ड्यू कार्ड्स दोहराएँ।";
+        replyHinglish = "Badhiya! Koi open mistake pending nahi hai — Flashcards ke due cards revise karein.";
+        replyEn = "Zero open mistakes right now! Review your Due Flashcards in the Practice Lab to stay sharp.";
         mood = "happy";
       }
     } else if (/trick|memory|yaad|ट्रिक|hint|formula|card/i.test(low)) {
@@ -7392,25 +8157,25 @@
       if (activeExam) {
         const rem = formatClock(activeExam.sess.timeLeft);
         const qt = activeExam.sess.times[activeExam.sess.currentIdx] || 0;
-        replyHi = `परीक्षा में अभी ${rem} बाकी हैं और इस प्रश्न पर ${qt} सेकंड हुए हैं। शांत रहो पर गति बनाए रखो!`;
-        replyHinglish = `Exam me ${rem} baaki hain aur is question pe ${qt}s ho gaye. Calm rehke fast pace rakho!`;
-        replyEn = `${rem} left on the exam clock and ${qt}s on this question. Keep your rhythm crisp!`;
+        replyHi = `परीक्षा में अभी ${rem} शेष हैं और इस प्रश्न पर ${qt} सेकंड हुए हैं। शांत मन से गति बनाए रखें।`;
+        replyHinglish = `Exam me ${rem} baaki hain aur is question par ${qt}s ho gaye. Calm rehkar steady pace rakhein.`;
+        replyEn = `${rem} left on the exam clock and ${qt}s on this question. Keep your rhythm steady!`;
       } else {
         if (!pomoHandle) togglePomoTimer();
-        replyHi = "मैंने 25-मिनट डीप फ़ोकस पोमोडोरो टाइमर चालू कर दिया है — फ़ोन दूर रखो और पूरा ध्यान यहीं लगाओ!";
-        replyHinglish = "25-minute Focus Timer start kar diya hai! Phone side rakho aur lag jao yaar!";
-        replyEn = "Started your 25-minute Deep Focus timer! Lock out distractions and knock out one goal.";
+        replyHi = "25-मिनट डीप फ़ोकस पोमोडोरो टाइमर शुरू हो गया है — विकर्षण दूर रखें और लक्ष्य पर ध्यान दें।";
+        replyHinglish = "25-minute Focus Timer start ho gaya hai! Distractions door rakhein aur focus karein.";
+        replyEn = "Started your 25-minute Deep Focus timer! Silence distractions and complete one focused block.";
       }
       mood = "warning";
     } else if (/motiv|pep|himmat|हिम्मत|bore|tired|thak|dar/i.test(low)) {
-      replyHi = "अरे सुन, टॉप रैंकर कोई जादू नहीं करते — बस रोज़ गलत सवाल सुधारते हैं। एक और सेट पूरा करो, जीत पक्की है!";
-      replyHinglish = "Sun yaar, toppers alag nahi hote—wo bas apni galtiyan revise karna nahi chhodte. Ek aur set phod do, tum kar loge!";
-      replyEn = "Listen—top rankers aren't superhuman, they just refuse to repeat old mistakes. Stay calm, stay ruthless, finish strong!";
+      replyHi = "शीर्ष रैंकर कोई जादू नहीं करते — वे नियमित अभ्यास करते हैं और अपनी गलतियाँ दोहराने से बचते हैं। एक और सेट हल करें!";
+      replyHinglish = "Top rankers roz thoda-thoda revise karte hain aur apni purani galtiyan repeat nahi hone dete. Steady focus se aap zaroor achha score karenge!";
+      replyEn = "Top scorers aren't lucky—they simply practice consistently and fix every repeated mistake. Stay calm and trust your preparation!";
       mood = "happy";
     } else {
-      replyHi = "मैं यहीं हूँ दोस्त! Question of the Day पर उत्तर बताऊँगा और मॉक में समय-प्रबंधन गाइड करूँगा। मुझसे पूछो: 'मेरी कमज़ोरी क्या है?', 'रिवाइज?', या 'ट्रिक बताओ'।";
-      replyHinglish = "Main yahin hoon yaar! Daily Quiz me answer bataunga aur mock me time track karunga. Puchho: 'weak areas', 'revise', 'trick', ya 'motivate'!";
-      replyEn = "Right beside you! I give live right/wrong coaching in Question of the Day and keep mocks spoiler-free (timer alerts only). Ask me anything!";
+      replyHi = "मैं आपकी सहायता के लिए तैयार हूँ। Question of the Day में तुरंत फीडबैक मिलेगा और मॉक में समय-प्रबंधन अलर्ट। पूछें: 'मेरी कमज़ोरी क्या है?', 'रिवाइज़', या 'ट्रिक बताओ'।";
+      replyHinglish = "Main help ke liye ready hoon! Daily Quiz me instant feedback milega aur mock me timer guidance. Puchhein: 'weak areas', 'revise', 'trick', ya 'motivate'.";
+      replyEn = "Ready to help! I give live answer feedback in Question of the Day and keep mocks spoiler-free with pacing alerts. Try asking about 'weak areas', 'revise', 'trick', or 'motivate'!";
       mood = "speaking";
     }
 
@@ -7447,8 +8212,8 @@
     document.querySelectorAll("[data-buddy-style]").forEach((b) => b.classList.toggle("active", b.dataset.buddyStyle === st));
     const pName = document.getElementById("buddy-panel-name");
     const bLbl = document.getElementById("buddy-btn-label");
-    if (pName) pName.textContent = "PULAK • Hoodie Strategist";
-    if (bLbl) bLbl.textContent = buddyMin ? "PULAK +" : "PULAK";
+    if (pName) pName.textContent = "Study Coach • Focus Mentor";
+    if (bLbl) bLbl.textContent = buddyMin ? "Coach +" : "Coach";
     const minBtn = document.getElementById("buddy-min-btn");
     if (minBtn) minBtn.textContent = buddyMin ? "+" : "−";
   }
@@ -7479,6 +8244,7 @@
     const togglePanel = (forceState) => {
       buddyPanelOpen = forceState !== undefined ? !!forceState : !buddyPanelOpen;
       if (panel) panel.classList.toggle("hidden", !buddyPanelOpen);
+      document.body.classList.toggle("buddy-panel-open", buddyPanelOpen);
       if (buddyPanelOpen && buddyMin) {
         buddyMin = false;
         try { localStorage.setItem("mphc_buddy_min", "0"); } catch (_) {}
@@ -7486,8 +8252,8 @@
       if (buddyPanelOpen && !buddyChatLog.length) {
         const hi = resolveBuddyLang() === "hi";
         appendBuddyChat("buddy", hi
-          ? "नमस्ते! मैं PULAK हूँ — Question of the Day पर लाइव उत्तर व मॉक परीक्षा में समय प्रबंधन में मदद करूँगा। अभी कोई सवाल पूछो!"
-          : "Hey! I'm PULAK, your 3D Hoodie Coach. I give live answer feedback in Question of the Day and spoiler-free timer pacing during mocks!");
+          ? "नमस्ते! मैं आपका Study Coach हूँ — Question of the Day पर लाइव उत्तर फीडबैक और मॉक परीक्षा में समय-प्रबंधन में मदद करूँगा। कोई भी सवाल पूछें!"
+          : "Hello! I'm your Study Coach. I give live answer feedback in Question of the Day and spoiler-free timer pacing during mocks!");
       }
       syncBuddyUi();
       playSfx("tap");
@@ -7512,10 +8278,9 @@
       playSfx("tap");
       if (settings.buddyVoice) {
         const lang = resolveBuddyLang();
-        buddySpeak(lang === "hi" ? "आवाज़ चालू है यार — मॉक में साथ दूँगा!" : "Voice ON — I'm ready to coach during your mock!", lang === "hi" ? "आवाज़ चालू है यार — मॉक में साथ दूँगा!" : "Voice on—ready to coach during your mock!", lang, "happy", { manual: true });
+        buddySpeak(lang === "hi" ? "वॉइस कोच चालू है — मॉक के दौरान समय अलर्ट सक्रिय रहेंगे।" : "Voice ON — pacing reminders are ready for your mock!", lang === "hi" ? "वॉइस कोच चालू है — मॉक के दौरान समय अलर्ट सक्रिय रहेंगे।" : "Voice on—pacing reminders are ready for your mock!", lang, "happy", { manual: true, fallbackTts: "Voice Coach is on. Pacing reminders are ready for your mock!" });
       } else {
-        try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch (_) {}
-        buddyIsSpeaking = false;
+        stopBuddySpeech();
       }
     };
     if (voiceToggle) voiceToggle.addEventListener("click", flipVoice);
@@ -7538,19 +8303,22 @@
       const lang = resolveBuddyLang();
       const v = pickPreferredVoice(lang);
       const sampleBubble = lang === "hi"
-        ? `नमस्ते! मैं PULAK हूँ (${v ? v.name : "System Voice"}) — आवाज़ बिल्कुल साफ़ है!`
-        : `Hey, this is Pulak using ${v ? v.name : "your best studio voice"}. Stay calm, read carefully, and ace today's target!`;
+        ? `नमस्ते! Study Coach (${v ? v.name : "Indian English fallback"}) तैयार है — शांत रहें और पूरे आत्मविश्वास से अभ्यास करें!`
+        : `Hello! Your Study Coach (${v ? v.name : "studio voice"}) is clear and ready. Stay calm, read carefully, and ace today's target!`;
       const sampleTts = lang === "hi"
-        ? "नमस्ते! मैं पुलक हूँ। आपकी तैयारी के लिए आवाज़ बिल्कुल साफ और तैयार है।"
-        : "Hey! This is Pulak. Stay calm, read carefully, and ace your target today!";
-      buddySpeak(sampleBubble, sampleTts, lang, "happy", { manual: true, logChat: true });
+        ? "नमस्ते! आपकी तैयारी के लिए स्टडी कोच की आवाज़ बिल्कुल स्पष्ट और तैयार है।"
+        : "Hello! Your Study Coach is clear and ready. Stay calm, read carefully, and ace your target today!";
+      buddySpeak(sampleBubble, sampleTts, lang, "happy", {
+        manual: true,
+        logChat: true,
+        fallbackTts: "Namaste! Your Study Coach is ready. Stay calm, read carefully, and ace your practice today!",
+      });
     });
 
     if (minBtn) minBtn.addEventListener("click", () => {
       buddyMin = !buddyMin;
       if (buddyMin && buddyPanelOpen) {
-        buddyPanelOpen = false;
-        if (panel) panel.classList.add("hidden");
+        closeBuddyPanel();
       }
       try { localStorage.setItem("mphc_buddy_min", buddyMin ? "1" : "0"); } catch (_) {}
       syncBuddyUi();
@@ -7565,11 +8333,11 @@
         playSfx("tap");
         const l = resolveBuddyLang();
         buddySpeak(
-          l === "hi" ? "हिंदी मोड सेट! अब मॉक में ऐसे ही बात करूँगा।" : "English Coach ready for your next mock!",
-          l === "hi" ? "हिंदी मोड सेट! अब मॉक में ऐसे ही बात करूँगा।" : "English Coach ready for your next mock!",
+          l === "hi" ? "हिंदी कोचिंग मोड सक्रिय है।" : "English Coach ready for your next mock!",
+          l === "hi" ? "हिंदी कोचिंग मोड सक्रिय है।" : "English Coach ready for your next mock!",
           l,
           "happy",
-          { manual: true }
+          { manual: true, fallbackTts: "Hindi coaching mode is active!" }
         );
       });
     });
@@ -7638,8 +8406,10 @@
       });
     }
 
-    if (cvs) {
-      cvs.addEventListener("pointerdown", () => {
+    const gojoWrap = document.getElementById("gojo-orb-wrap");
+    const openTarget = gojoWrap || cvs;
+    if (openTarget) {
+      openTarget.addEventListener("pointerdown", () => {
         buddyMood = "happy";
         buddyMoodUntil = Date.now() + 2000;
         playSfx("chime");
@@ -7653,131 +8423,73 @@
   }
 
   function initHoodieBuddyEngine() {
+    // Gojo Satoru Limitless / Infinity 3D Canvas Aura around the real Gojo portrait (assets/gloomytech-mark.jpg)
     const cvs = document.getElementById("hoodie-buddy-canvas");
+    const ringEl = document.getElementById("gojo-portrait-ring");
     if (!cvs) return;
     const ctx = cvs.getContext("2d");
+    const LOGICAL_W = 168;
+    const LOGICAL_H = 182;
     const size = () => {
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const cw = Math.max(92, cvs.clientWidth || 146);
-      const ch = Math.max(100, cvs.clientHeight || 158);
+      const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+      const cw = Math.max(88, cvs.clientWidth || LOGICAL_W);
+      const ch = Math.max(96, cvs.clientHeight || LOGICAL_H);
       const tw = Math.round(cw * dpr);
       const th = Math.round(ch * dpr);
       if (cvs.width !== tw || cvs.height !== th) {
         cvs.width = tw;
         cvs.height = th;
       }
-      ctx.setTransform((cw / 146) * dpr, 0, 0, (ch / 158) * dpr, 0, 0);
+      ctx.setTransform((cw / LOGICAL_W) * dpr, 0, 0, (ch / LOGICAL_H) * dpr, 0, 0);
     };
     size();
     window.addEventListener("resize", size);
 
-    const STYLES = {
-      light: {
-        hair: "#3c1d11", hairHi: "#8b4b2c", hairShade: "#1b0b05",
-        eye: "#b45309", eyeHi: "#fbbf24",
-        hoodMain: "#1c1f2b", hoodHi: "#32394f", hoodDark: "#0b0d14",
-        rim: "#f43f5e", laptopGlow: "#38bdf8", jean: "#1e293b", jeanDark: "#0f172a", shoe: "#f1f5f9",
-      },
-      kdrama: {
-        hair: "#121726", hairHi: "#475569", hairShade: "#070910",
-        eye: "#1d4ed8", eyeHi: "#60a5fa",
-        hoodMain: "#1f2a3c", hoodHi: "#384a66", hoodDark: "#0e1522",
-        rim: "#38bdf8", laptopGlow: "#38bdf8", jean: "#1f2937", jeanDark: "#111827", shoe: "#ffffff",
-      },
-      cyber: {
-        hair: "#2b2740", hairHi: "#818cf8", hairShade: "#131120",
-        eye: "#6d28d9", eyeHi: "#c084fc",
-        hoodMain: "#1e1b33", hoodHi: "#342f59", hoodDark: "#0d0b1a",
-        rim: "#a78bfa", laptopGlow: "#c084fc", jean: "#1e1b33", jeanDark: "#0f0e1c", shoe: "#e0e7ff",
-      },
+    const AURAS = {
+      kdrama: { main: "#38bdf8", secondary: "#0ea5e9", core: "#e0f2fe", opp: "#f43f5e", ring: "#7dd3fc" },
+      light:  { main: "#fb7185", secondary: "#ef4444", core: "#ffe4e6", opp: "#38bdf8", ring: "#fda4af" },
+      cyber:  { main: "#c084fc", secondary: "#7c3aed", core: "#f3e8ff", opp: "#38bdf8", ring: "#d8b4fe" },
     };
 
-    let blinkCooldown = 135;
+    const PARTICLES = Array.from({ length: 14 }, (_, i) => ({
+      ang: (Math.PI * 2 * i) / 14,
+      rad: 52 + (i % 3) * 8,
+      spd: 0.012 + (i % 4) * 0.004,
+      size: 1.5 + (i % 3) * 0.9,
+      phase: i * 0.9,
+    }));
+
     let t = 0;
-
-    const drawIsoPedestal = (x, y, rimClr, breath) => {
+    const drawOrbitalRing = (cx, cy, rx, ry, rot, color, alpha, width, dash) => {
       ctx.save();
-      const sg = ctx.createRadialGradient(x, y + 20, 4, x, y + 20, 56);
-      sg.addColorStop(0, "rgba(0,0,0,0.46)");
-      sg.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = sg;
+      ctx.translate(cx, cy);
+      ctx.rotate(rot);
+      ctx.strokeStyle = color;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 12;
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = width;
+      if (dash && ctx.setLineDash) ctx.setLineDash(dash);
       ctx.beginPath();
-      ctx.ellipse(x, y + 19, 54, 13, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      const dy = breath * 0.45;
-      // Top illuminated bevelled platform
-      ctx.beginPath();
-      ctx.moveTo(x, y - 18 + dy);
-      ctx.lineTo(x + 52, y - 1 + dy);
-      ctx.lineTo(x, y + 15 + dy);
-      ctx.lineTo(x - 52, y - 1 + dy);
-      ctx.closePath();
-      const topG = ctx.createLinearGradient(x - 52, y - 18, x + 52, y + 15);
-      topG.addColorStop(0, "#3b475c");
-      topG.addColorStop(0.5, "#1e293b");
-      topG.addColorStop(1, "#0f172a");
-      ctx.fillStyle = topG;
-      ctx.fill();
-
-      // Front-left face
-      ctx.beginPath();
-      ctx.moveTo(x - 52, y - 1 + dy);
-      ctx.lineTo(x, y + 15 + dy);
-      ctx.lineTo(x, y + 27 + dy);
-      ctx.lineTo(x - 52, y + 11 + dy);
-      ctx.closePath();
-      ctx.fillStyle = "#162032";
-      ctx.fill();
-
-      // Front-right shaded face
-      ctx.beginPath();
-      ctx.moveTo(x + 52, y - 1 + dy);
-      ctx.lineTo(x, y + 15 + dy);
-      ctx.lineTo(x, y + 27 + dy);
-      ctx.lineTo(x + 52, y + 11 + dy);
-      ctx.closePath();
-      ctx.fillStyle = "#0a101d";
-      ctx.fill();
-
-      // Neon perimeter rim
-      ctx.strokeStyle = rimClr;
-      ctx.shadowColor = rimClr;
-      ctx.shadowBlur = 7;
-      ctx.globalAlpha = 0.86;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(x - 52, y - 1 + dy);
-      ctx.lineTo(x, y + 15 + dy);
-      ctx.lineTo(x + 52, y - 1 + dy);
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     };
 
-    const drawHoloMesh = (cx, cy, sizeRad, rx, ry, color, isCube) => {
-      const verts = isCube
-        ? [[-0.8,-0.8,-0.8],[0.8,-0.8,-0.8],[0.8,0.8,-0.8],[-0.8,0.8,-0.8],[-0.8,-0.8,0.8],[0.8,-0.8,0.8],[0.8,0.8,0.8],[-0.8,0.8,0.8]]
-        : [[0, -1.25, 0], [1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1], [0, 1.25, 0]];
-      const edges = isCube
-        ? [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]]
-        : [[0, 1], [0, 2], [0, 3], [0, 4], [5, 1], [5, 2], [5, 3], [5, 4], [1, 2], [2, 3], [3, 4], [4, 1]];
-      const cX = Math.cos(rx), sX = Math.sin(rx), cY = Math.cos(ry), sY = Math.sin(ry);
-      const pts = verts.map(([vx, vy, vz]) => {
-        const x1 = vx * cY - vz * sY;
-        const z1 = vx * sY + vz * cY;
-        const y2 = vy * cX - z1 * sX;
-        const z2 = vy * sX + z1 * cX;
-        const p = 3.2 / (3.2 + z2);
-        return [cx + x1 * sizeRad * p, cy + y2 * sizeRad * p];
-      });
+    const drawEnergyOrb = (x, y, r, color, core) => {
       ctx.save();
-      ctx.strokeStyle = color;
-      ctx.shadowColor = color;
-      ctx.shadowBlur = 7;
-      ctx.lineWidth = 1.2;
+      const g = ctx.createRadialGradient(x, y, 0.5, x, y, r * 2.6);
+      g.addColorStop(0, core);
+      g.addColorStop(0.35, color);
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
       ctx.beginPath();
-      edges.forEach(([a, b]) => { ctx.moveTo(pts[a][0], pts[a][1]); ctx.lineTo(pts[b][0], pts[b][1]); });
-      ctx.stroke();
+      ctx.arc(x, y, r * 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.65, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     };
 
@@ -7785,480 +8497,92 @@
       const sb = document.getElementById("study-buddy");
       if (sb && !sb.classList.contains("hidden") && !buddyMin) {
         size();
-        ctx.clearRect(0, 0, 146, 158);
-        t += 0.046;
+        ctx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+        t += buddyIsSpeaking ? 0.068 : 0.036;
 
         const now = Date.now();
-        const activeMood = buddyIsSpeaking ? (buddyMood === "scolding" || buddyMood === "warning" ? buddyMood : "speaking")
+        const activeMood = buddyIsSpeaking
+          ? (buddyMood === "scolding" || buddyMood === "warning" ? buddyMood : "speaking")
           : (now < buddyMoodUntil ? buddyMood : "idle");
 
-        const st = STYLES[settings.buddyStyle] || STYLES.light;
-        const auraClr = activeMood === "scolding" ? "#ef4444"
+        const aura = AURAS[settings.buddyStyle] || AURAS.kdrama;
+        const primaryClr = activeMood === "scolding" ? "#ef4444"
           : activeMood === "warning" ? "#f59e0b"
           : activeMood === "happy" ? "#10b981"
-          : st.rim;
-        const scrClr = activeMood === "scolding" ? "#fb7185" : st.laptopGlow;
+          : aura.main;
+        const secClr = activeMood === "happy" ? "#38bdf8" : aura.opp;
 
-        const breath = Math.sin(t * 0.9) * 1.45;
-        const headBob = activeMood === "scolding" ? Math.sin(t * 3.2) * 1.3 : breath * 0.82;
+        const cx = 84;
+        const cy = 84 + Math.sin(t * 0.9) * 2.5;
 
-        blinkCooldown--;
-        const isBlink = blinkCooldown <= 0 && blinkCooldown > -7;
-        if (blinkCooldown < -7) blinkCooldown = 108 + Math.floor(Math.random() * 145);
-
-        const rect = cvs.getBoundingClientRect();
-        const dxG = fxPointer.x > 0 ? Math.max(-1, Math.min(1, (fxPointer.x - (rect.left + rect.width * 0.5)) / 220)) : -0.22;
-        const dyG = fxPointer.y > 0 ? Math.max(-1, Math.min(1, (fxPointer.y - (rect.top + rect.height * 0.35)) / 220)) : 0;
-
-        // 1) Two orbiting 3D geometric frames (Octahedron + Wire Cube)
-        drawHoloMesh(20, 36 + Math.sin(t * 1.1) * 3, 10, t * 0.75, t * 1.0, auraClr, false);
-        drawHoloMesh(126, 46 + Math.cos(t * 0.9) * 2.5, 8.5, -t * 0.6, t * 0.8, scrClr, true);
-
-        // 2) Mood Aura Halo
-        ctx.save();
-        const aura = ctx.createRadialGradient(74, 74, 10, 74, 74, 62);
-        aura.addColorStop(0, auraClr + "4a");
-        aura.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.fillStyle = aura;
-        ctx.beginPath();
-        ctx.arc(74, 74, 62, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-
-        // 3) 3D Isometric Desk Platform
-        drawIsoPedestal(74, 126, auraClr, breath * 0.4);
-
-        const by = 90 + breath * 0.6;
-        const hy = 56 + headBob;
-
-        // 4) Ergonomic High-Back Studio Chair silhouette behind PULAK
-        ctx.save();
-        const chairG = ctx.createLinearGradient(50, hy - 22, 98, by + 18);
-        chairG.addColorStop(0, "#273043");
-        chairG.addColorStop(1, "#0f1522");
-        ctx.fillStyle = chairG;
-        ctx.strokeStyle = "rgba(8, 10, 16, 0.82)";
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.moveTo(52, hy - 14);
-        ctx.quadraticCurveTo(74, hy - 34, 96, hy - 14);
-        ctx.lineTo(100, by + 12);
-        ctx.lineTo(48, by + 12);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        // Gaming chair side wing accent stripe
-        ctx.strokeStyle = auraClr;
-        ctx.globalAlpha = 0.55;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(54, hy - 4);
-        ctx.lineTo(52, by + 6);
-        ctx.moveTo(94, hy - 4);
-        ctx.lineTo(96, by + 6);
-        ctx.stroke();
-        ctx.restore();
-
-        // 5) Seated Legs + Stylized High-Top Sneakers on Deck
-        ctx.save();
-        ctx.strokeStyle = "rgba(8, 10, 16, 0.85)";
-        ctx.lineWidth = 1.1;
-        // Right folded horizontal leg
-        ctx.fillStyle = st.jeanDark;
-        ctx.beginPath();
-        ctx.ellipse(86, by + 26, 20, 8, -0.08, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        // Left raised knee
-        const kneeG = ctx.createLinearGradient(42, by + 4, 68, by + 32);
-        kneeG.addColorStop(0, st.jean);
-        kneeG.addColorStop(1, st.jeanDark);
-        ctx.fillStyle = kneeG;
-        ctx.beginPath();
-        ctx.moveTo(64, by + 18);
-        ctx.quadraticCurveTo(49, by + 2, 46, by + 18);
-        ctx.lineTo(44, by + 34);
-        ctx.lineTo(61, by + 35);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        // Sneaker
-        ctx.fillStyle = st.shoe;
-        ctx.beginPath();
-        ctx.roundRect ? ctx.roundRect(38, by + 31, 19, 8, 3.5) : ctx.rect(38, by + 31, 19, 8);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = auraClr;
-        ctx.fillRect(39, by + 37, 17, 2);
-        ctx.restore();
-
-        // 6) Raised Oversized 3D Hoodie + Torso + Cowl Folds
-        ctx.save();
-        const hoodBackG = ctx.createRadialGradient(60, hy - 14, 4, 74, hy + 4, 38);
-        hoodBackG.addColorStop(0, st.hoodHi);
-        hoodBackG.addColorStop(0.55, st.hoodMain);
-        hoodBackG.addColorStop(1, st.hoodDark);
-        ctx.fillStyle = hoodBackG;
-        ctx.strokeStyle = "rgba(8, 10, 16, 0.85)";
-        ctx.lineWidth = 1.25;
-        ctx.beginPath();
-        ctx.moveTo(43, by + 6);
-        ctx.bezierCurveTo(40, hy + 2, 44, hy - 34, 74, hy - 34);
-        ctx.bezierCurveTo(104, hy - 34, 108, hy + 2, 105, by + 8);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Neon rim crest along top edge of raised hood
-        ctx.strokeStyle = auraClr;
-        ctx.globalAlpha = activeMood === "idle" ? 0.65 : 0.95;
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.moveTo(45, hy - 2);
-        ctx.bezierCurveTo(47, hy - 32, 101, hy - 32, 103, hy - 2);
-        ctx.stroke();
-        ctx.globalAlpha = 1;
-
-        // Torso with laptop glow bounce + cel outline
-        const bodyG = ctx.createRadialGradient(65, by + 2, 4, 74, by + 13, 33);
-        bodyG.addColorStop(0, st.hoodHi);
-        bodyG.addColorStop(0.62, st.hoodMain);
-        bodyG.addColorStop(1, st.hoodDark);
-        ctx.fillStyle = bodyG;
-        ctx.strokeStyle = "rgba(8, 10, 16, 0.85)";
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.moveTo(50, by - 4);
-        ctx.lineTo(98, by - 4);
-        ctx.quadraticCurveTo(103, by + 20, 95, by + 26);
-        ctx.lineTo(53, by + 26);
-        ctx.quadraticCurveTo(45, by + 18, 50, by - 4);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Sculpted draped hoodie collar & subtle 'P' chest emblem
-        ctx.fillStyle = st.hoodHi;
-        ctx.beginPath();
-        ctx.ellipse(74, by - 3, 18, 6, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = auraClr;
-        ctx.font = "800 6.5px system-ui, sans-serif";
-        ctx.fillText("P", 84, by + 8);
-
-        // Kangaroo pocket & swinging drawstrings
-        ctx.strokeStyle = "rgba(0,0,0,0.45)";
-        ctx.lineWidth = 1.3;
-        ctx.beginPath();
-        ctx.moveTo(62, by + 12);
-        ctx.lineTo(86, by + 12);
-        ctx.lineTo(89, by + 22);
-        ctx.lineTo(59, by + 22);
-        ctx.closePath();
-        ctx.stroke();
-        ctx.strokeStyle = "#f1f5f9";
-        ctx.lineWidth = 1.6;
-        ctx.lineCap = "round";
-        const sway = Math.sin(t * 1.45) * 1.4;
-        ctx.beginPath();
-        ctx.moveTo(67, by - 1);
-        ctx.quadraticCurveTo(66 + sway, by + 9, 65 + sway, by + 15);
-        ctx.moveTo(81, by - 1);
-        ctx.quadraticCurveTo(82 + sway, by + 9, 83 + sway, by + 15);
-        ctx.stroke();
-
-        // Left arm resting casually on knee / deck
-        ctx.fillStyle = st.hoodMain;
-        ctx.strokeStyle = "rgba(8, 10, 16, 0.85)";
-        ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        ctx.roundRect ? ctx.roundRect(43, by + 2, 18, 9.5, 4.8) : ctx.rect(43, by + 2, 18, 9.5);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = "#f5c8a8";
-        ctx.beginPath();
-        ctx.arc(44, by + 10, 3.8, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Right arm: smartwatch / gesturing smart stylus
-        const armAng = activeMood === "warning" ? -0.48 : activeMood === "scolding" ? -0.38 + Math.sin(t * 6.2) * 0.14 : 0.16;
-        ctx.save();
-        ctx.translate(95, by + 2);
-        ctx.rotate(armAng);
-        ctx.fillStyle = st.hoodMain;
-        ctx.strokeStyle = "rgba(8, 10, 16, 0.85)";
-        ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        ctx.roundRect ? ctx.roundRect(-6, -2, 15, 9.5, 4.5) : ctx.rect(-6, -2, 15, 9.5);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = "#f5c8a8";
-        ctx.beginPath();
-        ctx.arc(-6, 3.5, 3.7, 0, Math.PI * 2);
-        ctx.fill();
-        if (activeMood === "warning") {
-          ctx.fillStyle = "#fbbf24";
-          ctx.fillRect(-3.5, 0, 4.5, 5.5);
-        } else {
-          ctx.strokeStyle = auraClr;
-          ctx.lineWidth = 1.8;
-          ctx.beginPath();
-          ctx.moveTo(-8, 4.5);
-          ctx.lineTo(-16, -4.5);
-          ctx.stroke();
-        }
-        ctx.restore();
-
-        // Glowing 3D Studio Headphones around neck
-        ctx.strokeStyle = "#94a3b8";
-        ctx.lineWidth = 2.8;
-        ctx.beginPath();
-        ctx.arc(74, by - 4, 16.5, 0.2, Math.PI - 0.2);
-        ctx.stroke();
-        ctx.fillStyle = "#111827";
-        ctx.strokeStyle = auraClr;
-        ctx.lineWidth = 1.4;
-        [[58, by + 3], [90, by + 3]].forEach(([hx, hp]) => {
-          ctx.beginPath();
-          ctx.ellipse(hx, hp, 4.2, 5.8, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        });
-        ctx.restore();
-
-        // 7) Neck & Refined 3D Light Yagami / K-Drama Head
-        ctx.save();
-        ctx.fillStyle = "#e0ad8c";
-        ctx.fillRect(68.5, hy + 14, 11, 10);
-
-        // Hood inner shadow depth
-        ctx.fillStyle = "#08090f";
-        ctx.beginPath();
-        ctx.arc(74, hy - 2, 22, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Ears
-        ctx.fillStyle = "#ebb998";
-        ctx.beginPath();
-        ctx.ellipse(53.5, hy + 1.5, 2.7, 5, -0.1, 0, Math.PI * 2);
-        ctx.ellipse(94.5, hy + 1.5, 2.7, 5, 0.1, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Jaw & cheekbones with 3D rim light & subtle ink outline
-        const skinG = ctx.createRadialGradient(69, hy - 3, 2, 74, hy, 22);
-        skinG.addColorStop(0, "#ffecdf");
-        skinG.addColorStop(0.65, "#f4c9a8");
-        skinG.addColorStop(1, "#d59d7c");
-        ctx.fillStyle = skinG;
-        ctx.strokeStyle = "rgba(8, 10, 16, 0.72)";
-        ctx.lineWidth = 1.05;
-        ctx.beginPath();
-        ctx.moveTo(55, hy - 8);
-        ctx.quadraticCurveTo(55, hy + 10, 74, hy + 19);
-        ctx.quadraticCurveTo(93, hy + 10, 93, hy - 8);
-        ctx.quadraticCurveTo(93, hy - 22, 74, hy - 22);
-        ctx.quadraticCurveTo(55, hy - 22, 55, hy - 8);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Subtle upward bounce glow from glowing laptop on chin
-        ctx.fillStyle = scrClr + "22";
-        ctx.beginPath();
-        ctx.ellipse(74, hy + 14, 10, 4, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Cheekbone warmth
-        ctx.fillStyle = "rgba(244, 63, 94, 0.12)";
-        ctx.beginPath();
-        ctx.ellipse(61, hy + 4.5, 4.5, 2.2, 0, 0, Math.PI * 2);
-        ctx.ellipse(87, hy + 4.5, 4.5, 2.2, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Expressive Eyes with cursor tracking & mood acting
-        [65, 83].forEach((ex, side) => {
-          const ey = hy + 0.5;
-          if (isBlink) {
-            ctx.strokeStyle = "#14110f";
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(ex - 4.4, ey);
-            ctx.quadraticCurveTo(ex, ey + 2, ex + 4.4, ey);
-            ctx.stroke();
-          } else if (activeMood === "happy") {
-            ctx.strokeStyle = "#14110f";
-            ctx.lineWidth = 2.1;
-            ctx.beginPath();
-            ctx.arc(ex, ey + 1.2, 3.9, Math.PI * 1.1, Math.PI * 1.9);
-            ctx.stroke();
-          } else {
-            ctx.fillStyle = "#ffffff";
-            ctx.beginPath();
-            ctx.ellipse(ex, ey, 4.5, 3.7, 0, 0, Math.PI * 2);
-            ctx.fill();
-
-            const irisClr = activeMood === "scolding" ? "#dc2626" : st.eye;
-            const irisGlow = activeMood === "scolding" ? "#fde047" : st.eyeHi;
-            const ig = ctx.createLinearGradient(ex, ey - 3.5, ex, ey + 3.5);
-            ig.addColorStop(0, irisClr);
-            ig.addColorStop(1, irisGlow);
-            ctx.fillStyle = ig;
-            ctx.beginPath();
-            ctx.arc(ex + dxG * 1.2, ey + dyG * 0.9, 2.75, 0, Math.PI * 2);
-            ctx.fill();
-
-            ctx.fillStyle = "#08090e";
-            ctx.beginPath();
-            ctx.arc(ex + dxG * 1.2, ey + dyG * 0.9, 1.2, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Double anime catchlights
-            ctx.fillStyle = "#ffffff";
-            ctx.beginPath();
-            ctx.arc(ex - 1.1 + dxG * 0.5, ey - 1.3, 1.0, 0, Math.PI * 2);
-            ctx.arc(ex + 1.0 + dxG * 0.4, ey + 1.1, 0.5, 0, Math.PI * 2);
-            ctx.fill();
-
-            ctx.strokeStyle = "#14110f";
-            ctx.lineWidth = 1.9;
-            ctx.beginPath();
-            ctx.moveTo(ex - 4.8, ey - 2);
-            ctx.quadraticCurveTo(ex, ey - 4.6, ex + 4.8, ey - 1.8);
-            ctx.stroke();
-          }
-          // Eyebrows
-          ctx.strokeStyle = st.hairShade;
-          ctx.lineWidth = 1.75;
-          ctx.beginPath();
-          if (activeMood === "scolding") {
-            if (side === 0) { ctx.moveTo(ex - 4.5, ey - 8.2); ctx.lineTo(ex + 3.8, ey - 5.2); }
-            else { ctx.moveTo(ex - 3.8, ey - 5.2); ctx.lineTo(ex + 4.5, ey - 8.2); }
-          } else if (activeMood === "warning") {
-            if (side === 0) { ctx.moveTo(ex - 4.5, ey - 6.4); ctx.lineTo(ex + 3.8, ey - 8.2); }
-            else { ctx.moveTo(ex - 3.8, ey - 8.2); ctx.lineTo(ex + 4.5, ey - 6.4); }
-          } else {
-            ctx.moveTo(ex - 4.2, ey - 6.6);
-            ctx.quadraticCurveTo(ex, ey - 8.0, ex + 4.2, ey - 6.6);
-          }
-          ctx.stroke();
-        });
-
-        // Sharp nose bridge + subtle chin lip shadow
-        ctx.strokeStyle = "rgba(160, 102, 72, 0.7)";
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.moveTo(74, hy + 2.5);
-        ctx.lineTo(73, hy + 6.4);
-        ctx.stroke();
-
-        // Lip-Synced Animated Mouth
-        const my = hy + 11.4;
-        if (buddyIsSpeaking) {
-          const openH = 1.9 + Math.abs(Math.sin(t * 7.8)) * 3.3;
-          ctx.fillStyle = "#7f1d1d";
-          ctx.beginPath();
-          ctx.ellipse(74, my, 3.8, openH, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = "#fb7185";
-          ctx.beginPath();
-          ctx.ellipse(74, my + openH * 0.45, 2.2, openH * 0.35, 0, 0, Math.PI * 2);
-          ctx.fill();
-        } else if (activeMood === "scolding") {
-          ctx.strokeStyle = "#7c3f34";
-          ctx.lineWidth = 1.6;
-          ctx.beginPath();
-          ctx.moveTo(70, my + 1);
-          ctx.quadraticCurveTo(74, my - 1.3, 78, my + 1);
-          ctx.stroke();
-        } else if (activeMood === "happy") {
-          ctx.strokeStyle = "#7c3f34";
-          ctx.lineWidth = 1.6;
-          ctx.beginPath();
-          ctx.arc(74, my - 1.5, 4.3, 0.25, Math.PI - 0.25);
-          ctx.stroke();
-        } else {
-          ctx.strokeStyle = "#8a4b3d";
-          ctx.lineWidth = 1.35;
-          ctx.beginPath();
-          ctx.moveTo(70.5, my);
-          ctx.quadraticCurveTo(75, my + 1.3, 78.5, my - 0.8);
-          ctx.stroke();
+        if (ringEl && ringEl.style && ringEl.style.setProperty) {
+          ringEl.style.setProperty("--gojo-aura", primaryClr);
+          ringEl.style.setProperty("--gojo-sec", secClr);
         }
 
-        // Layered Light-Yagami / K-Drama Hair Bangs + Ink Rim
-        const hairG = ctx.createLinearGradient(56, hy - 26, 92, hy + 2);
-        hairG.addColorStop(0, st.hairHi);
-        hairG.addColorStop(0.48, st.hair);
-        hairG.addColorStop(1, st.hairShade);
-        ctx.fillStyle = hairG;
-        ctx.strokeStyle = "rgba(8, 10, 16, 0.85)";
-        ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        ctx.moveTo(54, hy - 6);
-        ctx.bezierCurveTo(53, hy - 27, 95, hy - 27, 94, hy - 6);
-        ctx.lineTo(90, hy - 3);
-        ctx.lineTo(86, hy - 11);
-        ctx.lineTo(81, hy - 1.5);
-        ctx.lineTo(75, hy - 12);
-        ctx.lineTo(70, hy - 1.5);
-        ctx.lineTo(65, hy - 11);
-        ctx.lineTo(59, hy - 2.5);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        // Glossy anime hair sheen streak
-        ctx.strokeStyle = "rgba(255,255,255,0.28)";
-        ctx.lineWidth = 1.9;
-        ctx.beginPath();
-        ctx.moveTo(61, hy - 15);
-        ctx.quadraticCurveTo(74, hy - 19, 86, hy - 14);
-        ctx.stroke();
-        ctx.restore();
-
-        // 8) Foreground Floating 3D Glowing Tablet / Laptop on Deck
+        // Volumetric Infinity backdrop glow
         ctx.save();
-        const lx = 74, ly = by + 25;
-        // Laptop base
-        ctx.fillStyle = "#1e293b";
-        ctx.strokeStyle = "rgba(8,10,16,0.9)";
-        ctx.lineWidth = 1;
+        const bg = ctx.createRadialGradient(cx, cy, 18, cx, cy, 74);
+        bg.addColorStop(0, primaryClr + "55");
+        bg.addColorStop(0.55, secClr + "22");
+        bg.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = bg;
         ctx.beginPath();
-        ctx.moveTo(lx - 13, ly + 1);
-        ctx.lineTo(lx + 11, ly + 1);
-        ctx.lineTo(lx + 16, ly + 7);
-        ctx.lineTo(lx - 17, ly + 7);
-        ctx.closePath();
+        ctx.arc(cx, cy, 74, 0, Math.PI * 2);
         ctx.fill();
-        ctx.stroke();
-        // Glowing angled lid
-        ctx.fillStyle = "#0f172a";
-        ctx.beginPath();
-        ctx.moveTo(lx - 14, ly + 2);
-        ctx.lineTo(lx + 12, ly + 2);
-        ctx.lineTo(lx + 9, ly - 10);
-        ctx.lineTo(lx - 11, ly - 10);
-        ctx.closePath();
-        ctx.fill();
-        ctx.strokeStyle = scrClr;
-        ctx.lineWidth = 1.3;
-        ctx.stroke();
         ctx.restore();
 
-        // 9) Animated Soundwave Rings when PULAK Speaks
-        if (buddyIsSpeaking) {
+        // Rotating 3D tilted Limitless / Infinity orbital rings
+        drawOrbitalRing(cx, cy, 62, 22, -0.34 + Math.sin(t * 0.35) * 0.08, primaryClr, 0.72, 1.7, [14, 7]);
+        drawOrbitalRing(cx, cy, 58, 20, 0.42 + Math.cos(t * 0.3) * 0.08, secClr, 0.56, 1.35, [8, 9]);
+        drawOrbitalRing(cx, cy, 51, 51, 0, aura.ring, buddyIsSpeaking ? 0.85 : 0.42, 1.15, [4, 10]);
+
+        // Converging Blue (Lapse) & Red (Reversal) energy orbs
+        const blueAng = t * 1.15;
+        const redAng = t * 1.15 + Math.PI;
+        const orbRad = buddyIsSpeaking ? 49 : 59;
+        drawEnergyOrb(cx + Math.cos(blueAng) * orbRad, cy + Math.sin(blueAng) * 21, buddyIsSpeaking ? 4.4 : 3.5, "#38bdf8", "#e0f2fe");
+        drawEnergyOrb(cx + Math.cos(redAng) * orbRad, cy + Math.sin(redAng) * 21, buddyIsSpeaking ? 4.4 : 3.5, "#f43f5e", "#ffe4e6");
+
+        // Hollow Purple / Infinity sparks orbiting smoothly
+        PARTICLES.forEach((p) => {
+          p.ang += p.spd * (buddyIsSpeaking ? 1.8 : 1);
+          const px = cx + Math.cos(p.ang) * (p.rad + Math.sin(t + p.phase) * 4);
+          const py = cy + Math.sin(p.ang) * (p.rad * 0.72 + Math.cos(t + p.phase) * 4);
           ctx.save();
-          ctx.strokeStyle = auraClr;
-          ctx.lineWidth = 1.6;
-          for (let wIdx = 0; wIdx < 2; wIdx++) {
-            const prog = ((t * 1.45 + wIdx * 0.5) % 1);
-            ctx.globalAlpha = (1 - prog) * 0.9;
-            ctx.beginPath();
-            ctx.arc(105, hy + 2, 7 + prog * 12, -0.75, 0.75);
-            ctx.stroke();
-          }
+          ctx.globalAlpha = 0.32 + 0.52 * Math.abs(Math.sin(t * 1.6 + p.phase));
+          ctx.fillStyle = p.phase % 2 > 1 ? primaryClr : aura.core;
+          ctx.beginPath();
+          ctx.arc(px, py, p.size, 0, Math.PI * 2);
+          ctx.fill();
           ctx.restore();
+        });
+
+        // Floating refractive shadow pedestal beneath orb
+        ctx.save();
+        const pg = ctx.createRadialGradient(cx, 158, 4, cx, 158, 48);
+        pg.addColorStop(0, primaryClr + "55");
+        pg.addColorStop(0.6, "rgba(15,23,42,0.22)");
+        pg.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = pg;
+        ctx.beginPath();
+        ctx.ellipse(cx, 158, 48, 8.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Expanding audio-pulse Limitless shockwave rings when speaking
+        if (buddyIsSpeaking) {
+          for (let wIdx = 0; wIdx < 2; wIdx++) {
+            const prog = (t * 0.72 + wIdx * 0.5) % 1;
+            ctx.save();
+            ctx.strokeStyle = primaryClr;
+            ctx.lineWidth = 2.0;
+            ctx.globalAlpha = (1 - prog) * 0.85;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 46 + prog * 28, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
         }
       }
       requestAnimationFrame(tick);
@@ -8268,6 +8592,7 @@
   initHoodieBuddyEngine();
 
   // ─── Boot ───
+  syncDeviceLayout();
   applyTheme(settings.theme);
   applyAvatarArt(settings.avatar);
   applyMotion(settings.motion);

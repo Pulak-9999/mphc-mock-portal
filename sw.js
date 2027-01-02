@@ -1,5 +1,5 @@
 /* MPHC CBT Portal — Offline Service Worker (network-first shell, cache-first media & mock sets) */
-const CACHE_NAME = "mphc-cbt-v20270102p";
+const CACHE_NAME = "mphc-cbt-v20270102t";
 const CORE_SHELL = [
   "./",
   "./index.html",
@@ -53,7 +53,7 @@ self.addEventListener("fetch", (event) => {
   if (isMockSet || isMedia) {
     // Cache-first for large immutable mock payloads and artwork so offline exams work smoothly
     event.respondWith(
-      caches.match(req).then((cached) => {
+      caches.match(req).then((hit) => hit || caches.match(req, { ignoreSearch: true })).then((cached) => {
         if (cached) return cached;
         return fetch(req).then((res) => {
           if (res && res.ok) {

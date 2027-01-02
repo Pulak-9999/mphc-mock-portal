@@ -8,14 +8,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="MPHC CBT" />
-  <link rel="manifest" href="manifest.webmanifest?v=20270102p" />
+  <link rel="manifest" href="manifest.webmanifest?v=20270102t" />
   <link rel="apple-touch-icon" href="assets/icon-192.png" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <meta name="description" content="Bilingual (English | Hindi) All-India Competitive &amp; MPHC District Court CBT Test Series Portal — 10 Full Mock Sets, Flashcards with Spaced Repetition, Typing &amp; Dictation Lab, 3D Hoodie Study Buddy Voice Agent, Scratchpad, 10 Themes, Custom Test Builder, Mistake Notebook, and Performance Analytics." />
-  <title>Competitive &amp; MPHC CBT — Candidate Portal &amp; Study Buddy</title>
-  <link rel="stylesheet" href="styles.css?v=20270102p" />
+  <meta name="description" content="Bilingual (English | Hindi) All-India Competitive &amp; MPHC District Court CBT Test Series Portal — 10 Full Mock Sets, Flashcards with Spaced Repetition, Typing &amp; Dictation Lab, 3D Study Coach Voice Assistant, Scratchpad, 10 Themes, Custom Test Builder, Mistake Notebook, and Performance Analytics." />
+  <title>GloomyTech CBT — Competitive &amp; MPHC Exam Portal</title>
+  <link rel="stylesheet" href="styles.css?v=20270102t" />
 </head>
 <body>
   <!-- Portal Shell (strictly hidden & locked until candidate signs in) -->
@@ -146,14 +146,14 @@
 
     <button type="button" class="back-top-btn hidden" id="back-top-btn" aria-label="Back to top" title="Back to top">↑</button>
 
-    <!-- Classic Portal Study Buddy (Mikasa / Light Yagami • bottom-right on portal pages) -->
+    <!-- Portal Study Companion (bottom-right on portal pages) -->
     <div id="portal-study-buddy" class="portal-study-buddy" aria-live="polite">
       <div class="buddy-bubble hidden" id="portal-buddy-bubble">
         <button type="button" class="buddy-close" id="portal-buddy-close" aria-label="Dismiss study tip">×</button>
         <div class="buddy-text" id="portal-buddy-text">Stay focused — consistency clears every exam!</div>
       </div>
-      <button type="button" class="psb-avatar-btn" id="portal-buddy-btn" title="Study Buddy (Mikasa / Light) — tap for tip">
-        <img id="buddy-avatar-img" src="assets/study-buddy-male.jpg?v=20270101e" alt="Study buddy portrait" />
+      <button type="button" class="psb-avatar-btn" id="portal-buddy-btn" title="Study Companion — tap for a study tip">
+        <img id="buddy-avatar-img" src="assets/study-buddy-male.jpg?v=20270102t" alt="Study companion portrait" />
         <span class="buddy-dot"></span>
       </button>
     </div>
@@ -178,7 +178,7 @@
         </div>
         <button class="btn btn-sm" id="exam-marking-btn" title="Toggle marking scheme">MPHC +1/0</button>
         <button class="btn btn-sm" id="exam-traps-btn" title="Toggle trap word highlights (T)">🛡️ Traps</button>
-        <button class="btn btn-sm btn-soft" id="exam-buddy-toggle-btn" title="Toggle Coach PULAK Live Answer Coaching">🎧 PULAK</button>
+        <button class="btn btn-sm btn-soft" id="exam-buddy-toggle-btn" title="Toggle Study Coach Pacing Alerts">🎧 Coach</button>
         <button class="btn btn-sm" id="exam-scratch-btn" title="Toggle Tablet Rough-Work Scratchpad (S)">✏ Rough</button>
         <button class="btn btn-sm" id="exam-font-btn" title="Cycle question text size">A±</button>
         <button class="btn btn-sm" id="exam-zen-btn" title="Toggle Zen Focus Mode (Z)">◎ Zen</button>
@@ -267,59 +267,66 @@
     </div>
   </div>
 
-  <!-- Persistent Upper-Right 3D Hoodie Voice Coach PULAK (Portal + Inside Mock Exams) -->
-  <aside id="study-buddy" class="study-buddy coach-upper-right hidden" aria-label="Coach PULAK 3D Voice Agent">
+  <!-- Persistent Upper-Right 3D Study Coach (Portal + Inside Mock Exams) -->
+  <aside id="study-buddy" class="study-buddy coach-upper-right hidden" aria-label="Study Coach 3D Voice Assistant">
     <div class="buddy-stage" id="buddy-stage">
-      <canvas id="hoodie-buddy-canvas" class="hoodie-buddy-canvas" width="296" height="324" title="Coach PULAK — tap to open console"></canvas>
+      <div class="gojo-orb-wrap" id="gojo-orb-wrap" data-tilt3d="1" title="Study Coach — tap to open console">
+        <canvas id="hoodie-buddy-canvas" class="hoodie-buddy-canvas gojo-fx-canvas" width="336" height="364" aria-hidden="true"></canvas>
+        <div class="gojo-portrait-ring" id="gojo-portrait-ring">
+          <img id="gojo-portrait-img" src="assets/gloomytech-mark.jpg?v=20270102t" alt="Gojo-style Study Coach" />
+          <div class="gojo-sixeyes-glint" aria-hidden="true"></div>
+          <div class="gojo-glass-gloss" aria-hidden="true"></div>
+        </div>
+      </div>
       <div class="buddy-action-bar">
-        <button type="button" class="buddy-avatar-btn" id="buddy-avatar-btn" title="Open Coach PULAK Console">
+        <button type="button" class="buddy-avatar-btn" id="buddy-avatar-btn" title="Open Study Coach Console">
           <span class="buddy-wave" id="buddy-wave-anim"><i></i><i></i><i></i></span>
-          <span id="buddy-btn-label">PULAK</span>
+          <span id="buddy-btn-label">Coach</span>
         </button>
-        <button type="button" class="buddy-voice-mini" id="buddy-voice-mini" title="Mute / Unmute Coach PULAK Voice" aria-label="Mute or unmute Coach PULAK voice">🔊</button>
-        <button type="button" class="buddy-min-btn" id="buddy-min-btn" title="Minimize / Restore Coach PULAK" aria-label="Minimize Coach PULAK">−</button>
+        <button type="button" class="buddy-voice-mini" id="buddy-voice-mini" title="Mute / Unmute Coach Voice" aria-label="Mute or unmute coach voice">🔊</button>
+        <button type="button" class="buddy-min-btn" id="buddy-min-btn" title="Minimize / Restore Study Coach" aria-label="Minimize Study Coach">−</button>
       </div>
     </div>
 
     <div class="buddy-bubble hidden" id="buddy-bubble" aria-live="polite">
       <div class="bb-top">
-        <span class="bb-speaker" id="buddy-speaker-tag">🎧 PULAK • COACH</span>
+        <span class="bb-speaker" id="buddy-speaker-tag">🎧 STUDY COACH</span>
         <div class="bb-btns">
           <button type="button" class="bb-mini-btn" id="buddy-replay-btn" title="Speak again">↻</button>
           <button type="button" class="buddy-close" id="buddy-close-btn" aria-label="Dismiss message">×</button>
         </div>
       </div>
-      <div class="buddy-text" id="buddy-text">Chalo mock dein! Ready when you start.</div>
+      <div class="buddy-text" id="buddy-text">Ready when you are — tap Coach anytime for tips &amp; revision.</div>
     </div>
 
-    <div id="buddy-agent-panel" class="buddy-panel hidden" role="dialog" aria-label="Coach PULAK Console">
+    <div id="buddy-agent-panel" class="buddy-panel hidden" role="dialog" aria-label="Study Coach Console">
       <div class="bp-head">
         <div class="bp-title-wrap">
           <span class="bp-status-dot" id="buddy-mood-dot"></span>
           <div>
-            <strong id="buddy-panel-name">PULAK • Hoodie Strategist</strong>
-            <small id="buddy-panel-sub">3D Voice Coach • Mock &amp; Focus Helper</small>
+            <strong id="buddy-panel-name">Study Coach • Focus Mentor</strong>
+            <small id="buddy-panel-sub">3D Voice Assistant • Mock &amp; Revision Guide</small>
           </div>
         </div>
-        <button type="button" class="buddy-close" id="buddy-panel-close" aria-label="Close Coach PULAK panel">✕</button>
+        <button type="button" class="buddy-close" id="buddy-panel-close" aria-label="Close Study Coach panel">✕</button>
       </div>
 
       <div class="bp-controls">
         <button type="button" class="bp-pill active" id="buddy-voice-toggle" title="Toggle spoken voice">🔊 Voice ON</button>
-        <div class="bp-lang-seg" role="group" aria-label="PULAK voice language">
+        <div class="bp-lang-seg" role="group" aria-label="Coach voice language">
           <button type="button" data-buddy-lang="auto" class="active">Auto</button>
           <button type="button" data-buddy-lang="hi">हिंदी</button>
           <button type="button" data-buddy-lang="en">EN</button>
         </div>
-        <button type="button" class="bp-pill active" id="buddy-coach-toggle" title="Toggle pacing timer reminders in mocks (answer right/wrong hints are QotD-only)">⚡ Timer Hints ON</button>
-        <button type="button" class="bp-pill" id="buddy-voice-test" title="Test PULAK's crisp studio voice">🎙 Test Voice</button>
+        <button type="button" class="bp-pill active" id="buddy-coach-toggle" title="Toggle pacing timer reminders in mocks (answer feedback runs in Question of the Day only)">⚡ Timer Hints ON</button>
+        <button type="button" class="bp-pill" id="buddy-voice-test" title="Test Study Coach studio voice">🎙 Test Voice</button>
       </div>
 
       <div class="bp-style-row">
-        <span>PULAK Fit:</span>
-        <button type="button" class="bp-style-chip active" data-buddy-style="light">Crimson Kira</button>
-        <button type="button" class="bp-style-chip" data-buddy-style="kdrama">Seoul Midnight</button>
-        <button type="button" class="bp-style-chip" data-buddy-style="cyber">Indigo Focus</button>
+        <span>Infinity Aura:</span>
+        <button type="button" class="bp-style-chip active" data-buddy-style="kdrama">Six Eyes Blue</button>
+        <button type="button" class="bp-style-chip" data-buddy-style="light">Reversal Red</button>
+        <button type="button" class="bp-style-chip" data-buddy-style="cyber">Hollow Purple</button>
       </div>
 
       <div class="bp-quick-row">
@@ -333,8 +340,8 @@
       <div class="bp-chat-log" id="buddy-chat-log"></div>
 
       <form class="bp-input-row" id="buddy-chat-form" autocomplete="off">
-        <button type="button" class="bp-mic-btn" id="buddy-mic-btn" title="Talk to PULAK via Microphone">🎙</button>
-        <input type="text" id="buddy-chat-input" maxlength="180" placeholder="Ask PULAK… e.g. revise kya karu? / motivate" />
+        <button type="button" class="bp-mic-btn" id="buddy-mic-btn" title="Talk to Study Coach via Microphone">🎙</button>
+        <input type="text" id="buddy-chat-input" maxlength="180" placeholder="Ask Coach… e.g. weak areas, revise, or motivate" />
         <button type="submit" class="bp-send-btn" aria-label="Send message">→</button>
       </form>
     </div>
@@ -390,10 +397,10 @@
           <input id="set-exam-date" type="date" />
         </div>
         <div class="field">
-          <label for="set-buddy-lang">Coach PULAK Voice Language</label>
+          <label for="set-buddy-lang">Study Coach Voice Language</label>
           <select id="set-buddy-lang">
             <option value="auto">Auto (Matches UI / Question)</option>
-            <option value="hi">हिंदी दोस्ती (Hindi / Hinglish)</option>
+            <option value="hi">हिंदी (Hindi / Bilingual)</option>
             <option value="en">English Coach</option>
           </select>
         </div>
@@ -403,7 +410,7 @@
 
       <div class="toggle-row">
         <div>
-          <strong>🎧 Coach PULAK Voice (Mocks &amp; Question of the Day)</strong>
+          <strong>🎧 Study Coach Voice (Mocks &amp; Question of the Day)</strong>
           <small>Speaks right/wrong coaching on Question of the Day and pacing reminders in mocks (quiet on login/refresh).</small>
         </div>
         <input id="set-buddy-voice" type="checkbox" style="width:18px;height:18px;" />
@@ -411,7 +418,7 @@
 
       <div class="toggle-row">
         <div>
-          <strong>⏱ Coach PULAK Exam Timer &amp; Pace Alerts</strong>
+          <strong>⏱ Study Coach Exam Timer &amp; Pace Alerts</strong>
           <small>Friendly time-running-out reminders during live mocks (zero right/wrong answer hints during tests).</small>
         </div>
         <input id="set-buddy-coach" type="checkbox" style="width:18px;height:18px;" />
@@ -464,14 +471,17 @@
 
       <div class="cloud-sync-box">
         <div class="cloud-sync-head">
-          <strong>☁ Cloud Backend (Supabase Connected)</strong>
-          <span class="badge badge-lvl1">gloomytech-exams</span>
+          <strong>☁ Cloud Progress Sync</strong>
+          <span class="badge badge-lvl1">Active</span>
         </div>
-        <small>Connected by default using the safe public publishable key + strict Row-Level Security (RLS). Leave blank to use the default project, or override with another Supabase project URL and publishable/anon key (never paste a secret/service_role key).</small>
-        <div class="form-grid" style="margin-top:8px;margin-bottom:0;">
-          <div class="field"><label for="set-sb-url">Project URL</label><input id="set-sb-url" type="url" placeholder="https://xxxx.supabase.co" /></div>
-          <div class="field"><label for="set-sb-key">Anon Public Key</label><input id="set-sb-key" type="password" placeholder="Optional anon key" /></div>
-        </div>
+        <small>Your scores, mistakes, bookmarks, and notes sync automatically across devices when signed in with your cloud account.</small>
+        <details style="margin-top:8px;">
+          <summary style="font-size:0.76rem;font-weight:700;color:var(--text-muted);cursor:pointer;">Custom Cloud Endpoint (Optional)</summary>
+          <div class="form-grid" style="margin-top:8px;margin-bottom:0;">
+            <div class="field"><label for="set-sb-url">Project URL</label><input id="set-sb-url" type="url" placeholder="https://xxxx.supabase.co" /></div>
+            <div class="field"><label for="set-sb-key">Publishable Key</label><input id="set-sb-key" type="password" placeholder="Optional public key" /></div>
+          </div>
+        </details>
       </div>
 
       <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border-subtle);display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
@@ -488,11 +498,12 @@
     </div>
   </div>
 
-  <!-- Candidate Login / Credential Gate (visible by default; portal stays locked until login) -->
+  <!-- Candidate Login / Credential Gate (soft liquid-glass card; portal stays locked until sign-in) -->
   <div id="login-gate" class="login-gate" role="dialog" aria-modal="true" aria-labelledby="login-heading">
-    <div class="login-card">
+    <div class="login-aura" aria-hidden="true"><span></span><span></span><span></span></div>
+    <div class="login-card" data-tilt3d="1">
       <div class="login-art">
-        <img id="login-art-img" src="assets/study-hero-male.jpg?v=20270102m" alt="Light Yagami inspired male student focused at study desk" />
+        <img id="login-art-img" src="assets/study-hero-male.jpg?v=20270102t" alt="Focused candidate studying at desk" />
         <div class="login-art-veil"></div>
         <div class="login-art-overlay">
           <div class="login-emblem-row">
@@ -519,7 +530,8 @@
         </div>
         <p class="login-sub" id="login-sub">Enter your candidate credentials to personalize your dashboard, mocks, and ID pass.</p>
 
-        <div class="login-tabs" role="tablist">
+        <div class="login-tabs" role="tablist" data-active-tab="signin">
+          <span class="login-tab-thumb" aria-hidden="true"></span>
           <button type="button" class="login-tab active" data-auth-tab="signin" id="auth-tab-signin">Sign In</button>
           <button type="button" class="login-tab" data-auth-tab="register" id="auth-tab-register">Create Account</button>
         </div>
@@ -527,11 +539,11 @@
         <form id="auth-signin-form" class="login-form" autocomplete="on">
           <div class="field">
             <label for="auth-email" id="lbl-auth-email">Email ID</label>
-            <input id="auth-email" type="email" placeholder="e.g. you@example.com" autocomplete="email" required />
+            <input id="auth-email" type="email" placeholder="e.g. you@gmail.com" autocomplete="email" required />
           </div>
           <div class="field">
-            <label for="auth-username" id="lbl-auth-username">Username <small style="font-weight:500;color:var(--text-soft);">(shown on front desk)</small></label>
-            <input id="auth-username" type="text" placeholder="e.g. your_username" maxlength="24" autocomplete="username" required />
+            <label for="auth-username" id="lbl-auth-username">Username <small style="font-weight:500;color:var(--text-soft);">(optional — auto-loaded)</small></label>
+            <input id="auth-username" type="text" placeholder="Optional — e.g. your_username" maxlength="24" autocomplete="username" />
           </div>
           <div class="field">
             <label for="auth-pass" id="lbl-auth-pass">Password</label>
@@ -541,19 +553,20 @@
             </div>
           </div>
           <div class="avatar-pick-wrap">
-            <span class="avatar-pick-label" id="lbl-avatar-pick">Study Buddy Vibe</span>
-            <div class="avatar-pick-row" role="group" aria-label="Choose study buddy gender">
+            <span class="avatar-pick-label" id="lbl-avatar-pick">Study Companion</span>
+            <div class="avatar-pick-row" role="group" aria-label="Choose study companion avatar">
               <button type="button" class="avatar-pick-btn active" data-avatar-pick="male">
-                <img src="assets/study-buddy-male.jpg?v=20270101e" alt="Light Yagami study buddy" />
-                <span>Light (Male)</span>
+                <img src="assets/study-buddy-male.jpg?v=20270102t" alt="Male study companion" />
+                <span>Scholar (Male)</span>
               </button>
               <button type="button" class="avatar-pick-btn" data-avatar-pick="female">
-                <img src="assets/study-buddy-female.jpg?v=20270101a" alt="Mikasa study buddy" />
-                <span>Mikasa (Female)</span>
+                <img src="assets/study-buddy-female.jpg?v=20270102t" alt="Female study companion" />
+                <span>Focus (Female)</span>
               </button>
             </div>
           </div>
           <div id="auth-error" class="auth-error hidden"></div>
+          <div id="auth-error-actions" class="auth-error-actions hidden"></div>
           <button type="submit" class="btn btn-primary btn-lg btn-shine" id="auth-signin-submit">Sign In &amp; Unlock Portal →</button>
         </form>
 
@@ -570,7 +583,7 @@
           </div>
           <div class="field">
             <label for="reg-email" id="lbl-reg-email">Email ID</label>
-            <input id="reg-email" type="email" placeholder="e.g. you@example.com" required />
+            <input id="reg-email" type="email" placeholder="e.g. you@gmail.com" required />
           </div>
           <div class="form-grid" style="gap:9px;margin-bottom:0;">
             <div class="field">
@@ -582,19 +595,22 @@
             </div>
             <div class="field">
               <label for="reg-pass2" id="lbl-reg-pass2">Confirm Password</label>
-              <input id="reg-pass2" type="password" minlength="6" placeholder="Re-enter password" required />
+              <div class="pw-input-wrap">
+                <input id="reg-pass2" type="password" minlength="6" placeholder="Re-enter password" required />
+                <button type="button" class="pw-eye-btn" data-toggle-pw="reg-pass2" aria-label="Show password" title="Show/hide password">👁</button>
+              </div>
             </div>
           </div>
           <div class="avatar-pick-wrap">
-            <span class="avatar-pick-label">Study Buddy Vibe</span>
-            <div class="avatar-pick-row" role="group" aria-label="Choose study buddy gender">
+            <span class="avatar-pick-label">Study Companion</span>
+            <div class="avatar-pick-row" role="group" aria-label="Choose study companion avatar">
               <button type="button" class="avatar-pick-btn active" data-avatar-pick="male">
-                <img src="assets/study-buddy-male.jpg?v=20270101e" alt="Light Yagami study buddy" />
-                <span>Light (Male)</span>
+                <img src="assets/study-buddy-male.jpg?v=20270102t" alt="Male study companion" />
+                <span>Scholar (Male)</span>
               </button>
               <button type="button" class="avatar-pick-btn" data-avatar-pick="female">
-                <img src="assets/study-buddy-female.jpg?v=20270101a" alt="Mikasa study buddy" />
-                <span>Mikasa (Female)</span>
+                <img src="assets/study-buddy-female.jpg?v=20270102t" alt="Female study companion" />
+                <span>Focus (Female)</span>
               </button>
             </div>
           </div>
@@ -603,16 +619,17 @@
             <span id="lbl-reg-terms">I accept the <button type="button" class="link-btn" id="reg-open-terms">Terms, Privacy &amp; Single-User License</button> (no copying or sharing of mocks).</span>
           </label>
           <div id="reg-error" class="auth-error hidden"></div>
+          <div id="reg-error-actions" class="auth-error-actions hidden"></div>
           <button type="submit" class="btn btn-primary btn-lg btn-shine" id="auth-reg-submit">Create Account &amp; Sign In →</button>
         </form>
 
         <div class="saved-accounts-wrap" id="saved-accounts-wrap"></div>
-        <div class="login-note" id="login-note">Secured by GloomyTech Cloud Auth (Supabase). Every new tab asks for login; your score history syncs across phone, tablet &amp; laptop.</div>
+        <div class="login-note" id="login-note">Protected by GloomyTech Cloud Auth. Every new tab verifies your session; your progress syncs across phone, tablet &amp; laptop.</div>
         <div class="login-legal-links">
-          <button type="button" class="link-btn" id="login-open-terms">Unofficial Practice Disclaimer • Terms • Privacy &amp; Refund Policy</button>
+          <button type="button" class="link-btn" id="login-open-terms">Unofficial Practice Disclaimer • Terms • Privacy Policy</button>
         </div>
         <div class="login-wm-card" aria-label="GloomyTech by Pulak">
-          <img class="login-wm-avatar" src="assets/gloomytech-mark.jpg?v=20261231g" alt="Silver-haired anime character signature emblem" />
+          <img class="login-wm-avatar" src="assets/gloomytech-mark.jpg?v=20270102t" alt="GloomyTech signature emblem" />
           <div class="login-wm-text">
             <strong>GLOOMYTECH</strong>
             <span>by Pulak</span>
@@ -660,7 +677,7 @@
       <div class="gate-toggles">
         <label class="gate-toggle-chip"><input type="checkbox" id="gate-traps" checked /> <span id="gate-traps-lbl">🛡️ Highlight Trap Words</span></label>
         <label class="gate-toggle-chip"><input type="checkbox" id="gate-ssc" /> <span id="gate-ssc-lbl">−0.25 Negative Practice</span></label>
-        <label class="gate-toggle-chip"><input type="checkbox" id="gate-coach" checked /> <span id="gate-coach-lbl">⏱ Coach PULAK Pacing Alerts</span></label>
+        <label class="gate-toggle-chip"><input type="checkbox" id="gate-coach" checked /> <span id="gate-coach-lbl">⏱ Study Coach Pacing Alerts</span></label>
         <label class="gate-toggle-chip"><input type="checkbox" id="gate-fs" /> <span id="gate-fs-lbl">⛶ Enter Fullscreen</span></label>
         <label class="gate-toggle-chip"><input type="checkbox" id="gate-strict" /> <span id="gate-strict-lbl">🔒 Strict Tab-Switch Alert</span></label>
       </div>
@@ -728,14 +745,14 @@
           <p>All mock questions, explanations, tricks, flashcards, UI design, and original artwork are provided under a <strong>personal, non-transferable, single-user license</strong> for exam preparation only. Copying, scraping, reselling, forwarding PDFs/screenshots, or sharing login credentials is prohibited.</p>
         </div>
         <div class="terms-block">
-          <h3>3. Privacy &amp; Data Handling (DPDP Notice)</h3>
-          <p>In offline/browser mode, account credentials (stored as salted SHA-256 password hashes), attempt history, mistakes, bookmarks, and notes stay strictly inside this browser's local storage. No data is sold to third parties. If optional Google Sheets or Supabase sync is enabled by the portal owner, only summary attempt records are synced to that configured workspace.</p>
+          <h3>3. Privacy &amp; Data Handling</h3>
+          <p>In offline/browser mode, account credentials (stored as salted SHA-256 password hashes), attempt history, mistakes, bookmarks, and notes stay strictly inside your browser's local storage. When cloud sync is active, only your practice scores and study progress sync to your personal account. No user data is sold or shared with third parties.</p>
         </div>
         <div class="terms-block">
-          <h3>4. Accuracy, Validity &amp; Refund Policy (Template for Paid Plans)</h3>
-          <p>Questions are carefully reviewed for accuracy, though occasional typos may be corrected without notice; no guarantee of exam rank or selection is implied. For paid enrollments: access validity is clearly listed at purchase, digital test access is generally non-refundable once unlocked (except verified duplicate payments within 48 hours). Update your contact email &amp; GST/billing details before collecting live payments.</p>
+          <h3>4. Accuracy, Content Updates &amp; Disclaimer</h3>
+          <p>Questions and bilingual explanations are carefully reviewed for accuracy, though occasional corrections or syllabus updates may be applied without prior notice. Mock test scores are indicative practice metrics only and carry no guarantee of exam rank or official selection.</p>
         </div>
-        <p class="terms-foot">Notice: General checklist template only — not formal legal or tax advice. Consult a qualified lawyer/CA before commercial launch.</p>
+        <p class="terms-foot">Independent Educational Practice Portal • Non-Commercial Candidate Study Tool.</p>
       </div>
       <div class="modal-foot">
         <button type="button" class="btn btn-primary btn-sm" data-close-modal="terms-modal">Understood</button>
@@ -848,7 +865,7 @@
   </div>
 
   <!-- Manifest loaded as JS so double-click file:// works without CORS -->
-  <script src="mocks/manifest.js?v=20270102p"></script>
-  <script src="app.js?v=20270102p"></script>
+  <script src="mocks/manifest.js?v=20270102t"></script>
+  <script src="app.js?v=20270102t"></script>
 </body>
 </html>
